@@ -1419,11 +1419,11 @@ struct CallInfoNode26 {
     }
 };
 
-struct CallInfoNode24 {
+struct CallInfoNode22 {
     struct V8CallbackInfo {
         uintptr_t *implicit;
         uintptr_t *values;
-        uintptr_t length;
+        uint32_t length;
     };
     struct NodeCallbackBundle {
         napi_env env;
@@ -1452,7 +1452,7 @@ struct CallInfoNode24 {
         return true;
     }
 
-    static CallInfoNode24 From(napi_env, napi_callback_info cbinfo)
+    static CallInfoNode22 From(napi_env, napi_callback_info cbinfo)
     {
         const NodeCallbackInfo *info = (const NodeCallbackInfo *)cbinfo;
 
@@ -2010,6 +2010,18 @@ static bool DetectBun(Napi::Env env)
     return b.Value();
 }
 
+static bool HasSupportedCallbackInfoLayout(const napi_node_version &version)
+{
+    if (TestStr(version.release, "node")) {
+        if (version.major >= 24 && version.major < 28)
+            return true;
+        if (version.major == 22 && version.minor >= 13)
+            return true;
+    }
+
+    return false;
+}
+
 static napi_value ProbeCallInfo(napi_env env, napi_callback_info cbinfo)
 {
     napi_value args[3];
@@ -2038,11 +2050,11 @@ static napi_value ProbeCallInfo(napi_env env, napi_callback_info cbinfo)
     NAPI_OK(napi_get_node_version(env, &version));
 
     // Direct access?
-    if (TestStr(version->release, "node") && version->major >= 18 && version->major <= 26) {
+    if (HasSupportedCallbackInfoLayout(*version)) {
         if (CallInfoNode26::Probe(cbinfo, data, count, args[0])) {
             *mode = CallMode::Node26;
-        } else if (CallInfoNode24::Probe(cbinfo, data, count, args[0])) {
-            *mode = CallMode::Node24;
+        } else if (CallInfoNode22::Probe(cbinfo, data, count, args[0])) {
+            *mode = CallMode::Node22;
         }
     }
 
@@ -2185,7 +2197,7 @@ static napi_value CreateSyncWrapper(InstanceData *instance, const FunctionInfo *
     } else {
         switch (sync_mode) {
             case CallMode::Node26: { wrapper = SelectSyncWrapper<CallInfoNode26>(env, func); } break;
-            case CallMode::Node24: { wrapper = SelectSyncWrapper<CallInfoNode24>(env, func); } break;
+            case CallMode::Node22: { wrapper = SelectSyncWrapper<CallInfoNode22>(env, func); } break;
             case CallMode::Sequential: { wrapper = SelectSyncWrapper<CallInfoSequential>(env, func); } break;
             case CallMode::Napi: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateCompatCall, (void *)func->Ref(), &wrapper)); } break;
         }

@@ -398,13 +398,13 @@ static_assert(MaxTrampolines <= INT16_MAX);
 enum class CallMode {
     Napi,
     Sequential,
-    Node24,
+    Node22,
     Node26
 };
 static const char *const CallModeNames[] = {
     "Napi",
     "Sequential",
-    "Node24",
+    "Node22",
     "Node26",
 };
 
