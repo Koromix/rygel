@@ -48,7 +48,6 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
                 ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueType(call->instance, arg)); \
                 return nullptr; \
             } \
-             \
             *(uintptr_t *)(base + op->a) = (uintptr_t)v; \
         } while (false)
 #define INTEGER_SWAP(CType) \
@@ -60,7 +59,6 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
                 ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueType(call->instance, arg)); \
                 return nullptr; \
             } \
-             \
             *(uintptr_t *)(base + op->a) = (uintptr_t)ReverseBytes(v); \
         } while (false)
 #define INTEGER64(CType) \
@@ -72,7 +70,6 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
                 ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueType(call->instance, arg)); \
                 return nullptr; \
             } \
-             \
             *(uint64_t *)(base + op->a) = (uint64_t)v; \
         } while (false)
 #define INTEGER64_SWAP(CType) \
@@ -84,7 +81,6 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
                 ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueType(call->instance, arg)); \
                 return nullptr; \
             } \
-             \
             *(uint64_t *)(base + op->a) = (uint64_t)ReverseBytes(v); \
         } while (false)
 
@@ -97,7 +93,6 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
             ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected boolean", GetValueType(call->instance, arg));
             return nullptr;
         }
-
         *(uintptr_t *)(base + op->a) = (uintptr_t)b;
 
         NEXT();
@@ -163,9 +158,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
             return nullptr;
         }
 
-#if K_SIZE_MAX == INT64_MAX
-        memset(base + op->a, 0xFF, 8);
-#endif
+        memset(base + op->a, 0xFF, K_SIZE(uintptr_t));
         *(float *)(base + op->a) = f;
 
         NEXT();
@@ -178,7 +171,6 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
             ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueType(call->instance, arg));
             return nullptr;
         }
-
         *(double *)(base + op->a) = d;
 
         NEXT();
@@ -563,37 +555,83 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
         return (napi_value)-1;
     }
 
-#define NUMBER_TO_NUMBER(Suffix, SrcType, DestType) \
+#define INTEGER_TO_NUMBER(Suffix, SrcType, DestType) \
         do { \
             napi_value arg = ARG(); \
              \
-            if (!TryNumber(call->env, arg, (SrcType *)(base + op->a))) [[unlikely]] { \
+            SrcType v; \
+            if (!TryNumber(call->env, arg, &v)) [[unlikely]] { \
                 ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueType(call->instance, arg)); \
                 return nullptr; \
             } \
+            *(uintptr_t *)(base + op->a) = (uintptr_t)v; \
+             \
+            auto ret = WRAP(Call ## Suffix(call->native, base, &call->saved_sp)); \
+            return NewNumber(call->env, (DestType)ret); \
+        } while (false)
+#define INTEGER64_TO_NUMBER(Suffix, SrcType, DestType) \
+        do { \
+            napi_value arg = ARG(); \
+             \
+            SrcType v; \
+            if (!TryNumber(call->env, arg, &v)) [[unlikely]] { \
+                ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueType(call->instance, arg)); \
+                return nullptr; \
+            } \
+            *(uint64_t *)(base + op->a) = (uint64_t)v; \
+             \
+            auto ret = WRAP(Call ## Suffix(call->native, base, &call->saved_sp)); \
+            return NewNumber(call->env, (DestType)ret); \
+        } while (false)
+#define FLOAT32_TO_NUMBER(Suffix, DestType) \
+        do { \
+            napi_value arg = ARG(); \
+             \
+            float f; \
+            if (!TryNumber(call->env, arg, &f)) [[unlikely]] { \
+                ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueType(call->instance, arg)); \
+                return nullptr; \
+            } \
+             \
+            memset(base + op->a, 0xFF, K_SIZE(uintptr_t)); \
+            *(float *)(base + op->a) = f; \
+             \
+            auto ret = WRAP(Call ## Suffix(call->native, base, &call->saved_sp)); \
+            return NewNumber(call->env, (DestType)ret); \
+        } while (false)
+#define FLOAT64_TO_NUMBER(Suffix, DestType) \
+        do { \
+            napi_value arg = ARG(); \
+             \
+            double d; \
+            if (!TryNumber(call->env, arg, &d)) [[unlikely]] { \
+                ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueType(call->instance, arg)); \
+                return nullptr; \
+            } \
+            *(double *)(base + op->a) = d; \
              \
             auto ret = WRAP(Call ## Suffix(call->native, base, &call->saved_sp)); \
             return NewNumber(call->env, (DestType)ret); \
         } while (false)
 
-    FWD(Int8ToInt8) { NUMBER_TO_NUMBER(G, int8_t, int8_t); }
-    FWD(UInt8ToUInt8) { NUMBER_TO_NUMBER(G, uint8_t, uint8_t); }
-    FWD(Int16ToInt16) { NUMBER_TO_NUMBER(G, int16_t, int16_t); }
-    FWD(UInt16ToUInt16) { NUMBER_TO_NUMBER(G, uint16_t, uint16_t); }
-    FWD(Int32ToInt32) { NUMBER_TO_NUMBER(G, int32_t, int32_t); }
-    FWD(UInt32ToUInt32) { NUMBER_TO_NUMBER(G, uint32_t, uint32_t); }
-    FWD(Int64ToInt64) { NUMBER_TO_NUMBER(G, int64_t, int64_t); }
-    FWD(UInt64ToUInt64) { NUMBER_TO_NUMBER(G, uint64_t, uint64_t); }
-    FWD(Float32ToFloat32) { NUMBER_TO_NUMBER(FX, float, float); }
-    FWD(Float64ToFloat64) { NUMBER_TO_NUMBER(DX, double, double); }
-    FWD(Int64ToFloat64) { NUMBER_TO_NUMBER(D, int64_t, double); }
-    FWD(Float64ToInt64) { NUMBER_TO_NUMBER(GX, double, int64_t); }
-    FWD(Int32ToFloat32) { NUMBER_TO_NUMBER(F, int32_t, float); }
-    FWD(Float32ToInt32) { NUMBER_TO_NUMBER(GX, float, int32_t); }
-    FWD(Int64ToFloat32) { NUMBER_TO_NUMBER(F, int64_t, float); }
-    FWD(Float32ToInt64) { NUMBER_TO_NUMBER(GX, float, int64_t); }
-    FWD(Int32ToFloat64) { NUMBER_TO_NUMBER(D, int32_t, double); }
-    FWD(Float64ToInt32) { NUMBER_TO_NUMBER(GX, double, int32_t); }
+    FWD(Int8ToInt8) { INTEGER_TO_NUMBER(G, int8_t, int8_t); }
+    FWD(UInt8ToUInt8) { INTEGER_TO_NUMBER(G, uint8_t, uint8_t); }
+    FWD(Int16ToInt16) { INTEGER_TO_NUMBER(G, int16_t, int16_t); }
+    FWD(UInt16ToUInt16) { INTEGER_TO_NUMBER(G, uint16_t, uint16_t); }
+    FWD(Int32ToInt32) { INTEGER_TO_NUMBER(G, int32_t, int32_t); }
+    FWD(UInt32ToUInt32) { INTEGER_TO_NUMBER(G, uint32_t, uint32_t); }
+    FWD(Int64ToInt64) { INTEGER64_TO_NUMBER(G, int64_t, int64_t); }
+    FWD(UInt64ToUInt64) { INTEGER64_TO_NUMBER(G, uint64_t, uint64_t); }
+    FWD(Float32ToFloat32) { FLOAT32_TO_NUMBER(FX, float); }
+    FWD(Float64ToFloat64) { FLOAT64_TO_NUMBER(DX, double); }
+    FWD(Int64ToFloat64) { INTEGER64_TO_NUMBER(D, int64_t, double); }
+    FWD(Float64ToInt64) { FLOAT64_TO_NUMBER(GX, int64_t); }
+    FWD(Int32ToFloat32) { INTEGER_TO_NUMBER(F, int32_t, float); }
+    FWD(Float32ToInt32) { FLOAT32_TO_NUMBER(GX, int32_t); }
+    FWD(Int64ToFloat32) { INTEGER64_TO_NUMBER(F, int64_t, float); }
+    FWD(Float32ToInt64) { FLOAT32_TO_NUMBER(GX, int64_t); }
+    FWD(Int32ToFloat64) { INTEGER_TO_NUMBER(D, int32_t, double); }
+    FWD(Float64ToInt32) { FLOAT64_TO_NUMBER(GX, int32_t); }
 
     FWD(StringToInt32) {
         napi_value arg = ARG();
@@ -607,10 +645,12 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
     FWD(Int32ToString) {
         napi_value arg = ARG();
 
-        if (!TryNumber(call->env, arg, (int32_t *)(base + op->a))) [[unlikely]] {
+        int32_t v;
+        if (!TryNumber(call->env, arg, &v)) [[unlikely]] {
             ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueType(call->instance, arg));
             return nullptr;
         }
+        *(uintptr_t *)(base + op->a) = (uintptr_t)(int32_t)v;
 
         uint64_t ret = WRAP(CallG(call->native, base, &call->saved_sp));
         napi_value value = NewString(call->env, (const char *)ret);
@@ -636,10 +676,12 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
     FWD(Int32ToPointer) {
         napi_value arg = ARG();
 
-        if (!TryNumber(call->env, arg, (int32_t *)(base + op->a))) [[unlikely]] {
+        int32_t v;
+        if (!TryNumber(call->env, arg, &v)) [[unlikely]] {
             ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueType(call->instance, arg));
             return nullptr;
         }
+        *(uintptr_t *)(base + op->a) = (uintptr_t)(int32_t)v;
 
         uint64_t ret = WRAP(CallG(call->native, base, &call->saved_sp));
         napi_value value = WrapPointer(call->env, (void *)ret);
@@ -647,7 +689,10 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
         return value;
     }
 
-#undef INTEGER_TO_INTEGER
+#undef FLOAT32_TO_NUMBER
+#undef FLOAT64_TO_NUMBER
+#undef INTEGER64_TO_NUMBER
+#undef INTEGER_TO_NUMBER
 #undef DISPOSE
 
 #define CALL(Suffix) \
