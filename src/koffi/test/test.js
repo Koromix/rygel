@@ -7,6 +7,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const tty = require('node:tty');
 
+let run_tsc = !process.argv.slice(2).includes('--no_typescript');
+
 const TSC_OPTIONS = '--target es2021 --module node16 --allowJs --checkJs --noEmit --resolveJsonModule --strict false'.split(' ');
 
 main();
@@ -49,7 +51,7 @@ function test() {
     }
 
     // Make sure tests compile in TypeScript mode
-    {
+    if (run_tsc) {
         let tested = new Set;
 
         for (let key in scripts) {
