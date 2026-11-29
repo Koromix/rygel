@@ -1231,3 +1231,13 @@ EXPORT double Int16ToDouble(int16_t v) { return (double)v; }
 EXPORT double UInt16ToDouble(uint16_t v) { return (double)v; }
 EXPORT double Int32ToDouble(int32_t v) { return (double)v; }
 EXPORT double UInt32ToDouble(uint32_t v) { return (double)v; }
+
+EXPORT bool IsMaxUInt32(uint32_t x)
+{
+    return x == UINT32_MAX;
+}
+
+EXPORT bool GreaterThanInt32Max(uint32_t x)
+{
+    return x > INT32_MAX;
+}

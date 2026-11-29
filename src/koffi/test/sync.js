@@ -336,6 +336,8 @@ async function test() {
     const UInt16ToDouble = lib.func('double UInt16ToDouble(uint16_t v);');
     const Int32ToDouble = lib.func('double Int32ToDouble(int32_t v);');
     const UInt32ToDouble = lib.func('double UInt32ToDouble(uint32_t v);');
+    const IsMaxUInt32 = lib.func('bool IsMaxUInt32(uint32_t x)');
+    const GreaterThanInt32Max = lib.func('bool GreaterThanInt32Max(uint32_t x)');
 
     free_ptr = CallFree;
 
@@ -1328,6 +1330,14 @@ async function test() {
 
             temporary_types.push(new WeakRef(type));
         }
+
+        // Test RV64/Loong64 integer sign-extension rule
+        assert.equal(IsMaxUInt32(0xFFFFFFFE), false);
+        assert.equal(IsMaxUInt32(0xFFFFFFFF), true);
+        assert.equal(GreaterThanInt32Max(0x7FFFFFFF), false);
+        assert.equal(GreaterThanInt32Max(0x80000000), true);
+        assert.equal(GreaterThanInt32Max(0x80000001), true);
+        assert.equal(GreaterThanInt32Max(0xFFFFFFFF), true);
 
         if (global.gc != null) {
             await new Promise(resolve => setTimeout(resolve, 0));
