@@ -208,7 +208,7 @@ int K_CONCAT(RunRelay, INTERP_SUFFIX)(CallData *call, uint8_t *base, napi_value 
                 return -1; \
             } \
              \
-            *(uintptr_t *)(base - op->a1) = (uintptr_t)v; \
+            *(uintptr_t *)(base - op->a1) = ExtendInt32(v); \
             return 1; \
         } while (false)
 #define INTEGER_SWAP(Suffix, CType) \
@@ -223,7 +223,7 @@ int K_CONCAT(RunRelay, INTERP_SUFFIX)(CallData *call, uint8_t *base, napi_value 
                 return -1; \
             } \
              \
-            *(uintptr_t *)(base - op->a1) = (uintptr_t)ReverseBytes(v); \
+            *(uintptr_t *)(base - op->a1) = ExtendInt32(ReverseBytes(v)); \
             return 1; \
         } while (false)
 #define INTEGER64(Suffix, CType) \
@@ -365,9 +365,9 @@ int K_CONCAT(RunRelay, INTERP_SUFFIX)(CallData *call, uint8_t *base, napi_value 
             return -1;
         }
 
-#if K_SIZE_MAX == INT64_MAX
-        memset(base - op->a1, 0xFF, 8);
-#endif
+        if constexpr (AbiQuirks.nan_boxed_float32) {
+            memset(base - op->a1, 0xFF, 8);
+        }
         *(float *)(base - op->a1) = f;
 
         return 1;

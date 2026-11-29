@@ -3,6 +3,7 @@
 
 #include "lib/native/base/base.hh"
 #include "ffi.hh"
+#include "abi.hh"
 #include "call.hh"
 #include "interp.hh"
 #include "type.hh"
@@ -117,6 +118,16 @@ static K_FORCE_INLINE const TypeInfo *GetType(const InstanceData *instance, uint
 
 static K_FORCE_INLINE int GetTypeDirections(uint32_t packed) { return (packed >> 29) & 3; }
 static K_FORCE_INLINE bool IsTypeDisposable(uint32_t packed) {  return packed & (1u << 31); }
+
+template <typename T>
+static K_FORCE_INLINE uintptr_t ExtendInt32(T v)
+{
+    if (AbiQuirks.sign_extend_uint32) {
+        return (uintptr_t)(int32_t)v;
+    } else {
+        return (uintptr_t)v;
+    }
+}
 
 #if defined(MUST_TAIL)
     #define INTERP_SUFFIX Normal

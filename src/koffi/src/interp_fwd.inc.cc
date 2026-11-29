@@ -48,7 +48,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
                 ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueType(call->instance, arg)); \
                 return nullptr; \
             } \
-            *(uintptr_t *)(base + op->a) = (uintptr_t)v; \
+            *(uintptr_t *)(base + op->a) = ExtendInt32(v); \
         } while (false)
 #define INTEGER_SWAP(CType) \
         do { \
@@ -59,7 +59,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
                 ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueType(call->instance, arg)); \
                 return nullptr; \
             } \
-            *(uintptr_t *)(base + op->a) = (uintptr_t)ReverseBytes(v); \
+            *(uintptr_t *)(base + op->a) = ExtendInt32(ReverseBytes(v)); \
         } while (false)
 #define INTEGER64(CType) \
         do { \
@@ -158,7 +158,9 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
             return nullptr;
         }
 
-        memset(base + op->a, 0xFF, K_SIZE(uintptr_t));
+        if constexpr (AbiQuirks.nan_boxed_float32) {
+            memset(base + op->a, 0xFF, 8);
+        }
         *(float *)(base + op->a) = f;
 
         NEXT();
@@ -564,7 +566,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
                 ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueType(call->instance, arg)); \
                 return nullptr; \
             } \
-            *(uintptr_t *)(base + op->a) = (uintptr_t)v; \
+            *(uintptr_t *)(base + op->a) = ExtendInt32(v); \
              \
             auto ret = WRAP(Call ## Suffix(call->native, base, &call->saved_sp)); \
             return NewNumber(call->env, (DestType)ret); \
@@ -593,7 +595,9 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
                 return nullptr; \
             } \
              \
-            memset(base + op->a, 0xFF, K_SIZE(uintptr_t)); \
+            if constexpr (AbiQuirks.nan_boxed_float32) { \
+                memset(base + op->a, 0xFF, 8); \
+            } \
             *(float *)(base + op->a) = f; \
              \
             auto ret = WRAP(Call ## Suffix(call->native, base, &call->saved_sp)); \
@@ -650,7 +654,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
             ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueType(call->instance, arg));
             return nullptr;
         }
-        *(uintptr_t *)(base + op->a) = (uintptr_t)(int32_t)v;
+        *(uintptr_t *)(base + op->a) = ExtendInt32(v);
 
         uint64_t ret = WRAP(CallG(call->native, base, &call->saved_sp));
         napi_value value = NewString(call->env, (const char *)ret);
@@ -681,7 +685,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
             ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueType(call->instance, arg));
             return nullptr;
         }
-        *(uintptr_t *)(base + op->a) = (uintptr_t)(int32_t)v;
+        *(uintptr_t *)(base + op->a) = ExtendInt32(v);
 
         uint64_t ret = WRAP(CallG(call->native, base, &call->saved_sp));
         napi_value value = WrapPointer(call->env, (void *)ret);
