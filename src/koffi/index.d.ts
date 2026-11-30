@@ -218,7 +218,8 @@ type KoffiConfig = {
 type KoffiStats = {
     types: number,
     disposed: number,
-    callbacks: number
+    callbacks: number,
+    mode: string
 };
 
 export function config(): KoffiConfig;
