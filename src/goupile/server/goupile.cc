@@ -1174,9 +1174,6 @@ For help about those commands, type: %!..+%1 command --help%!0)"),
     }
 #endif
 
-    LogInfo("Init assets");
-    InitAssets();
-
     LogInfo("Init directories");
     if (!MakeDirectory(gp_config.instances_directory, false))
         return false;
@@ -1188,6 +1185,24 @@ For help about those commands, type: %!..+%1 command --help%!0)"),
         return false;
     if (!MakeDirectory(gp_config.export_directory, false))
         return false;
+
+    LogInfo("Init zygote");
+    {
+        ZygoteResult ret = RunZygote(sandbox, gp_config.view_directory);
+
+        switch (ret) {
+            case ZygoteResult::Parent: {} break;
+
+            case ZygoteResult::Child: return 0;
+            case ZygoteResult::Error: return 1;
+        }
+    }
+
+    // The zygote has a JIT, it's forked so now we can enable this
+    DenyWriteExecution();
+
+    LogInfo("Init assets");
+    InitAssets();
 
     // Make sure tmp and instances live on the same volume, because we need to
     // perform atomic renames in some cases.
@@ -1216,18 +1231,6 @@ For help about those commands, type: %!..+%1 command --help%!0)"),
     if (!NotifySystemd())
         return 1;
 #endif
-
-    LogInfo("Init zygote");
-    {
-        ZygoteResult ret = RunZygote(sandbox, gp_config.view_directory);
-
-        switch (ret) {
-            case ZygoteResult::Parent: {} break;
-
-            case ZygoteResult::Child: return 0;
-            case ZygoteResult::Error: return 1;
-        }
-    }
 
     // Apply sandbox
     if (sandbox) {
@@ -1371,4 +1374,4 @@ int Main(int argc, char **argv)
 }
 
 // C++ namespaces are stupid
-int main(int argc, char **argv) { return K::RunApp(argc, argv); }
+int main(int argc, char **argv) { return K::RunApp(argc, argv, (int)K::RunAppFlag::NoDenyWriteExecution); }

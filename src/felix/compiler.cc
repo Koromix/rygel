@@ -707,7 +707,7 @@ public:
         // Platform flags
         switch (platform) {
             case HostPlatform::Windows: {
-                Fmt(&buf, " -DWINVER=0x0601 -D_WIN32_WINNT=0x0601 -DUNICODE -D_UNICODE"
+                Fmt(&buf, " -DWINVER=0x0602 -D_WIN32_WINNT=0x0602 -DUNICODE -D_UNICODE"
                           " -D_MT -D_CRT_SECURE_NO_WARNINGS -D_CRT_NONSTDC_NO_DEPRECATE -D_VC_NODEFAULTLIB"
                           " -Wno-unknown-pragmas -Wno-deprecated-declarations");
             } break;
@@ -1413,7 +1413,7 @@ public:
         // Platform flags
         switch (platform) {
             case HostPlatform::Windows: {
-                Fmt(&buf, " -DWINVER=0x0601 -D_WIN32_WINNT=0x0601 -DUNICODE -D_UNICODE"
+                Fmt(&buf, " -DWINVER=0x0602 -D_WIN32_WINNT=0x0602 -DUNICODE -D_UNICODE"
                           " -D__USE_MINGW_ANSI_STDIO=1");
             } break;
 
@@ -1936,7 +1936,7 @@ public:
         Fmt(&buf, " \"/I%1\"", dest_directory);
 
         // Platform flags
-        Fmt(&buf, " /DWINVER=0x0601 /D_WIN32_WINNT=0x0601 /DUNICODE /D_UNICODE"
+        Fmt(&buf, " /DWINVER=0x0602 /D_WIN32_WINNT=0x0602 /DUNICODE /D_UNICODE"
                   " /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_DEPRECATE");
 
         // Features
@@ -2125,7 +2125,7 @@ private:
         Fmt(&buf, " \"/I%1\"", dest_directory);
 
         // Platform flags
-        Fmt(&buf, " /DWINVER=0x0601 /D_WIN32_WINNT=0x0601 /DUNICODE /D_UNICODE");
+        Fmt(&buf, " /DWINVER=0x0602 /D_WIN32_WINNT=0x0602 /DUNICODE /D_UNICODE");
 
         // Sources and definitions
         Fmt(&buf, " /DFELIX /c /utf-8 /Ta\"%1\"", src_filename);

@@ -102,6 +102,17 @@
     #include <sys/syscall.h>
     #include <sys/sendfile.h>
     #include <sys/eventfd.h>
+    #include <sys/prctl.h>
+
+    #if !defined(PR_SET_MDWE)
+        #define PR_SET_MDWE 65
+    #endif
+    #if !defined(PR_MDWE_REFUSE_EXEC_GAIN)
+        #define PR_MDWE_REFUSE_EXEC_GAIN (1ul << 0)
+    #endif
+    #if !defined(PR_MDWE_NO_INHERIT)
+        #define PR_MDWE_NO_INHERIT (1ul << 1)
+    #endif
 #endif
 #if defined(__APPLE__)
     #include <sys/random.h>
@@ -6266,6 +6277,36 @@ bool NotifySystemd()
     return true;
 }
 
+void DenyWriteExecution()
+{
+    if (!prctl(PR_SET_MDWE, PR_MDWE_REFUSE_EXEC_GAIN | PR_MDWE_NO_INHERIT, 0, 0, 0))
+        return;
+    if (!prctl(PR_SET_MDWE, PR_MDWE_REFUSE_EXEC_GAIN, 0, 0, 0))
+        return;
+
+    LogError("Failed to set Memory-Deny-Write-Execute protection: %1", strerror(errno));
+}
+
+#elif defined(_WIN32)
+
+void DenyWriteExecution()
+{
+    PROCESS_MITIGATION_DYNAMIC_CODE_POLICY policy = {};
+    policy.ProhibitDynamicCode = 1;
+
+    if (!SetProcessMitigationPolicy(ProcessDynamicCodePolicy, &policy, K_SIZE(policy)))
+        return;
+
+    LogError("Failed to set Memory-Deny-Write-Execute protection: %1", GetWin32ErrorString());
+}
+
+#else
+
+void DenyWriteExecution()
+{
+    LogDebug("This platform provides no API for Memory-Deny-Write-Execute (ignoring)");
+}
+
 #endif
 
 // ------------------------------------------------------------------------
@@ -6289,8 +6330,12 @@ FinalizeHelper::FinalizeHelper(const char *name)
     finalize = this;
 }
 
-void InitApp()
+void InitApp(unsigned int flags)
 {
+    if (!(flags & (int)RunAppFlag::NoDenyWriteExecution)) {
+        DenyWriteExecution();
+    }
+
 #if defined(_WIN32)
     // Use binary standard I/O
     _setmode(STDIN_FILENO, _O_BINARY);

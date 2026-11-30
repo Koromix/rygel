@@ -5264,6 +5264,9 @@ bool DetectFork(int64_t *marker);
 bool NotifySystemd();
 #endif
 
+// Best effort
+void DenyWriteExecution();
+
 #define K_RESTART_EINTR(CallCode, ErrorCond) \
     ([&]() { \
         decltype(CallCode) ret; \
@@ -5318,17 +5321,21 @@ public:
     Cls::~Cls()
 #define K_EXIT(Name) K_EXIT_(ExitHelper ## Name)
 
-void InitApp();
+void InitApp(unsigned int flags);
 void ExitApp();
 bool FlushStandardOutputs();
 
+enum class RunAppFlag {
+    NoDenyWriteExecution = 1 << 0
+};
+
 int Main(int argc, char **argv);
 
-static inline int RunApp(int argc, char **argv)
+static inline int RunApp(int argc, char **argv, unsigned int flags = 0)
 {
     K_CRITICAL(argc >= 1, "First argument is missing");
 
-    InitApp();
+    InitApp(flags);
     K_DEFER { ExitApp(); };
 
     int ret = Main(argc, argv);
