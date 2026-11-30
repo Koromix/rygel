@@ -4,122 +4,122 @@
         "results": {
             "atoi": {
                 "Node-API": {
-                    "time": 8027,
-                    "iterations": 235000000,
+                    "time": 1759,
+                    "iterations": 51600000,
                     "ratio": 1,
                     "overhead": 0
                 },
                 "Koffi v3": {
-                    "time": 8003,
-                    "iterations": 219000000,
-                    "ratio": 0.9347095902866213,
-                    "overhead": 0.06985101082931866
-                },
-                "Koffi v2": {
-                    "time": 8027,
-                    "iterations": 132000000,
-                    "ratio": 0.5617021276595745,
-                    "overhead": 0.7803030303030303
+                    "time": 1765,
+                    "iterations": 50300000,
+                    "ratio": 0.9714924127632475,
+                    "overhead": 0.02934411721823693
                 },
                 "node-ctypes": {
-                    "time": 8062,
-                    "iterations": 127000000,
-                    "ratio": 0.5380793530985923,
-                    "overhead": 0.8584619429111786
+                    "time": 1770,
+                    "iterations": 42500000,
+                    "ratio": 0.8185247229886569,
+                    "overhead": 0.22171019630137434
+                },
+                "Koffi v2": {
+                    "time": 1774,
+                    "iterations": 28400000,
+                    "ratio": 0.5457338122580251,
+                    "overhead": 0.8323951669082144
                 },
                 "node:ffi": {
-                    "time": 8039,
-                    "iterations": 76000000,
-                    "ratio": 0.3229215023568614,
-                    "overhead": 2.0967278199235473
+                    "time": 1799,
+                    "iterations": 9100000,
+                    "ratio": 0.1724353753808102,
+                    "overhead": 4.799274063060305
                 },
                 "ffi-rs": {
-                    "time": 9054,
-                    "iterations": 6000000,
-                    "ratio": 0.0226358163078268,
-                    "overhead": 43.17777500934346
+                    "time": 2224,
+                    "iterations": 1400000,
+                    "ratio": 0.021458995594222298,
+                    "overhead": 45.600503532851455
                 },
                 "ffi-napi": {
-                    "time": 12103,
-                    "iterations": 2000000,
-                    "ratio": 0.005644459523838824,
-                    "overhead": 176.16488102653543
+                    "time": 4085,
+                    "iterations": 700000,
+                    "ratio": 0.005841469547313389,
+                    "overhead": 170.18979939900916
                 }
             },
             "memset": {
                 "Node-API": {
-                    "time": 8048,
-                    "iterations": 113000000,
+                    "time": 1780,
+                    "iterations": 24500000,
                     "ratio": 1,
                     "overhead": 0
                 },
                 "Koffi v3": {
-                    "time": 8001,
-                    "iterations": 100000000,
-                    "ratio": 0.8901542174484827,
-                    "overhead": 0.12340084493041759
+                    "time": 1769,
+                    "iterations": 23500000,
+                    "ratio": 0.9651480716650707,
+                    "overhead": 0.03611044704757371
                 },
                 "node-ctypes": {
-                    "time": 8105,
-                    "iterations": 62000000,
-                    "ratio": 0.5448139190819609,
-                    "overhead": 0.8354890816391967
+                    "time": 1793,
+                    "iterations": 16300000,
+                    "ratio": 0.660482374768089,
+                    "overhead": 0.5140449438202248
                 },
                 "node:ffi": {
-                    "time": 8096,
-                    "iterations": 53000000,
-                    "ratio": 0.46624575885830216,
-                    "overhead": 1.1447916275929328
+                    "time": 1880,
+                    "iterations": 6200000,
+                    "ratio": 0.2396005210594876,
+                    "overhead": 3.173613628126133
                 },
                 "Koffi v2": {
-                    "time": 8122,
-                    "iterations": 27000000,
-                    "ratio": 0.23676107502184607,
-                    "overhead": 3.2236672557249095
+                    "time": 1892,
+                    "iterations": 5900000,
+                    "ratio": 0.2265608146006817,
+                    "overhead": 3.413825937916587
                 },
                 "ffi-rs": {
-                    "time": 8166,
-                    "iterations": 4000000,
-                    "ratio": 0.03488672002843649,
-                    "overhead": 27.664202286282304
+                    "time": 2942,
+                    "iterations": 1300000,
+                    "ratio": 0.032103664035294605,
+                    "overhead": 30.149092480553158
                 },
                 "ffi-napi": {
-                    "time": 19315,
-                    "iterations": 1000000,
-                    "ratio": 0.0036873538150687603,
-                    "overhead": 270.1971918489065
+                    "time": 9089,
+                    "iterations": 700000,
+                    "ratio": 0.005595460761045534,
+                    "overhead": 177.71629213483146
                 }
             },
             "raylib": {
                 "C++": {
-                    "time": 8009,
-                    "iterations": 806400,
-                    "ratio": 1.2073084446664168,
-                    "overhead": -0.17171125206839488
+                    "time": 1789,
+                    "iterations": 176400,
+                    "ratio": 1.3725926114131817,
+                    "overhead": -0.271451709935675
                 },
                 "Koffi v3": {
-                    "time": 8027,
-                    "iterations": 676800,
-                    "ratio": 1.0110045263901002,
-                    "overhead": -0.010884744927298184
+                    "time": 1767,
+                    "iterations": 140400,
+                    "ratio": 1.1060734681277975,
+                    "overhead": -0.09590092447235299
                 },
                 "Node-API": {
-                    "time": 8029,
-                    "iterations": 669600,
+                    "time": 1764,
+                    "iterations": 126720,
                     "ratio": 1,
                     "overhead": 0
                 },
                 "Koffi v2": {
-                    "time": 8031,
-                    "iterations": 583200,
-                    "ratio": 0.8707508404930894,
-                    "overhead": 0.14843414843414826
+                    "time": 1766,
+                    "iterations": 118080,
+                    "ratio": 0.9307628950890559,
+                    "overhead": 0.07438747856866335
                 },
                 "ffi-napi": {
-                    "time": 8096,
-                    "iterations": 172800,
-                    "ratio": 0.25592885375494073,
-                    "overhead": 2.907335907335907
+                    "time": 1822,
+                    "iterations": 38160,
+                    "ratio": 0.2915502444865782,
+                    "overhead": 2.429940529670988
                 }
             }
         }
