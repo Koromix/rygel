@@ -5,6 +5,36 @@
 
 ## Koffi 3
 
+### Koffi 3.4
+
+#### Koffi 3.4.0
+
+*Released on 2026-11-30*
+
+**ABI fixes:**
+
+- Fix unsigned 32-bit ABI extension on RISC-V 64 and LoongArch64
+- Fix broken AAPCS32 ABI when uint64_t or variadic double skips GPRs
+- Fix Power64 LE HFA ABI bug
+- Fix Windows 32-bit crash when SEHOP mitigation is enabled ([@longhun12346](https://github.com/longhun12346))
+
+**Performance:**
+
+- Reduce FFI argument access overhead on common runtimes
+- Optimize conversion of small number-only objects
+- Use optimized per-function variadic specialization and cache
+- Reduce unnecessary init overhead for simple calls
+- Use fused push-return intructions for common cases
+- Optimize common pointer push instructions
+- Optimize common string push cases
+- Reduce ABI interpreter instruction size
+
+**Minor changes:**
+
+- Use full script path for dynamic binary package load ([Koromix/koffi#282](https://github.com/Koromix/koffi/issues/282))
+- Fix incorrect TypeScript definition for function arguments
+- Throw proper exception in `koffi.view()` when external buffers are disabled
+
 ### Koffi 3.3
 
 #### Koffi 3.3.8
