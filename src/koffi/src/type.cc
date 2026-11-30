@@ -596,21 +596,18 @@ static void InitConverters(Napi::Env env, const TypeInfo *type)
     if (type->primitive != PrimitiveKind::Record)
         return;
 
-    static const Span<const char> DecodeIntro = R"(
-(function (view) {
+    static const Span<const char> DecodeIntro = R"((function (view) {
     return () => ({
 )";
     static const Span<const char> DecodeOutro = R"(    });
-})
-)";
+}))";
 
-    static const Span<const char> EncodeIntro = R"(
-(function build(view) {
+    static const Span<const char> EncodeIntro = R"((function build(view) {
     return (obj) => {
+        let v;
 )";
     static const Span<const char> EncodeOutro = R"(    };
-})
-)";
+}))";
 
 #if defined(K_BIG_ENDIAN)
     static const char *const DirectLeArg = "false";
@@ -639,61 +636,63 @@ static void InitConverters(Napi::Env env, const TypeInfo *type)
 
             if (safe) [[likely]] {
                 Fmt(&decoder, "%1%2: ", FmtRepeat("    ", depth + 1), name);
-                Fmt(path, "%1.%2", prefix, name);
+                Fmt(&encoder, "\n        v = %1.%2;\n", prefix, name);
             } else {
                 Fmt(&decoder, "%1[\'%2\']: ", FmtRepeat("    ", depth + 1), FmtEscape(name, '\''));
-                Fmt(path, "%1['%2']", prefix, FmtEscape(name, '\''));
+                Fmt(&encoder, "\n        v = %1['%2'];\n", prefix, FmtEscape(name, '\''));
             }
+
+            Fmt(&encoder, "        if (typeof v === 'number') {\n");
 
             switch (member.type->primitive) {
                 case PrimitiveKind::Int8: {
                     Fmt(&decoder, "view.getInt8(%1),\n", offset + member.offset);
-                    Fmt(&encoder, "        view.setInt8(%1, %2);\n", offset + member.offset, path);
+                    Fmt(&encoder, "            view.setInt8(%1, v);\n", offset + member.offset);
                 } break;
                 case PrimitiveKind::UInt8: {
                     Fmt(&decoder, "view.getUint8(%1),\n", offset + member.offset);
-                    Fmt(&encoder, "        view.setUint8(%1, %2);\n", offset + member.offset, path);
+                    Fmt(&encoder, "            view.setUint8(%1, v);\n", offset + member.offset);
                 } break;
                 case PrimitiveKind::Int16: {
                     Fmt(&decoder, "view.getInt16(%1, %2),\n", offset + member.offset, DirectLeArg);
-                    Fmt(&encoder, "        view.setInt16(%1, %2, %3);\n", offset + member.offset, path, DirectLeArg);
+                    Fmt(&encoder, "            view.setInt16(%1, v, %2);\n", offset + member.offset, DirectLeArg);
                 } break;
                 case PrimitiveKind::Int16S: {
                     Fmt(&decoder, "view.getInt16(%1, %2),\n", offset + member.offset, SwapLeArg);
-                    Fmt(&encoder, "        view.setInt16(%1, %2, %3);\n", offset + member.offset, path, SwapLeArg);
+                    Fmt(&encoder, "            view.setInt16(%1, v, %2);\n", offset + member.offset, SwapLeArg);
                 } break;
                 case PrimitiveKind::UInt16: {
                     Fmt(&decoder, "view.getUint16(%1, %2),\n", offset + member.offset, DirectLeArg);
-                    Fmt(&encoder, "        view.setUint16(%1, %2, %3);\n", offset + member.offset, path, DirectLeArg);
+                    Fmt(&encoder, "            view.setUint16(%1, v, %2);\n", offset + member.offset, DirectLeArg);
                 } break;
                 case PrimitiveKind::UInt16S: {
                     Fmt(&decoder, "view.getUint16(%1, %2),\n", offset + member.offset, SwapLeArg);
-                    Fmt(&encoder, "        view.setUint16(%1, %2, %3);\n", offset + member.offset, path, SwapLeArg);
+                    Fmt(&encoder, "            view.setUint16(%1, v, %2);\n", offset + member.offset, SwapLeArg);
                 } break;
                 case PrimitiveKind::Int32: {
                     Fmt(&decoder, "view.getInt32(%1, %2),\n", offset + member.offset, DirectLeArg);
-                    Fmt(&encoder, "        view.setInt32(%1, %2, %3);\n", offset + member.offset, path, DirectLeArg);
+                    Fmt(&encoder, "            view.setInt32(%1, v, %2);\n", offset + member.offset, DirectLeArg);
                 } break;
                 case PrimitiveKind::Int32S: {
                     Fmt(&decoder, "view.getInt32(%1, %2),\n", offset + member.offset, SwapLeArg);
-                    Fmt(&encoder, "        view.setInt32(%1, %2, %3);\n", offset + member.offset, path, SwapLeArg);
+                    Fmt(&encoder, "            view.setInt32(%1, v, %2);\n", offset + member.offset, SwapLeArg);
                 } break;
                 case PrimitiveKind::UInt32: {
                     Fmt(&decoder, "view.getUint32(%1, %2),\n", offset + member.offset, DirectLeArg);
-                    Fmt(&encoder, "        view.setUint32(%1, %2, %3);\n", offset + member.offset, path, DirectLeArg);
+                    Fmt(&encoder, "            view.setUint32(%1, v, %2);\n", offset + member.offset, DirectLeArg);
                 } break;
                 case PrimitiveKind::UInt32S: {
                     Fmt(&decoder, "view.getUint32(%1, %2),\n", offset + member.offset, SwapLeArg);
-                    Fmt(&encoder, "        view.setUint32(%1, %2, %3);\n", offset + member.offset, path, SwapLeArg);
+                    Fmt(&encoder, "            view.setUint32(%1, v, %2);\n", offset + member.offset, SwapLeArg);
                 } break;
 
                 case PrimitiveKind::Float32: {
                     Fmt(&decoder, "view.getFloat32(%1, %2),\n", offset + member.offset, DirectLeArg);
-                    Fmt(&encoder, "        view.setFloat32(%1, %2 ?? 0, %3);\n", offset + member.offset, path, DirectLeArg);
+                    Fmt(&encoder, "            view.setFloat32(%1, v ?? 0, %2);\n", offset + member.offset, DirectLeArg);
                 } break;
                 case PrimitiveKind::Float64: {
                     Fmt(&decoder, "view.getFloat64(%1, %2),\n", offset + member.offset, DirectLeArg);
-                    Fmt(&encoder, "        view.setFloat64(%1, %2 ?? 0, %3);\n", offset + member.offset, path, DirectLeArg);
+                    Fmt(&encoder, "            view.setFloat64(%1, v ?? 0, %2);\n", offset + member.offset, DirectLeArg);
                 } break;
 
                 case PrimitiveKind::Record: {
@@ -718,6 +717,10 @@ static void InitConverters(Napi::Env env, const TypeInfo *type)
                 case PrimitiveKind::Callback:
                 case PrimitiveKind::Prototype: return false;
             }
+
+            Fmt(&encoder, "        } else if (v !== undefined) {\n"
+                          "            throw 0;\n"
+                          "        }\n");
         }
 
         return true;

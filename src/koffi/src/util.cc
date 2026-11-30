@@ -490,10 +490,12 @@ napi_value DecodeObject(InstanceData *instance, const uint8_t *origin, const Typ
 
         MemCpy(type->convert_buf, origin, type->size);
 
-        napi_value obj = nullptr;
-        napi_call_function(env, undefined, decode, 0, nullptr, &obj);
+        napi_value obj;
+        if (napi_call_function(env, undefined, decode, 0, nullptr, &obj) == napi_ok) [[likely]]
+            return obj;
 
-        return obj;
+        // Retry with slow C++ path
+        env.GetAndClearPendingException();
     }
 
     Napi::Object obj = Napi::Object::New(env);

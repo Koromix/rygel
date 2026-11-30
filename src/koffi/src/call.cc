@@ -530,11 +530,13 @@ bool CallData::PushObject(napi_value obj, const TypeInfo *type, uint8_t *origin)
 
         MemSet(type->convert_buf, type->fill, type->size);
 
-        if (napi_call_function(env, undefined, encode, 1, &obj, nullptr) != napi_ok) [[unlikely]]
-            return false;
+        if (napi_call_function(env, undefined, encode, 1, &obj, nullptr) == napi_ok) [[likely]] {
+            MemCpy(origin, type->convert_buf, type->size);
+            return true;
+        }
 
-        MemCpy(origin, type->convert_buf, type->size);
-        return true;
+        // Retry with slow C++ path
+        env.GetAndClearPendingException();
     }
 
     MemSet(origin, type->fill, type->size);
