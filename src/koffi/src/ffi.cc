@@ -2449,9 +2449,10 @@ static napi_value CreateView(napi_env env, napi_callback_info info)
     }
 
     if (len > 0) [[likely]] {
-        Napi::ArrayBuffer view = Napi::ArrayBuffer::New(env, ptr, (size_t)len);
+        napi_value view = nullptr;
+        napi_status status = napi_create_external_arraybuffer(env, ptr, (size_t)len, nullptr, nullptr, &view);
 
-        if (!view.ByteLength()) {
+        if (status == napi_no_external_buffers_allowed) {
             ThrowError<Napi::Error>(env, "This runtime does not support external buffers");
             return nullptr;
         }

@@ -10,6 +10,7 @@ const { cnoke } = require('./package.json');
 
 let node_major = parseInt(process.versions.node, 10);
 let allow_slow = !process.argv.slice(2).includes('--no_slow');
+let test_view = !process.argv.slice(2).includes('--no_view');
 
 // We need to change this on Windows because the DLL CRT might
 // not (probably not) match the one used by Node.js!
@@ -762,7 +763,7 @@ async function test() {
             assert.equal(koffi.decode.string(ptr2[0]), 'BONJOUR MONDE');
             assert.equal(koffi.decode.string(ptr2[0], 7), 'BONJOUR');
 
-            if (node_major >= 18) {
+            if (test_view && node_major >= 18) {
                 // Seems unstable before Node 18
                 let view = Buffer.from(koffi.view(ptr2[0], 7));
                 assert.equal(view.toString(), 'BONJOUR');
