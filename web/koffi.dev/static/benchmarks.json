@@ -253,105 +253,105 @@
         "title": "macOS ARM64 (MacBook Neo)",
         "results": {
             "atoi": {
+                "Koffi v3": {
+                    "time": 1758,
+                    "iterations": 60200000,
+                    "ratio": 1.0135375398036828,
+                    "overhead": -0.013356722639306429
+                },
                 "Node-API": {
-                    "time": 8020,
-                    "iterations": 271000000,
+                    "time": 1767,
+                    "iterations": 59700000,
                     "ratio": 1,
                     "overhead": 0
                 },
-                "Koffi v3": {
-                    "time": 8004,
-                    "iterations": 259000000,
-                    "ratio": 0.957630041068027,
-                    "overhead": 0.04424460085307946
-                },
                 "node-ctypes": {
-                    "time": 8022,
-                    "iterations": 165000000,
-                    "ratio": 0.6087042919793446,
-                    "overhead": 0.6428338245295853
+                    "time": 1761,
+                    "iterations": 54300000,
+                    "ratio": 0.9126467088423377,
+                    "overhead": 0.095714245513981
                 },
                 "Koffi v2": {
-                    "time": 8040,
-                    "iterations": 148000000,
-                    "ratio": 0.5447669402067155,
-                    "overhead": 0.8356473680663208
+                    "time": 1763,
+                    "iterations": 34800000,
+                    "ratio": 0.5842371243625958,
+                    "overhead": 0.7116337841266123
                 },
                 "node:ffi": {
-                    "time": 8067,
-                    "iterations": 87000000,
-                    "ratio": 0.31916280486717097,
-                    "overhead": 2.1331971794651308
+                    "time": 1797,
+                    "iterations": 11300000,
+                    "ratio": 0.18611980324549848,
+                    "overhead": 4.372883393181785
                 },
                 "ffi-rs": {
-                    "time": 8886,
-                    "iterations": 6000000,
-                    "ratio": 0.01998250907559717,
-                    "overhead": 49.043765586034915
+                    "time": 1992,
+                    "iterations": 1400000,
+                    "ratio": 0.020801800165486065,
+                    "overhead": 47.072762551540144
                 }
             },
             "memset": {
                 "Node-API": {
-                    "time": 8005,
-                    "iterations": 78000000,
+                    "time": 1784,
+                    "iterations": 17400000,
                     "ratio": 1,
                     "overhead": 0
                 },
                 "Koffi v3": {
-                    "time": 8005,
-                    "iterations": 70000000,
-                    "ratio": 0.8974358974358975,
-                    "overhead": 0.11428571428571432
+                    "time": 1800,
+                    "iterations": 16900000,
+                    "ratio": 0.9626309067688377,
+                    "overhead": 0.0388197521691831
                 },
                 "node-ctypes": {
-                    "time": 8084,
-                    "iterations": 64000000,
-                    "ratio": 0.8124944493079082,
-                    "overhead": 0.23077763897563996
-                },
-                "node:ffi": {
-                    "time": 8044,
-                    "iterations": 45000000,
-                    "ratio": 0.5741259610603221,
-                    "overhead": 0.7417780553820528
+                    "time": 1799,
+                    "iterations": 14400000,
+                    "ratio": 0.8206858216250407,
+                    "overhead": 0.2184930866965622
                 },
                 "Koffi v2": {
-                    "time": 8009,
-                    "iterations": 35000000,
-                    "ratio": 0.44849384186380065,
-                    "overhead": 1.2296850182921388
+                    "time": 1784,
+                    "iterations": 7700000,
+                    "ratio": 0.44252873563218387,
+                    "overhead": 1.2597402597402598
+                },
+                "node:ffi": {
+                    "time": 1825,
+                    "iterations": 6600000,
+                    "ratio": 0.3707888521492678,
+                    "overhead": 1.6969527109661637
                 },
                 "ffi-rs": {
-                    "time": 8538,
-                    "iterations": 4000000,
-                    "ratio": 0.04808067703359341,
-                    "overhead": 19.79837601499063
+                    "time": 3072,
+                    "iterations": 1400000,
+                    "ratio": 0.04672533524904215,
+                    "overhead": 20.401665598975015
                 }
             },
             "raylib": {
                 "C++": {
-                    "time": 8007,
-                    "iterations": 1170000,
-                    "ratio": 1.1781244852782802,
-                    "overhead": -0.15119326310937853
-                },
-                "Node-API": {
-                    "time": 8011,
-                    "iterations": 993600,
-                    "ratio": 1,
-                    "overhead": 0
+                    "time": 1883,
+                    "iterations": 248400,
+                    "ratio": 1.4151200491936158,
+                    "overhead": -0.293346171888502
                 },
                 "Koffi v3": {
-                    "time": 8029,
-                    "iterations": 928800,
-                    "ratio": 0.9326869446084032,
-                    "overhead": 0.07217111355606987
+                    "time": 1759,
+                    "iterations": 197280,
+                    "ratio": 1.2031207923162084,
+                    "overhead": -0.1688282619778908
                 },
                 "Koffi v2": {
-                    "time": 8030,
-                    "iterations": 813600,
-                    "ratio": 0.8169030988864223,
-                    "overhead": 0.22413539789868575
+                    "time": 1762,
+                    "iterations": 168120,
+                    "ratio": 1.0235415795447755,
+                    "overhead": -0.023000120381280187
+                },
+                "Node-API": {
+                    "time": 1761,
+                    "iterations": 164160,
+                    "ratio": 1,
+                    "overhead": 0
                 }
             }
         }
