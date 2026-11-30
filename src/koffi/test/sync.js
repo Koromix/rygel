@@ -1340,6 +1340,9 @@ async function test() {
         assert.equal(GreaterThanInt32Max(0x80000001), true);
         assert.equal(GreaterThanInt32Max(0xFFFFFFFF), true);
 
+        // Test encode fallback path
+        assert.deepEqual(ThroughFloat2({ a: 1.5, b: 3n }), { a: 1.5, b: 3.0 });
+
         if (global.gc != null) {
             await new Promise(resolve => setTimeout(resolve, 0));
             global.gc();
