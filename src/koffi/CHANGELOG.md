@@ -24,7 +24,7 @@
 - Optimize conversion of small number-only objects
 - Use optimized per-function variadic specialization and cache
 - Reduce unnecessary init overhead for simple calls
-- Use fused push-return intructions for common cases
+- Use fused push-return instructions for common cases
 - Optimize common pointer push instructions
 - Optimize common string push cases
 - Reduce ABI interpreter instruction size
