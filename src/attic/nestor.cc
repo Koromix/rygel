@@ -556,7 +556,7 @@ static HandlerResult HandleLocal(http_IO *io, const char *dirname)
     const http_RequestInfo &request = io->Request();
 
     Span<const char> relative_url = TrimStrLeft(request.path, "/\\").ptr;
-    Span<const char> filename = NormalizePath(relative_url, dirname, io->Allocator());
+    Span<const char> filename = NormalizePath(relative_url, dirname, (int)NormalizeFlag::NoExpansion, io->Allocator());
 
     int open_flags = (int)OpenFlag::Read | (int)OpenFlag::Directory |
                      (config.follow_symlinks ? 0 : (int)OpenFlag::NoFollow);

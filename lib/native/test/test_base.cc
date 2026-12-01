@@ -1497,6 +1497,8 @@ TEST_FUNCTION("base/NormalizePath")
         TEST_STR(NormalizePath("~", (int)NormalizeFlag::EndWithSeparator, &temp_alloc), "/home/foo/");
         TEST_STR(NormalizePath("~/", (int)NormalizeFlag::EndWithSeparator, &temp_alloc), "/home/foo/");
         TEST_STR(NormalizePath("~/bar", (int)NormalizeFlag::EndWithSeparator, &temp_alloc), "/home/foo/bar/");
+        TEST_STR(NormalizePath("~", (int)NormalizeFlag::NoExpansion, &temp_alloc), "~");
+        TEST_STR(NormalizePath("~/", (int)NormalizeFlag::NoExpansion, &temp_alloc), "~");
     }
 #endif
 }
