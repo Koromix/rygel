@@ -825,6 +825,7 @@ bool DistributeContext::BackupNew(const DiskData &disk, const char *disk_path, b
             } break;
 
             case StatResult::AccessDenied:
+            case StatResult::InvalidPath:
             case StatResult::OtherError: {
                 LogError("Failed to stat '%1': %1", strerror(errno));
                 valid = false;

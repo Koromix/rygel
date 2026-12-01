@@ -2745,7 +2745,7 @@ StatResult StatFile(int fd, const char *filename, unsigned int flags, FileInfo *
         } else {
             wchar_t filename_w[4096];
             if (ConvertUtf8ToWin32Wide(filename, filename_w) < 0)
-                return StatResult::OtherError;
+                return StatResult::InvalidPath;
 
             h = CreateFileW(filename_w, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                             nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
@@ -2764,7 +2764,13 @@ StatResult StatFile(int fd, const char *filename, unsigned int flags, FileInfo *
                 case ERROR_ACCESS_DENIED: {
                     LogError("Cannot stat file '%1': %2", filename, GetWin32ErrorString(err));
                     return StatResult::AccessDenied;
-                }
+                } break;
+                case ERROR_DIRECTORY:
+                case ERROR_INVALID_NAME:
+                case ERROR_FILENAME_EXCED_RANGE: {
+                    LogError("Cannot stat file '%1': %2", filename, GetWin32ErrorString(err));
+                    return StatResult::InvalidPath;
+                } break;
                 default: {
                     LogError("Cannot stat file '%1': %2", filename, GetWin32ErrorString(err));
                     return StatResult::OtherError;
@@ -3025,7 +3031,7 @@ static StatResult StatAt(int fd, bool fd_is_directory, const char *filename, uns
             switch (errno) {
                 case ENOSYS: goto fallback;
 
-                case ENOENT: {
+                case ENOENT:{
                     if (!(flags & (int)StatFlag::SilentMissing)) {
                         LogError("Cannot stat '%1': %2", filename, strerror(errno));
                     }
@@ -3035,10 +3041,12 @@ static StatResult StatAt(int fd, bool fd_is_directory, const char *filename, uns
                     LogError("Cannot stat '%1': %2", filename, strerror(errno));
                     return StatResult::AccessDenied;
                 } break;
+                case ENAMETOOLONG:
                 case ENOTDIR: {
-                    LogError("Cannot stat '%1': Component is not a directory", filename);
-                    return StatResult::OtherError;
+                    LogError("Cannot stat '%1': %2", filename, strerror(errno));
+                    return StatResult::InvalidPath;
                 } break;
+
                 default: {
                     LogError("Cannot stat '%1': %2", filename, strerror(errno));
                     return StatResult::OtherError;
@@ -3095,10 +3103,12 @@ fallback:
                 LogError("Cannot stat '%1': %2", filename, strerror(errno));
                 return StatResult::AccessDenied;
             } break;
+            case ENAMETOOLONG:
             case ENOTDIR: {
-                LogError("Cannot stat '%1': Component is not a directory", filename);
-                return StatResult::OtherError;
+                LogError("Cannot stat '%1': %2", filename, strerror(errno));
+                return StatResult::InvalidPath;
             } break;
+
             default: {
                 LogError("Cannot stat '%1': %2", filename, strerror(errno));
                 return StatResult::OtherError;
@@ -4320,7 +4330,7 @@ OpenResult OpenFile(const char *filename, unsigned int flags, unsigned int silen
     } else {
         wchar_t filename_w[4096];
         if (ConvertUtf8ToWin32Wide(filename, filename_w) < 0)
-            return OpenResult::OtherError;
+            return OpenResult::InvalidPath;
 
         h = CreateFileW(filename_w, access, share, nullptr, creation, attributes, nullptr);
     }
@@ -4333,6 +4343,10 @@ OpenResult OpenFile(const char *filename, unsigned int flags, unsigned int silen
             case ERROR_PATH_NOT_FOUND: { ret = OpenResult::MissingPath; } break;
             case ERROR_FILE_EXISTS: { ret = OpenResult::FileExists; } break;
             case ERROR_ACCESS_DENIED: { ret = OpenResult::AccessDenied; } break;
+            case ERROR_DIRECTORY:
+            case ERROR_INVALID_NAME:
+            case ERROR_FILENAME_EXCED_RANGE: { ret = OpenResult::InvalidPath; } break;
+
             default: { ret = OpenResult::OtherError; } break;
         }
 
@@ -4719,6 +4733,9 @@ OpenResult OpenFile(const char *filename, unsigned int flags, unsigned int silen
             case ENOENT: { ret = OpenResult::MissingPath; } break;
             case EEXIST: { ret = OpenResult::FileExists; } break;
             case EACCES: { ret = OpenResult::AccessDenied; } break;
+            case ENAMETOOLONG:
+            case ENOTDIR: { ret = OpenResult::InvalidPath; } break;
+
             default: { ret = OpenResult::OtherError; } break;
         }
 
@@ -9056,6 +9073,7 @@ bool StreamWriter::Open(const char *filename, WriteBufferMode buffer, unsigned i
 
                 case OpenResult::MissingPath:
                 case OpenResult::AccessDenied:
+                case OpenResult::InvalidPath:
                 case OpenResult::OtherError: return false;
             }
         }

@@ -682,6 +682,7 @@ int64_t PutContext::WriteBlob(const rk_ObjectID &oid, int type, Span<const uint8
         case StatResult::MissingPath: {} break;
 
         case StatResult::AccessDenied:
+        case StatResult::InvalidPath:
         case StatResult::OtherError: return -1;
     }
 

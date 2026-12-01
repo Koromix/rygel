@@ -165,6 +165,7 @@ bool rk_Repository::Init(Span<const uint8_t> mkey)
         } break;
 
         case StatResult::AccessDenied:
+        case StatResult::InvalidPath:
         case StatResult::OtherError: return false;
     }
 
@@ -1035,6 +1036,7 @@ bool rk_Repository::WriteConfig(const char *path, Span<const uint8_t> data, bool
             } break;
             case StatResult::MissingPath: { overwrite = true; } break;
             case StatResult::AccessDenied:
+            case StatResult::InvalidPath:
             case StatResult::OtherError: return false;
         }
     }

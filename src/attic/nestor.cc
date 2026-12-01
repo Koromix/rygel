@@ -580,7 +580,8 @@ static HandlerResult HandleLocal(http_IO *io, const char *dirname)
         switch (open) {
             case OpenResult::Success: {} break;
 
-            case OpenResult::MissingPath: return HandlerResult::Missing;
+            case OpenResult::MissingPath:
+            case OpenResult::InvalidPath: return HandlerResult::Missing;
             case OpenResult::FileExists: { K_UNREACHABLE(); } break;
             case OpenResult::AccessDenied: {
                 io->SendError(403);

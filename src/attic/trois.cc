@@ -130,6 +130,7 @@ R"(Usage: %!..+%1 head url key)", FelixTarget);
         } break;
 
         case StatResult::AccessDenied:
+        case StatResult::InvalidPath:
         case StatResult::OtherError: return 1;
     }
 

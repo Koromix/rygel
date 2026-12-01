@@ -4979,6 +4979,8 @@ enum class StatResult {
 
     MissingPath,
     AccessDenied,
+    InvalidPath,
+
     OtherError
 };
 
@@ -5108,7 +5110,9 @@ enum class OpenResult {
     MissingPath = 1 << 0,
     FileExists = 1 << 1,
     AccessDenied = 1 << 2,
-    OtherError = 1 << 3
+    InvalidPath = 1 << 3,
+
+    OtherError = 1 << 4
 };
 
 OpenResult OpenFile(const char *filename, unsigned int flags, unsigned int silent, int *out_fd);
