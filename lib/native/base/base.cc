@@ -3037,7 +3037,8 @@ static StatResult StatAt(int fd, bool fd_is_directory, const char *filename, uns
                     }
                     return StatResult::MissingPath;
                 } break;
-                case EACCES: {
+                case EACCES:
+                case ELOOP: {
                     LogError("Cannot stat '%1': %2", filename, strerror(errno));
                     return StatResult::AccessDenied;
                 } break;
@@ -3099,7 +3100,8 @@ fallback:
                 }
                 return StatResult::MissingPath;
             } break;
-            case EACCES: {
+            case EACCES:
+            case ELOOP: {
                 LogError("Cannot stat '%1': %2", filename, strerror(errno));
                 return StatResult::AccessDenied;
             } break;
@@ -3477,7 +3479,8 @@ EnumResult EnumerateDirectory(const char *dirname, const char *filter, Size max_
 
         switch (errno) {
             case ENOENT: return EnumResult::MissingPath;
-            case EACCES: return EnumResult::AccessDenied;
+            case EACCES:
+            case ELOOP: return EnumResult::AccessDenied;
             default: return EnumResult::OtherError;
         }
     }
@@ -3495,7 +3498,8 @@ EnumResult EnumerateDirectory(const char *dirname, const char *filter, Size max_
 
         switch (errno) {
             case ENOENT: return EnumResult::MissingPath;
-            case EACCES: return EnumResult::AccessDenied;
+            case EACCES:
+            case ELOOP: return EnumResult::AccessDenied;
             default: return EnumResult::OtherError;
         }
     }
@@ -4732,7 +4736,8 @@ OpenResult OpenFile(const char *filename, unsigned int flags, unsigned int silen
         switch (errno) {
             case ENOENT: { ret = OpenResult::MissingPath; } break;
             case EEXIST: { ret = OpenResult::FileExists; } break;
-            case EACCES: { ret = OpenResult::AccessDenied; } break;
+            case EACCES:
+            case ELOOP: { ret = OpenResult::AccessDenied; } break;
             case ENAMETOOLONG:
             case ENOTDIR: { ret = OpenResult::InvalidPath; } break;
 
