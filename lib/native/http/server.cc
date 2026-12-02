@@ -1143,6 +1143,8 @@ static inline int ParseHexadecimalChar(char c)
 
 static Size ParsePath(Span<char> str)
 {
+    bool slashed = false;
+
     Size j = 0;
     for (Size i = 0; i < str.len; i++, j++) {
         str[j] = str[i];
@@ -1168,6 +1170,13 @@ static Size ParsePath(Span<char> str)
             LogError("Unexpected control character in request path");
             return -1;
         }
+
+        if (slashed && str[j] == '/') [[unlikely]] {
+            // Technically valid in HTTP path but ugly and leads to easy-to-avoid security flaws
+            LogError("Unexpected '//' sequence in request path");
+            return -1;
+        }
+        slashed = (str[j] == '/');
     }
     str.len = j;
 
@@ -1380,10 +1389,25 @@ http_RequestStatus http_IO::ParseRequest()
         path.ptr[path.len] = 0;
         request.path = path.ptr;
 
-        if (PathContainsDotDot(request.path)) {
+        // Safety checks
+        if (PathContainsDotDot(path)) {
             SendAbort(403, "Unsafe URL containing '..' components");
             return http_RequestStatus::Shutdown;
         }
+#if defined(_WIN32)
+        if (path.len > 1) {
+            Span<const char> remain = path.Take(1, path.len - 1);
+
+            do {
+                if (PathIsAbsolute(remain)) {
+                    SendAbort(400, "Unsafe URL with dangerous path-like components");
+                    return http_RequestStatus::Shutdown;
+                }
+
+                SplitStr(remain, '/', &remain);
+            } while (remain.len);
+        }
+#endif
 
         // Parse query string
         {
