@@ -212,6 +212,14 @@ impl Platform {
         flags_end: u8,
         out: &mut [u8],
     ) {
+        // In practice this function is only ever called with N = BLOCK_LEN or N = CHUNK_LEN.
+        // However, it's technically public (but hidden) for benchmarks, and it's a safe function,
+        // so we need to handle weird values. For example, some of the assembly implementations
+        // will over-read in the N = 0 case. N is a const generic, so for normal callers these
+        // asserts get compiled out.
+        assert_ne!(N, 0);
+        assert_eq!(N % BLOCK_LEN, 0);
+
         match self {
             Platform::Portable => portable::hash_many(
                 inputs,
@@ -399,6 +407,44 @@ impl Platform {
     pub fn wasm32_simd() -> Option<Self> {
         // Assumed to be safe if the "wasm32_simd" feature is on.
         Some(Self::WASM32_SIMD)
+    }
+
+    #[cfg(test)]
+    #[allow(unreachable_code)]
+    pub fn all_supported() -> impl Iterator<Item = Self> {
+        let mut all = arrayvec::ArrayVec::<_, 5>::new();
+        all.push(Platform::Portable);
+        #[cfg(miri)]
+        {
+            return all.into_iter();
+        }
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        {
+            if sse2_detected() {
+                all.push(Platform::SSE2);
+            }
+            if sse41_detected() {
+                all.push(Platform::SSE41);
+            }
+            if avx2_detected() {
+                all.push(Platform::AVX2);
+            }
+            #[cfg(blake3_avx512_ffi)]
+            {
+                if avx512_detected() {
+                    all.push(Platform::AVX512);
+                }
+            }
+        }
+        #[cfg(blake3_neon)]
+        {
+            all.push(Platform::NEON);
+        }
+        #[cfg(blake3_wasm32_simd)]
+        {
+            all.push(Platform::WASM32_SIMD);
+        }
+        all.into_iter()
     }
 }
 
