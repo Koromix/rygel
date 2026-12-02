@@ -1185,6 +1185,9 @@ static Size ParsePath(Span<char> str)
         return -1;
     }
 
+    // Trim decoded spaces
+    str.len = TrimStrRight(str, ' ').len;
+
     return str.len;
 }
 
