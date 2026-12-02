@@ -41,6 +41,7 @@
 
     #include <intrin.h>
 #else
+    #include <pthread.h>
     #include <unistd.h>
 #endif
 #if defined(_MSC_VER)
@@ -5657,6 +5658,38 @@ private:
 
 // Might do nothing on some platforms
 void SetThreadName(const char *name);
+
+static inline uintptr_t GetFastThreadId(void)
+{
+#if defined(_WIN32)
+    #if defined(_M_X64) || defined(__x86_64__)
+        return (uintptr_t)__readgsqword(0x30);
+    #elif defined(_M_IX86) || defined(__i386__)
+        return (uintptr_t)__readfsdword(0x18);
+    #elif defined(_M_ARM64)
+        return (uintptr_t)__getReg(18);
+    #else
+        #error Unsupported Windows architecture
+    #endif
+#elif defined(__APPLE__)
+    #if defined(__aarch64__)
+        uintptr_t tp;
+        __asm__ volatile("mrs %0, tpidrro_el0" : "=r"(tp));
+        return tp & ~(uintptr_t)7;
+    #elif defined(__x86_64__)
+        uintptr_t tp;
+        __asm__ volatile("movq %%gs:0, %0" : "=r"(tp));
+        return tp;
+    #else
+        #error Unsupported macOS architecture
+    #endif
+#elif __has_builtin(__builtin_thread_pointer)
+    return (uintptr_t)__builtin_thread_pointer();
+#else
+    static_assert(K_SIZE(pthread_t) <= K_SIZE(uintptr_t));
+    return (uintptr_t)pthread_self();
+#endif
+}
 
 // ------------------------------------------------------------------------
 // Streams
