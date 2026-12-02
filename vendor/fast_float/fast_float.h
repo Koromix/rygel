@@ -161,8 +161,8 @@
 #endif
 #endif
 
-#define FASTFLOAT_VERSION_MAJOR 8
-#define FASTFLOAT_VERSION_MINOR 4
+#define FASTFLOAT_VERSION_MAJOR 9
+#define FASTFLOAT_VERSION_MINOR 0
 #define FASTFLOAT_VERSION_PATCH 0
 
 #define FASTFLOAT_STRINGIZE_IMPL(x) #x
@@ -219,6 +219,36 @@ enum class chars_format : uint64_t {
   javascript_sloppy = uint64_t(detail::basic_javascript_fmt) |
                       uint64_t(detail::basic_javascript_sloppy_fmt) | fixed |
                       scientific | no_infnan,
+};
+
+// Performance hints, passed as a template argument, e.g.,
+//   fast_float::from_chars<fast_float::performance_hints::short_numbers>(
+//       first, last, value);
+// They tell the parser what to expect from the input, or from the program, so
+// that it can parse faster. Combine them with |.
+enum class performance_hints : uint64_t {
+  none = 0,
+  // The sign is hard to predict (e.g., gains and losses), so it is handled
+  // without a branch. The results do not change. Without the hint,
+  // predictable signs (e.g., all positive) are parsed faster. The JSON and
+  // JavaScript formats ignore it.
+  unpredictable_sign = 1 << 0,
+  // The floating-point rounding mode is always the default (round to
+  // nearest), so it is not checked. The results are wrong if the program
+  // parses while another rounding mode is set (see fesetround).
+  assume_round_to_nearest = 1 << 1,
+  // The numbers are short, at most 8 characters (sign and decimal point
+  // included), such as 12.5 or -3.75, and their shapes vary unpredictably
+  // (length, position of the decimal point). Each number must be given alone:
+  // the range [first, last) holds just the number. Such numbers are then
+  // parsed with a few bitwise operations, without branches that depend on
+  // their shape. Do not use it when the numbers have predictable shapes (e.g.,
+  // mostly 0, 1.0 and 0.75 in a regular pattern): the usual parser is then
+  // faster. Inputs that cannot start a number (e.g., "auto") are rejected at
+  // once; other inputs are parsed as usual, only a bit more slowly. The
+  // results do not change. Only for char inputs and the float and double
+  // types; the JSON and JavaScript formats ignore it.
+  short_numbers = 1 << 2,
 };
 
 template <typename UC> struct from_chars_result_t {
@@ -653,6 +683,30 @@ countr_zero_32(uint32_t input_num) {
 #endif
 }
 
+/* count trailing zeroes for a non-zero 64-bit integer */
+fastfloat_really_inline FASTFLOAT_CONSTEXPR20 int
+countr_zero_64(uint64_t input_num) {
+  assert(input_num != 0);
+  if (cpp20_and_in_constexpr()) {
+    uint32_t const low = uint32_t(input_num);
+    return low != 0 ? countr_zero_generic_32(low)
+                    : 32 + countr_zero_generic_32(uint32_t(input_num >> 32));
+  }
+#ifdef FASTFLOAT_VISUAL_STUDIO
+#if defined(_M_X64) || defined(_M_ARM64)
+  unsigned long trailing_zero = 0;
+  _BitScanForward64(&trailing_zero, input_num);
+  return static_cast<int>(trailing_zero);
+#else
+  uint32_t const low = uint32_t(input_num);
+  return low != 0 ? countr_zero_32(low)
+                  : 32 + countr_zero_32(uint32_t(input_num >> 32));
+#endif
+#else
+  return __builtin_ctzll(input_num);
+#endif
+}
+
 // slow emulation routine for 32-bit
 fastfloat_really_inline constexpr uint64_t emulu(uint32_t x, uint32_t y) {
   return x * static_cast<uint64_t>(y);
@@ -755,6 +809,10 @@ template <typename T> struct binary_format : binary_format_lookup_tables<T> {
   static constexpr int largest_power_of_ten();
   static constexpr int smallest_power_of_ten();
   static constexpr T exact_power_of_ten(int64_t power);
+  // Returns -10^power if negative is true, and 10^power otherwise, for
+  // 0 <= power <= max_exponent_fast_path(). Selecting the sign by indexing
+  // avoids a branch on the sign, which is often unpredictable.
+  static constexpr T signed_exact_power_of_ten(int64_t power, bool negative);
   static constexpr size_t max_digits();
   static constexpr equiv_uint exponent_mask();
   static constexpr equiv_uint mantissa_mask();
@@ -762,9 +820,14 @@ template <typename T> struct binary_format : binary_format_lookup_tables<T> {
 };
 
 template <typename U> struct binary_format_lookup_tables<double, U> {
+  // The exact powers of ten, then their negations (see
+  // signed_exact_power_of_ten).
   static constexpr double powers_of_ten[] = {
-      1e0,  1e1,  1e2,  1e3,  1e4,  1e5,  1e6,  1e7,  1e8,  1e9,  1e10, 1e11,
-      1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22};
+      1e0,   1e1,   1e2,   1e3,   1e4,   1e5,   1e6,   1e7,   1e8,   1e9,
+      1e10,  1e11,  1e12,  1e13,  1e14,  1e15,  1e16,  1e17,  1e18,  1e19,
+      1e20,  1e21,  1e22,  -1e0,  -1e1,  -1e2,  -1e3,  -1e4,  -1e5,  -1e6,
+      -1e7,  -1e8,  -1e9,  -1e10, -1e11, -1e12, -1e13, -1e14, -1e15, -1e16,
+      -1e17, -1e18, -1e19, -1e20, -1e21, -1e22};
 
   // Largest integer value v so that (5**index * v) <= 1<<53.
   // 0x20000000000000 == 1 << 53
@@ -813,8 +876,10 @@ constexpr uint64_t binary_format_lookup_tables<double, U>::max_mantissa[];
 #endif
 
 template <typename U> struct binary_format_lookup_tables<float, U> {
-  static constexpr float powers_of_ten[] = {1e0f, 1e1f, 1e2f, 1e3f, 1e4f, 1e5f,
-                                            1e6f, 1e7f, 1e8f, 1e9f, 1e10f};
+  static constexpr float powers_of_ten[] = {
+      1e0f,  1e1f,  1e2f,  1e3f,  1e4f,  1e5f,  1e6f,  1e7f,
+      1e8f,  1e9f,  1e10f, -1e0f, -1e1f, -1e2f, -1e3f, -1e4f,
+      -1e5f, -1e6f, -1e7f, -1e8f, -1e9f, -1e10f};
 
   // Largest integer value v so that (5**index * v) <= 1<<24.
   // 0x1000000 == 1<<24
@@ -938,8 +1003,9 @@ inline constexpr uint64_t binary_format<float>::max_mantissa_fast_path() {
 // credit: Jakub Jelínek
 #ifdef __STDCPP_FLOAT16_T__
 template <typename U> struct binary_format_lookup_tables<std::float16_t, U> {
-  static constexpr std::float16_t powers_of_ten[] = {1e0f16, 1e1f16, 1e2f16,
-                                                     1e3f16, 1e4f16};
+  static constexpr std::float16_t powers_of_ten[] = {
+      1e0f16,  1e1f16,  1e2f16,  1e3f16,  1e4f16,
+      -1e0f16, -1e1f16, -1e2f16, -1e3f16, -1e4f16};
 
   // Largest integer value v so that (5**index * v) <= 1<<11.
   // 0x800 == 1<<11
@@ -991,6 +1057,15 @@ binary_format<std::float16_t>::hidden_bit_mask() {
 template <>
 inline constexpr int binary_format<std::float16_t>::max_exponent_fast_path() {
   return 4;
+}
+
+template <>
+inline constexpr std::float16_t
+binary_format<std::float16_t>::signed_exact_power_of_ten(int64_t power,
+                                                         bool negative) {
+  // Work around clang bug https://godbolt.org/z/zedh7rrhc
+  return static_cast<void>(powers_of_ten[0]),
+         powers_of_ten[power + (negative ? max_exponent_fast_path() + 1 : 0)];
 }
 
 template <>
@@ -1069,8 +1144,9 @@ inline constexpr size_t binary_format<std::float16_t>::max_digits() {
 // credit: Jakub Jelínek
 #ifdef __STDCPP_BFLOAT16_T__
 template <typename U> struct binary_format_lookup_tables<std::bfloat16_t, U> {
-  static constexpr std::bfloat16_t powers_of_ten[] = {1e0bf16, 1e1bf16, 1e2bf16,
-                                                      1e3bf16};
+  static constexpr std::bfloat16_t powers_of_ten[] = {
+      1e0bf16,  1e1bf16,  1e2bf16,  1e3bf16,
+      -1e0bf16, -1e1bf16, -1e2bf16, -1e3bf16};
 
   // Largest integer value v so that (5**index * v) <= 1<<8.
   // 0x100 == 1<<8
@@ -1101,6 +1177,15 @@ binary_format<std::bfloat16_t>::exact_power_of_ten(int64_t power) {
 template <>
 inline constexpr int binary_format<std::bfloat16_t>::max_exponent_fast_path() {
   return 3;
+}
+
+template <>
+inline constexpr std::bfloat16_t
+binary_format<std::bfloat16_t>::signed_exact_power_of_ten(int64_t power,
+                                                          bool negative) {
+  // Work around clang bug https://godbolt.org/z/zedh7rrhc
+  return static_cast<void>(powers_of_ten[0]),
+         powers_of_ten[power + (negative ? max_exponent_fast_path() + 1 : 0)];
 }
 
 template <>
@@ -1238,9 +1323,25 @@ binary_format<double>::exact_power_of_ten(int64_t power) {
 }
 
 template <>
+inline constexpr double
+binary_format<double>::signed_exact_power_of_ten(int64_t power, bool negative) {
+  // Work around clang bug https://godbolt.org/z/zedh7rrhc
+  return static_cast<void>(powers_of_ten[0]),
+         powers_of_ten[power + (negative ? max_exponent_fast_path() + 1 : 0)];
+}
+
+template <>
 inline constexpr float binary_format<float>::exact_power_of_ten(int64_t power) {
   // Work around clang bug https://godbolt.org/z/zedh7rrhc
   return static_cast<void>(powers_of_ten[0]), powers_of_ten[power];
+}
+
+template <>
+inline constexpr float
+binary_format<float>::signed_exact_power_of_ten(int64_t power, bool negative) {
+  // Work around clang bug https://godbolt.org/z/zedh7rrhc
+  return static_cast<void>(powers_of_ten[0]),
+         powers_of_ten[power + (negative ? max_exponent_fast_path() + 1 : 0)];
 }
 
 template <> inline constexpr int binary_format<double>::largest_power_of_ten() {
@@ -1558,6 +1659,28 @@ operator|=(chars_format &lhs, chars_format rhs) noexcept {
   return lhs = (lhs | rhs);
 }
 
+constexpr performance_hints operator&(performance_hints lhs,
+                                      performance_hints rhs) noexcept {
+  using int_type = std::underlying_type<performance_hints>::type;
+  return static_cast<performance_hints>(static_cast<int_type>(lhs) &
+                                        static_cast<int_type>(rhs));
+}
+
+constexpr performance_hints operator|(performance_hints lhs,
+                                      performance_hints rhs) noexcept {
+  using int_type = std::underlying_type<performance_hints>::type;
+  return static_cast<performance_hints>(static_cast<int_type>(lhs) |
+                                        static_cast<int_type>(rhs));
+}
+
+namespace detail {
+// Whether hints include hint.
+constexpr bool has_hint(performance_hints hints,
+                        performance_hints hint) noexcept {
+  return uint64_t(hints & hint) != 0;
+}
+} // namespace detail
+
 fastfloat_really_inline FASTFLOAT_CONSTEXPR14 chars_format &
 operator^=(chars_format &lhs, chars_format rhs) noexcept {
   return lhs = (lhs ^ rhs);
@@ -1609,11 +1732,26 @@ namespace fast_float {
  * fast_float::chars_format::scientific` are set to determine whether we allow
  * the fixed point and scientific notation respectively. The default is
  * `fast_float::chars_format::general` which allows both `fixed` and
- * `scientific`.
+ * `scientific`. With `fast_float::chars_format::hex`, we parse hexadecimal
+ * floating-point numbers (e.g., "1.8p1" for 3.0) as std::from_chars does: the
+ * "0x" prefix is assumed and must not appear.
  */
 template <typename T, typename UC = char,
           typename = FASTFLOAT_ENABLE_IF(is_supported_float_type<T>::value)>
 FASTFLOAT_CONSTEXPR20 from_chars_result_t<UC>
+from_chars(UC const *first, UC const *last, T &value,
+           chars_format fmt = chars_format::general) noexcept;
+
+/**
+ * Like from_chars, with performance hints (see `fast_float::performance_hints`)
+ * as a template argument:
+ *
+ *   fast_float::from_chars<fast_float::performance_hints::unpredictable_sign>(
+ *       first, last, value);
+ */
+template <performance_hints Hints, typename T, typename UC = char,
+          typename = FASTFLOAT_ENABLE_IF(is_supported_float_type<T>::value)>
+fastfloat_really_inline FASTFLOAT_CONSTEXPR20 from_chars_result_t<UC>
 from_chars(UC const *first, UC const *last, T &value,
            chars_format fmt = chars_format::general) noexcept;
 
@@ -1623,6 +1761,17 @@ from_chars(UC const *first, UC const *last, T &value,
  */
 template <typename T, typename UC = char>
 FASTFLOAT_CONSTEXPR20 from_chars_result_t<UC>
+from_chars_advanced(UC const *first, UC const *last, T &value,
+                    parse_options_t<UC> options) noexcept;
+
+/**
+ * Like from_chars_advanced, with performance hints (see
+ * `fast_float::performance_hints`) as a template argument. For floating-point
+ * types only.
+ */
+template <performance_hints Hints, typename T, typename UC = char,
+          typename = FASTFLOAT_ENABLE_IF(is_supported_float_type<T>::value)>
+fastfloat_really_inline FASTFLOAT_CONSTEXPR20 from_chars_result_t<UC>
 from_chars_advanced(UC const *first, UC const *last, T &value,
                     parse_options_t<UC> options) noexcept;
 
@@ -1657,6 +1806,35 @@ template <typename T>
 FASTFLOAT_CONSTEXPR20
     typename std::enable_if<is_supported_float_type<T>::value, T>::type
     integer_times_pow10(int64_t mantissa, int decimal_exponent) noexcept;
+
+/**
+ * integer_times_pow10 with performance hints (see
+ * `fast_float::performance_hints`) as a template argument, for any integer
+ * type up to 64 bits. This one returns a value of type `T`:
+ *
+ *   fast_float::integer_times_pow10<float,
+ *       fast_float::performance_hints::assume_round_to_nearest>(m, e);
+ */
+template <typename T, performance_hints Hints, typename Int>
+fastfloat_really_inline FASTFLOAT_CONSTEXPR20
+    typename std::enable_if<is_supported_float_type<T>::value &&
+                                std::is_integral<Int>::value &&
+                                sizeof(Int) <= sizeof(uint64_t),
+                            T>::type
+    integer_times_pow10(Int mantissa, int decimal_exponent) noexcept;
+
+/**
+ * Same, returning a double:
+ *
+ *   fast_float::integer_times_pow10<
+ *       fast_float::performance_hints::assume_round_to_nearest>(m, e);
+ */
+template <performance_hints Hints, typename Int>
+fastfloat_really_inline FASTFLOAT_CONSTEXPR20
+    typename std::enable_if<std::is_integral<Int>::value &&
+                                sizeof(Int) <= sizeof(uint64_t),
+                            double>::type
+    integer_times_pow10(Int mantissa, int decimal_exponent) noexcept;
 
 /**
  * from_chars for integer types.
@@ -1824,6 +2002,19 @@ parse_eight_digits_unrolled(uint64_t val) {
   uint64_t const mul2 = 0x0000271000000001; // 1 + (10000ULL << 32)
   val -= 0x3030303030303030;
   val = (val * 10) + (val >> 8); // val = (val * 2561) >> 8;
+  val = (((val & mask) * mul1) + (((val >> 16) & mask) * mul2)) >> 32;
+  return uint32_t(val);
+}
+
+// Same as parse_eight_digits_unrolled(uint64_t), but each byte already holds
+// the value of its digit (0..9) instead of its ASCII code. Zero bytes act as
+// leading zeros.
+fastfloat_really_inline FASTFLOAT_CONSTEXPR14 uint32_t
+parse_eight_digit_values_unrolled(uint64_t val) {
+  uint64_t const mask = 0x000000FF000000FF;
+  uint64_t const mul1 = 0x000F424000000064; // 100 + (1000000ULL << 32)
+  uint64_t const mul2 = 0x0000271000000001; // 1 + (10000ULL << 32)
+  val = (val * 10) + (val >> 8);            // val = (val * 2561) >> 8;
   val = (((val & mask) * mul1) + (((val >> 16) & mask) * mul2)) >> 32;
   return uint32_t(val);
 }
@@ -2010,6 +2201,81 @@ report_parse_error(UC const *p, parse_error error) {
   return answer;
 }
 
+// Parses short inputs such as "-12.5" or "731" in a few bitwise operations,
+// without any branch that depends on the content: the sign, the position of
+// the decimal point and the number of digits are often unpredictable. The input
+// [p, pend) must have between 1 and 8 characters. It must be made only of
+// digits, with at most one decimal point and an optional leading sign, and have
+// at least one digit; otherwise we return false and the caller falls back to
+// the general parser (which handles exponents, errors, infinity, etc.).
+template <typename UC>
+fastfloat_really_inline bool
+parse_short_number(UC const *p, UC const *pend, UC decimal_point,
+                   bool allow_plus, uint64_t &mantissa, int64_t &exponent,
+                   bool &negative) noexcept {
+  if (!std::is_same<UC, char>::value) {
+    return false;
+  }
+  uint64_t const ones = 0x0101010101010101;
+  uint64_t const high = 0x8080808080808080;
+  uint32_t const n = uint32_t(pend - p); // in [1, 8]
+  // We load the n characters in w (first character in the least significant
+  // byte), padded with zeros, using at most three loads and no loop.
+  uint64_t w;
+  if (n >= 4) {
+    uint32_t lo, hi;
+    ::memcpy(&lo, p, 4);
+    ::memcpy(&hi, pend - 4, 4); // overlaps lo when n < 8
+#if FASTFLOAT_IS_BIG_ENDIAN == 1
+    lo = byteswap_32(lo);
+    hi = byteswap_32(hi);
+#endif
+    w = uint64_t(lo) | (uint64_t(hi) << (8 * (n - 4)));
+  } else {
+    w = uint64_t(uint8_t(p[0])) |
+        (uint64_t(uint8_t(p[n / 2])) << (8 * (n / 2))) |
+        (uint64_t(uint8_t(p[n - 1])) << (8 * (n - 1)));
+  }
+  // Per byte, the high bit tells us whether it is one of our n characters.
+  uint64_t const in_range = (~uint64_t(0) >> (64 - 8 * n)) & high;
+  // Setting the high bit of each byte prevents borrows between bytes.
+  uint64_t const x = w | high;
+  uint64_t const digits =
+      ((x - 0x30 * ones) & ~(x - 0x3a * ones) & high) & in_range;
+  uint64_t const z = w ^ (uint64_t(uint8_t(decimal_point)) * ones);
+  uint64_t const dot = ~(((z & ~high) + ~high) | z) & high & in_range;
+  uint8_t const first = uint8_t(w);
+  bool const has_sign =
+      (first == uint8_t('-')) || (allow_plus && first == uint8_t('+'));
+  // the high bit of the last decimal point (or 0 if there is none)
+  int const lz = leading_zeroes(dot | 1);
+  int const last_dot_bit = 63 - lz;
+  // We need at least one digit, at most one decimal point (once the last
+  // one is shifted to the top bit, no other remains), and nothing else.
+  if (((digits | dot | (uint64_t(has_sign) << 7)) ^ in_range) |
+      ((dot << lz) & 0x7fffffffffffffff) | uint64_t(digits == 0)) {
+    return false;
+  }
+  negative = (first == uint8_t('-'));
+  // We remove the decimal point: the bytes after it move down by one.
+  uint64_t const before_dot = (dot >> 7) - 1; // all ones if there is no dot
+  uint64_t c = (w & before_dot) | ((w >> 8) & ~before_dot);
+  // The sign becomes a leading zero.
+  c ^= uint64_t(has_sign) * (first ^ uint8_t('0'));
+  uint32_t const length = n - uint32_t(dot != 0); // in [1, 8]
+  // The digit values, right-aligned so that the missing leading digits are
+  // zeros: the bytes after the last digit are shifted out.
+  uint64_t d = (c ^ 0x3030303030303030) << (8 * (8 - length));
+  // as in parse_eight_digits_unrolled, after the subtraction of '0'
+  d = (d * 10) + (d >> 8);
+  mantissa = (((d & 0x000000FF000000FF) * (100 + (1000000ULL << 32))) +
+              (((d >> 16) & 0x000000FF000000FF) * (1 + (10000ULL << 32)))) >>
+             32;
+  // minus the number of digits after the decimal point
+  exponent = (dot != 0) ? -int64_t(n - 1 - uint32_t(last_dot_bit) / 8) : 0;
+  return true;
+}
+
 // Assuming that you use no more than 19 digits, this will
 // parse an ASCII string.
 //
@@ -2019,7 +2285,12 @@ report_parse_error(UC const *p, parse_error error) {
 // spans (read only by the rare digit_comp slow path) are not materialized,
 // which keeps the fat parsed_number_string_t off the hot path. The caller
 // re-parses with store_spans=true if the slow path is actually reached.
-template <bool basic_json_fmt, bool basic_javascript_fmt, typename UC>
+//
+// branchless_sign is set with performance_hints::unpredictable_sign. It is a
+// template parameter so that the sign skip is chosen at compile time: given an
+// ordinary if, GCC turns the skip back into a branch on the sign.
+template <bool basic_json_fmt, bool basic_javascript_fmt, typename UC,
+          bool branchless_sign = false>
 fastfloat_really_inline FASTFLOAT_CONSTEXPR20 parsed_number_string_t<UC>
 parse_number_string_impl(UC const *p, UC const *pend,
                          parse_options_t<UC> options,
@@ -2033,8 +2304,20 @@ parse_number_string_impl(UC const *p, UC const *pend,
   // assume p < pend, so dereference without checks;
   answer.negative = (*p == UC('-'));
   // C++17 20.19.3.(7.1) explicitly forbids '+' sign here
-  if ((*p == UC('-')) || (uint64_t(fmt & chars_format::allow_leading_plus) &&
-                          !basic_json_fmt && *p == UC('+'))) {
+  bool const has_sign =
+      (*p == UC('-')) || (uint64_t(fmt & chars_format::allow_leading_plus) &&
+                          !basic_json_fmt && *p == UC('+'));
+  FASTFLOAT_IF_CONSTEXPR17(branchless_sign && !basic_json_fmt &&
+                           !basic_javascript_fmt) {
+    uint64_t const c =
+        uint64_t(static_cast<typename std::make_unsigned<UC>::type>(*p));
+    uint64_t skip = (((c ^ uint64_t('-')) - 1) >> 63);
+    if (uint64_t(fmt & chars_format::allow_leading_plus)) {
+      skip |= (((c ^ uint64_t('+')) - 1) >> 63);
+    }
+    p += skip;
+  }
+  else if (has_sign) {
     ++p;
     if (p == pend) {
       return report_parse_error<UC>(
@@ -2158,6 +2441,11 @@ parse_number_string_impl(UC const *p, UC const *pend,
     }
   }
   else if (digit_count == 0) { // we must have encountered at least one integer!
+    // Without a digit or a dot after the sign, we report the sign.
+    if (has_sign && !has_decimal_point) {
+      return report_parse_error<UC>(
+          start_digits, parse_error::missing_integer_or_dot_after_sign);
+    }
     return report_parse_error<UC>(p, parse_error::no_digits_in_mantissa);
   }
   int64_t exp_number = 0; // explicit exponential part
@@ -2190,9 +2478,14 @@ parse_number_string_impl(UC const *p, UC const *pend,
       // Otherwise, we will be ignoring the 'e'.
       p = location_of_e;
     } else {
+      // We stop accumulating at 2^59: the digits of the significand shift the
+      // exponent by one per digit, so by much less than 2^59 for any string
+      // that fits in memory, and they cannot bring such an exponent back into
+      // range. Stopping earlier would be wrong: a long run of zeros such as
+      // 0.000...0001e300000000 must keep its whole exponent.
       while ((p != pend) && is_integer(*p)) {
         uint8_t digit = uint8_t(*p - UC('0'));
-        if (exp_number < 0x10000000) {
+        if (exp_number < (int64_t(1) << 59)) {
           exp_number = 10 * exp_number + digit;
         }
         ++p;
@@ -2499,16 +2792,47 @@ parse_int_string(UC const *p, UC const *pend, T &value,
   }
 
   uint64_t i = 0;
-  if (base == 10) {
-    loop_parse_if_eight_digits(p, pend, i); // use SIMD if possible
-  }
-  while (p != pend) {
-    uint8_t digit = ch_to_digit(*p);
-    if (digit >= base) {
-      break;
+  bool digits_done = false;
+  FASTFLOAT_IF_CONSTEXPR17((std::is_same<UC, char>::value)) {
+    if (base == 10 && (pend - p) >= 8) {
+      // Load eight bytes and mark the high bit of every byte that is not a
+      // digit. Borrows and carries only move upwards, so the bytes up to and
+      // including the first non-digit are marked correctly, and that is all
+      // the trailing-zero count looks at. With 0 to 7 digits, every digit
+      // count then takes the same instructions: no loop to mispredict.
+      // Prior work: simdjson (PR 3079) and jsonifier (str_to_i.hpp).
+      uint64_t const val = read8_to_u64(p);
+      uint64_t const non_digits =
+          ((val + 0x4646464646464646) | (val - 0x3030303030303030)) &
+          0x8080808080808080;
+      if (non_digits != 0) {
+        uint32_t const n = uint32_t(countr_zero_64(non_digits)) >> 3;
+        if (n != 0) {
+          // The digit bytes are 0..9 after the subtraction; shifting them to
+          // the top discards the other bytes and shifts in leading zeros.
+          i = parse_eight_digit_values_unrolled((val - 0x3030303030303030)
+                                                << (64 - 8 * n));
+          p += n;
+        }
+        digits_done = true;
+      } else {
+        i = parse_eight_digits_unrolled(val);
+        p += 8;
+      }
     }
-    i = uint64_t(base) * i + digit; // might overflow, check this later
-    p++;
+  }
+  if (!digits_done) {
+    if (base == 10) {
+      loop_parse_if_eight_digits(p, pend, i); // use SIMD if possible
+    }
+    while (p != pend) {
+      uint8_t digit = ch_to_digit(*p);
+      if (digit >= base) {
+        break;
+      }
+      i = uint64_t(base) * i + digit; // might overflow, check this later
+      p++;
+    }
   }
 
   size_t digit_count = size_t(p - start_digits);
@@ -4708,19 +5032,21 @@ from_chars_result_t<UC>
  * It is the default on most system. This function is meant to be inexpensive.
  * Credit : @mwalcott3
  *
- * If FASTFLOAT_ROUNDS_TO_NEAREST is defined, we trust the user that the
- * rounding mode is always 'nearest' and we skip the check (see README).
+ * With assume_nearest (performance_hints::assume_round_to_nearest), we trust
+ * the user that the rounding mode is always 'nearest' and we skip the check.
  */
+template <bool assume_nearest = false>
 fastfloat_really_inline bool rounds_to_nearest() noexcept {
   // https://lemire.me/blog/2020/06/26/gcc-not-nearest/
 #if (FLT_EVAL_METHOD != 1) && (FLT_EVAL_METHOD != 0)
   // The arithmetic may be carried out with excess precision (e.g., x87):
-  // Clinger's fast path could then round twice. FASTFLOAT_ROUNDS_TO_NEAREST
-  // does not change this.
+  // Clinger's fast path could then round twice. assume_nearest does not
+  // change this.
   return false;
-#elif defined(FASTFLOAT_ROUNDS_TO_NEAREST)
-  return true;
 #else
+  if (assume_nearest) {
+    return true;
+  }
   // See
   // A fast function to check your floating-point rounding mode
   // https://lemire.me/blog/2022/11/16/a-fast-function-to-check-your-floating-point-rounding-mode/
@@ -4774,10 +5100,17 @@ fastfloat_really_inline bool rounds_to_nearest() noexcept {
 #elif defined(__GNUC__)
 #pragma GCC diagnostic pop
 #endif
-#endif // FASTFLOAT_ROUNDS_TO_NEAREST
+#endif
 }
 
 } // namespace detail
+
+// Hints holds the performance hints (see performance_hints).
+template <typename T, typename UC,
+          performance_hints Hints = performance_hints::none>
+fastfloat_really_inline FASTFLOAT_CONSTEXPR20 from_chars_result_t<UC>
+from_chars_float_advanced(UC const *first, UC const *last, T &value,
+                          parse_options_t<UC> options) noexcept;
 
 template <typename T> struct from_chars_caller {
   template <typename UC>
@@ -4786,6 +5119,17 @@ template <typename T> struct from_chars_caller {
       call(UC const *first, UC const *last, T &value,
            parse_options_t<UC> options) noexcept {
     return from_chars_advanced(first, last, value, options);
+  }
+
+  // Like call, for floating-point types, with performance hints. As with
+  // call, GCC inlines it on its own, folding the format when it is a
+  // constant.
+  template <performance_hints Hints, typename UC>
+  fastfloat_clang_really_inline
+      FASTFLOAT_CONSTEXPR20 static from_chars_result_t<UC>
+      call_hinted(UC const *first, UC const *last, T &value,
+                  parse_options_t<UC> options) noexcept {
+    return from_chars_float_advanced<T, UC, Hints>(first, last, value, options);
   }
 };
 
@@ -4800,6 +5144,20 @@ template <> struct from_chars_caller<std::float32_t> {
     // float32_t
     float val = 0.0f;
     auto ret = from_chars_advanced(first, last, val, options);
+    // If no characters match the pattern, value must be left unmodified.
+    if (ret.ec != std::errc::invalid_argument) {
+      value = val;
+    }
+    return ret;
+  }
+
+  template <performance_hints Hints, typename UC>
+  FASTFLOAT_CONSTEXPR20 static from_chars_result_t<UC>
+  call_hinted(UC const *first, UC const *last, std::float32_t &value,
+              parse_options_t<UC> options) noexcept {
+    float val = 0.0f;
+    auto ret =
+        from_chars_float_advanced<float, UC, Hints>(first, last, val, options);
     // If no characters match the pattern, value must be left unmodified.
     if (ret.ec != std::errc::invalid_argument) {
       value = val;
@@ -4826,6 +5184,20 @@ template <> struct from_chars_caller<std::float64_t> {
     }
     return ret;
   }
+
+  template <performance_hints Hints, typename UC>
+  FASTFLOAT_CONSTEXPR20 static from_chars_result_t<UC>
+  call_hinted(UC const *first, UC const *last, std::float64_t &value,
+              parse_options_t<UC> options) noexcept {
+    double val = 0.0;
+    auto ret =
+        from_chars_float_advanced<double, UC, Hints>(first, last, val, options);
+    // If no characters match the pattern, value must be left unmodified.
+    if (ret.ec != std::errc::invalid_argument) {
+      value = val;
+    }
+    return ret;
+  }
 };
 #endif
 
@@ -4839,6 +5211,15 @@ FASTFLOAT_CONSTEXPR20 from_chars_result_t<UC>
 from_chars_fixed_format(UC const *first, UC const *last, T &value) noexcept {
   return from_chars_caller<T>::call(first, last, value,
                                     parse_options_t<UC>(Fmt));
+}
+
+// Same, with performance hints.
+template <typename T, typename UC, chars_format Fmt, performance_hints Hints>
+FASTFLOAT_CONSTEXPR20 from_chars_result_t<UC>
+from_chars_fixed_format_hinted(UC const *first, UC const *last,
+                               T &value) noexcept {
+  return from_chars_caller<T>::template call_hinted<Hints>(
+      first, last, value, parse_options_t<UC>(Fmt));
 }
 #endif
 
@@ -4856,7 +5237,8 @@ from_chars(UC const *first, UC const *last, T &value,
                                     parse_options_t<UC>(fmt));
 }
 
-template <typename T>
+// Hints holds the performance hints (see performance_hints).
+template <typename T, performance_hints Hints = performance_hints::none>
 fastfloat_really_inline FASTFLOAT_CONSTEXPR20 bool
 clinger_fast_path_impl(uint64_t mantissa, int64_t exponent, bool is_negative,
                        T &value) noexcept {
@@ -4881,9 +5263,34 @@ clinger_fast_path_impl(uint64_t mantissa, int64_t exponent, bool is_negative,
     // We could check it first (before the previous branch), but
     // there might be performance advantages at having the check
     // be last.
-    if (!cpp20_and_in_constexpr() && detail::rounds_to_nearest()) {
+    constexpr bool assume_nearest =
+        detail::has_hint(Hints, performance_hints::assume_round_to_nearest);
+    if (!cpp20_and_in_constexpr() &&
+        detail::rounds_to_nearest<assume_nearest>()) {
       // We have that fegetround() == FE_TONEAREST.
       // Next is Clinger's fast path.
+      FASTFLOAT_IF_CONSTEXPR17(
+          detail::has_hint(Hints, performance_hints::unpredictable_sign)) {
+        // The sign comes with the power of ten: (-10^k) * m and m / (-10^k)
+        // are exactly -(10^k * m) and -(m / 10^k), including -0 when m = 0.
+        // Thus no branch on the sign.
+        value = T(mantissa);
+        if (exponent < 0) {
+          value = value / binary_format<T>::signed_exact_power_of_ten(
+                              -exponent, is_negative);
+        } else {
+          value = value * binary_format<T>::signed_exact_power_of_ten(
+                              exponent, is_negative);
+          // Only std::float16_t can overflow here (e.g., "656e2"); let the
+          // slow path report result_out_of_range.
+          if (binary_format<T>::fast_path_can_overflow() &&
+              (value > (std::numeric_limits<T>::max)() ||
+               value < std::numeric_limits<T>::lowest())) {
+            return false;
+          }
+        }
+        return true;
+      }
       value = T(mantissa);
       if (exponent < 0) {
         value = value / binary_format<T>::exact_power_of_ten(-exponent);
@@ -4922,6 +5329,112 @@ clinger_fast_path_impl(uint64_t mantissa, int64_t exponent, bool is_negative,
     }
   }
   return false;
+}
+
+namespace detail {
+// performance_hints::short_numbers. Returns false if the input does not fit.
+template <typename T, typename UC, performance_hints Hints>
+fastfloat_really_inline FASTFLOAT_CONSTEXPR20 bool
+from_chars_short(UC const *first, UC const *last, T &value, chars_format fmt,
+                 UC decimal_point, from_chars_result_t<UC> &answer) noexcept {
+  if (!(std::is_same<T, double>::value || std::is_same<T, float>::value) ||
+      !std::is_same<UC, char>::value || cpp20_and_in_constexpr()) {
+    return false;
+  }
+  fmt = adjust_for_feature_macros(fmt);
+  // JSON and JavaScript have stricter rules (e.g., no "01" or "5."), and
+  // hexadecimal numbers have their own parser. The short parser cannot tell a
+  // decimal point that is a digit (e.g., V8 passes '0' so that parseInt stops
+  // after the integer part) from the digit itself.
+  if (!uint64_t(fmt & chars_format::fixed) ||
+      uint64_t(fmt &
+               (basic_json_fmt | basic_javascript_fmt | chars_format::hex)) ||
+      is_integer(decimal_point) || first == last) {
+    return false;
+  }
+  // A number starts with a digit, a sign or the decimal point. Other inputs,
+  // such as "auto", are rejected here as the usual parser would reject them:
+  // falling back would cost them a full parse, and such inputs can be common
+  // (e.g., in a JavaScript engine, most strings converted to numbers are not
+  // numbers). We test before the length so that long words (e.g., "undefined")
+  // take the same branch.
+  UC const c = *first;
+  if (!is_integer(c) && c != UC('-') && c != decimal_point &&
+      !(uint64_t(fmt & chars_format::allow_leading_plus) && c == UC('+'))) {
+    // Leading spaces, infinity and NaN are left to the usual parser.
+    bool const maybe_infnan = !uint64_t(fmt & chars_format::no_infnan) &&
+                              ((c | 0x20) == 'i' || (c | 0x20) == 'n');
+    if (uint64_t(fmt & chars_format::skip_white_space) || maybe_infnan) {
+      return false;
+    }
+    answer.ec = std::errc::invalid_argument;
+    answer.ptr = first;
+    return true;
+  }
+  if ((last - first) > 8) {
+    return false;
+  }
+  uint64_t mantissa;
+  int64_t exponent;
+  bool negative;
+  if (!parse_short_number(first, last, decimal_point,
+                          uint64_t(fmt & chars_format::allow_leading_plus) != 0,
+                          mantissa, exponent, negative) ||
+      !clinger_fast_path_impl<T, Hints>(mantissa, exponent, negative, value)) {
+    return false;
+  }
+  answer.ec = std::errc();
+  answer.ptr = last;
+  return true;
+}
+
+template <performance_hints Hints, typename T, typename UC>
+FASTFLOAT_CONSTEXPR20 from_chars_result_t<UC>
+from_chars_hinted(UC const *first, UC const *last, T &value,
+                  chars_format fmt) noexcept {
+#ifdef __clang__
+  if (fmt == chars_format::general) {
+    return from_chars_fixed_format_hinted<T, UC, chars_format::general, Hints>(
+        first, last, value);
+  }
+#endif
+  return from_chars_caller<T>::template call_hinted<Hints>(
+      first, last, value, parse_options_t<UC>(fmt));
+}
+} // namespace detail
+
+// With performance hints. Only the short path (short_numbers) is inlined in
+// the caller; the rest is the usual parser.
+template <performance_hints Hints, typename T, typename UC, typename>
+fastfloat_really_inline FASTFLOAT_CONSTEXPR20 from_chars_result_t<UC>
+from_chars(UC const *first, UC const *last, T &value,
+           chars_format fmt /*= chars_format::general*/) noexcept {
+  FASTFLOAT_IF_CONSTEXPR17(
+      detail::has_hint(Hints, performance_hints::short_numbers)) {
+    from_chars_result_t<UC> answer;
+    if (detail::from_chars_short<T, UC, Hints>(first, last, value, fmt, UC('.'),
+                                               answer)) {
+      return answer;
+    }
+  }
+  return detail::from_chars_hinted<Hints>(first, last, value, fmt);
+}
+
+template <performance_hints Hints, typename T, typename UC, typename>
+fastfloat_really_inline FASTFLOAT_CONSTEXPR20 from_chars_result_t<UC>
+from_chars_advanced(UC const *first, UC const *last, T &value,
+                    parse_options_t<UC> options) noexcept {
+  FASTFLOAT_IF_CONSTEXPR17(
+      detail::has_hint(Hints, performance_hints::short_numbers)) {
+    from_chars_result_t<UC> answer;
+    if (detail::from_chars_short<T, UC, Hints>(first, last, value,
+                                               options.format,
+                                               options.decimal_point, answer)) {
+      return answer;
+    }
+  }
+  return from_chars_caller<T>::template call_hinted<Hints>(first, last, value,
+                                                           options);
 }
 
 /**
@@ -5018,7 +5531,289 @@ from_chars_float_javascript(UC const *first, UC const *last, T &value,
   return from_chars_advanced(pns, value);
 }
 
+namespace detail {
+// Value of a hexadecimal digit, or a value of at least 16 if c is not one.
+template <typename UC>
+fastfloat_really_inline FASTFLOAT_CONSTEXPR14 uint32_t hex_digit(UC c) {
+  if (cpp20_and_in_constexpr()) {
+    // The lookup table cannot be read in a constant expression. Any code unit
+    // (signed or not, of any width) maps to a distinct unsigned value, and
+    // only the 22 hexadecimal digits map below 16.
+    uint32_t const u = uint32_t(c);
+    if (u - uint32_t('0') < 10) {
+      return u - uint32_t('0');
+    }
+    if ((u | 0x20) - uint32_t('a') < 6) {
+      return (u | 0x20) - uint32_t('a') + 10;
+    }
+    return 16;
+  }
+  // Branchless: the digits and the letters of a hexadecimal significand come
+  // in no predictable order.
+  return ch_to_digit(c);
+}
+
+// Parses 8 hexadecimal digits given as 8 bytes, the first digit in the least
+// significant byte (see read8_to_u64). Returns false, leaving out untouched,
+// if one of the bytes is not a hexadecimal digit.
+fastfloat_really_inline FASTFLOAT_CONSTEXPR14 bool
+parse_eight_hex_digits(uint64_t v, uint32_t &out) noexcept {
+  // For a byte x < 0x80, (x + 0x80 - lo) has its high bit set if x >= lo and
+  // (x + 0x7f - hi) has its high bit set if x > hi, and no carry leaves the
+  // byte. A byte x >= 0x80 never passes either test (both sums have their
+  // high bit set, or the first one wraps around below 0x80), even with a
+  // carry from the byte below it, so it is rejected; the carry it may send to
+  // the byte above does not matter.
+  uint64_t const high = 0x8080808080808080;
+  uint64_t const lower = v | 0x2020202020202020; // 'A'-'F' becomes 'a'-'f'
+  uint64_t const is_digit =
+      (v + 0x5050505050505050) & ~(v + 0x4646464646464646); // '0'-'9'
+  uint64_t const is_letter =
+      (lower + 0x1f1f1f1f1f1f1f1f) & ~(lower + 0x1919191919191919); // 'a'-'f'
+  if (((is_digit | is_letter) & high) != high) {
+    return false;
+  }
+  // '0'-'9' have their value in the low nibble, 'a'-'f' and 'A'-'F' have
+  // their value minus 9.
+  uint64_t const nibbles =
+      (v & 0x0f0f0f0f0f0f0f0f) + ((is_letter & high) >> 7) * 9;
+  // Put the first digit in the most significant byte, then pack the nibbles.
+  uint64_t x = byteswap(nibbles);
+  x = (x | (x >> 4)) & 0x00ff00ff00ff00ff;
+  x = (x | (x >> 8)) & 0x0000ffff0000ffff;
+  out = uint32_t(x | (x >> 16));
+  return true;
+}
+
+// Adds one hexadecimal digit to the mantissa if it has room (at most 16
+// significant digits). In the integer part, each digit dropped adds 4 to the
+// exponent; in the fraction, each digit kept subtracts 4. A dropped nonzero
+// digit sets sticky.
+template <bool fraction>
+fastfloat_really_inline FASTFLOAT_CONSTEXPR14 void
+add_hex_digit(uint32_t digit, uint64_t &mantissa, int64_t &exponent,
+              bool &sticky) noexcept {
+  if ((mantissa >> 60) == 0) {
+    mantissa = (mantissa << 4) | digit;
+    if (fraction) {
+      exponent -= 4;
+    }
+  } else {
+    if (!fraction) {
+      exponent += 4;
+    }
+    sticky |= (digit != 0);
+  }
+}
+
+// Parses a run of hexadecimal digits (see add_hex_digit).
+template <bool fraction, typename UC>
+fastfloat_really_inline FASTFLOAT_CONSTEXPR20 void
+parse_hex_digits(UC const *&p, UC const *last, uint64_t &mantissa,
+                 int64_t &exponent, bool &sticky) noexcept {
+  uint32_t digit;
+  if ((p == last) || ((digit = hex_digit(*p)) >= 16)) {
+    return;
+  }
+  add_hex_digit<fraction>(digit, mantissa, exponent, sticky);
+  ++p;
+  // Blocks of 8 digits, only for char (other code units would need to be
+  // checked for high bits), while the mantissa has room for them. We start
+  // after one digit, and only if a second one follows: printf("%a") and
+  // std::to_chars write a single digit before the point, and failing a
+  // block costs about as much as parsing one.
+  if (!cpp20_and_in_constexpr() && std::is_same<UC, char>::value &&
+      (p != last) && (hex_digit(*p) < 16)) {
+    uint32_t eight;
+    while ((last - p >= 8) && (mantissa >> 32) == 0 &&
+           parse_eight_hex_digits(read8_to_u64(p), eight)) {
+      mantissa = (mantissa << 32) | eight;
+      if (fraction) {
+        exponent -= 32;
+      }
+      p += 8;
+    }
+  }
+  while ((p != last) && ((digit = hex_digit(*p)) < 16)) {
+    add_hex_digit<fraction>(digit, mantissa, exponent, sticky);
+    ++p;
+  }
+}
+
+// Rounds m * 2^e2 + (a sticky fraction below m's last bit, if sticky is set)
+// to the nearest value of type T, ties to even, and stores it with the sign.
+// m must be nonzero. Returns false if the result overflows to infinity or
+// underflows to zero. Only integer arithmetic is used, so the result does not
+// depend on the rounding mode of the thread.
+template <typename T>
+FASTFLOAT_CONSTEXPR20 bool hex_to_float(bool negative, uint64_t m, int64_t e2,
+                                        bool sticky, T &value) noexcept {
+  constexpr int mbits = binary_format<T>::mantissa_explicit_bits();
+  constexpr int bias = -binary_format<T>::minimum_exponent();
+  constexpr int infinite_power = binary_format<T>::infinite_power();
+  int const lz = leading_zeroes(m);
+  m <<= lz;
+  // Now the value is 1.xxx * 2^(e2 + 63 - lz). With a bias, this exponent
+  // is the IEEE exponent field when the value is normal.
+  int64_t biased = e2 + 63 - lz + bias;
+  adjusted_mantissa am;
+  if (biased >= infinite_power) {
+    am.mantissa = 0;
+    am.power2 = infinite_power;
+    to_float(negative, am, value);
+    return false;
+  }
+  // We keep mbits + 1 bits when normal, fewer when subnormal.
+  int64_t shift = 63 - mbits;
+  if (biased <= 0) {
+    shift += 1 - biased;
+    biased = 1; // undone below, if the result stays subnormal
+  }
+  // round_bit and rest are 0 or 1. Rounding is branchless: when the input
+  // has more bits than T (e.g., a double parsed as a float), the round bit
+  // is unpredictable.
+  uint64_t kept;
+  uint64_t round_bit;
+  uint64_t rest;
+  if (shift < 64) {
+    kept = m >> shift;
+    round_bit = (m >> (shift - 1)) & 1;
+    rest = uint64_t(sticky) |
+           uint64_t((m & ((uint64_t(1) << (shift - 1)) - 1)) != 0);
+  } else if (shift == 64) {
+    kept = 0;
+    round_bit = 1; // m has its top bit set
+    rest = uint64_t(sticky) | uint64_t((m << 1) != 0);
+  } else {
+    kept = 0;
+    round_bit = 0;
+    rest = 1;
+  }
+  kept += round_bit & (rest | (kept & 1));
+  if (kept == (uint64_t(2) << mbits)) { // carried into the next binade
+    kept >>= 1;
+    biased++;
+    if (biased >= infinite_power) {
+      am.mantissa = 0;
+      am.power2 = infinite_power;
+      to_float(negative, am, value);
+      return false;
+    }
+  }
+  // A subnormal result has no implicit bit (the value can round up to the
+  // smallest normal number, which then gets its implicit bit).
+  if (kept < (uint64_t(1) << mbits)) {
+    biased = 0;
+  }
+  am.mantissa = kept & ((uint64_t(1) << mbits) - 1);
+  am.power2 = int32_t(biased);
+  to_float(negative, am, value);
+  return kept != 0;
+}
+} // namespace detail
+
+// Cold: the whole chars_format::hex conversion. Follows C++17
+// [charconv.from.chars]: the expected form is that of std::strtod for a
+// hexadecimal floating-point number, without the "0x" or "0X" prefix (it is
+// assumed). The binary exponent ('p' or 'P' followed by an optionally signed
+// decimal integer) is optional, unless chars_format::scientific is set but not
+// chars_format::fixed, in which case it is required. If chars_format::fixed is
+// set but not chars_format::scientific, it is not allowed. The result is
+// correctly rounded (nearest, ties to even) whatever the rounding mode.
 template <typename T, typename UC>
+fastfloat_never_inline FASTFLOAT_CONSTEXPR20 from_chars_result_t<UC>
+from_chars_float_hex(UC const *first, UC const *last, T &value,
+                     parse_options_t<UC> options) noexcept {
+  chars_format const fmt = detail::adjust_for_feature_macros(options.format);
+  if (uint64_t(fmt & chars_format::skip_white_space)) {
+    while ((first != last) && fast_float::is_space(*first)) {
+      first++;
+    }
+  }
+  from_chars_result_t<UC> answer;
+  answer.ec = std::errc::invalid_argument;
+  answer.ptr = first;
+  if (first == last) {
+    return answer;
+  }
+  UC const *p = first;
+  bool const negative = (*p == UC('-'));
+  if (negative ||
+      (uint64_t(fmt & chars_format::allow_leading_plus) && *p == UC('+'))) {
+    ++p;
+  }
+  // The value is mantissa * 2^exponent, plus something less than one unit of
+  // the mantissa when sticky is set. We keep up to 16 significant hexadecimal
+  // digits (64 bits): this is more than enough for a correct rounding as long
+  // as we remember whether any of the dropped digits was nonzero.
+  uint64_t mantissa = 0;
+  int64_t exponent = 0;
+  bool sticky = false;
+  UC const *const start_digits = p;
+  detail::parse_hex_digits<false>(p, last, mantissa, exponent, sticky);
+  bool has_digits = (p != start_digits);
+  if ((p != last) && (*p == options.decimal_point)) {
+    ++p;
+    UC const *const start_fraction = p;
+    detail::parse_hex_digits<true>(p, last, mantissa, exponent, sticky);
+    has_digits |= (p != start_fraction);
+  }
+  if (!has_digits) {
+    if (uint64_t(fmt & chars_format::no_infnan)) {
+      return answer;
+    }
+    return detail::parse_infnan(first, last, value, fmt);
+  }
+  bool const scientific = uint64_t(fmt & chars_format::scientific) != 0;
+  bool const fixed = uint64_t(fmt & chars_format::fixed) != 0;
+  if ((scientific || !fixed) && (p != last) &&
+      ((*p == UC('p')) || (*p == UC('P')))) {
+    UC const *const location_of_p = p;
+    ++p;
+    bool neg_exp = false;
+    if ((p != last) && (*p == UC('-'))) {
+      neg_exp = true;
+      ++p;
+    } else if ((p != last) && (*p == UC('+'))) {
+      ++p;
+    }
+    if ((p == last) || !is_integer(*p)) {
+      if (scientific && !fixed) {
+        return answer;
+      }
+      p = location_of_p; // not an exponent: we stop before the 'p'
+    } else {
+      // The digits shift the exponent by at most 4 per digit, so by less
+      // than 2^59 for any string that fits in memory. Past 2^59, we saturate
+      // at 2^62: no significand can bring that back into range, and adding
+      // it to the exponent cannot overflow.
+      int64_t exp_number = 0;
+      while ((p != last) && is_integer(*p)) {
+        if (exp_number < (int64_t(1) << 59)) {
+          exp_number = 10 * exp_number + int64_t(*p - UC('0'));
+        } else {
+          exp_number = int64_t(1) << 62;
+        }
+        ++p;
+      }
+      exponent += neg_exp ? -exp_number : exp_number;
+    }
+  } else if (scientific && !fixed) {
+    return answer; // the exponent is required
+  }
+  answer.ptr = p;
+  if (mantissa == 0) {
+    value = negative ? T(-0.) : T(0.);
+    answer.ec = std::errc();
+    return answer;
+  }
+  answer.ec = detail::hex_to_float(negative, mantissa, exponent, sticky, value)
+                  ? std::errc()
+                  : std::errc::result_out_of_range;
+  return answer;
+}
+
+template <typename T, typename UC, performance_hints Hints>
 fastfloat_really_inline FASTFLOAT_CONSTEXPR20 from_chars_result_t<UC>
 from_chars_float_advanced(UC const *first, UC const *last, T &value,
                           parse_options_t<UC> options) noexcept {
@@ -5040,7 +5835,11 @@ from_chars_float_advanced(UC const *first, UC const *last, T &value,
 #pragma clang diagnostic ignored "-Wc++20-extensions"
 #endif
 #endif
-  if fastfloat_unlikely (uint64_t(fmt & detail::basic_javascript_fmt)) {
+  if fastfloat_unlikely (uint64_t(fmt & (detail::basic_javascript_fmt |
+                                         chars_format::hex))) {
+    if (uint64_t(fmt & chars_format::hex)) {
+      return from_chars_float_hex<T, UC>(first, last, value, options);
+    }
     return from_chars_float_javascript<T, UC>(first, last, value, options);
   }
 #ifdef __clang__
@@ -5064,11 +5863,13 @@ from_chars_float_advanced(UC const *first, UC const *last, T &value,
   // only by the rare slow paths). Skipping their stores keeps the fat
   // parsed_number_string_t off the hot path. store_spans is a runtime argument,
   // so this reuses the single parse_number_string_impl instantiation.
+  constexpr bool branchless_sign =
+      detail::has_hint(Hints, performance_hints::unpredictable_sign);
   parsed_number_string_t<UC> pns =
       bjf ? parse_number_string_impl<true, false, UC>(first, last, options,
                                                       false)
-          : parse_number_string_impl<false, false, UC>(first, last, options,
-                                                       false);
+          : parse_number_string_impl<false, false, UC, branchless_sign>(
+                first, last, options, false);
   if (!pns.valid) {
     if (uint64_t(fmt & chars_format::no_infnan)) {
       answer.ec = std::errc::invalid_argument;
@@ -5099,7 +5900,8 @@ from_chars_float_advanced(UC const *first, UC const *last, T &value,
   answer.ec = std::errc(); // be optimistic
   answer.ptr = pns.lastmatch;
 
-  if (clinger_fast_path_impl(pns.mantissa, pns.exponent, pns.negative, value)) {
+  if (clinger_fast_path_impl<T, Hints>(pns.mantissa, pns.exponent, pns.negative,
+                                       value)) {
     return answer;
   }
 
@@ -5129,7 +5931,7 @@ from_chars_float_advanced(UC const *first, UC const *last, T &value,
 }
 
 template <typename T, typename UC, typename>
-FASTFLOAT_CONSTEXPR20 from_chars_result_t<UC>
+fastfloat_clang_really_inline FASTFLOAT_CONSTEXPR20 from_chars_result_t<UC>
 from_chars(UC const *first, UC const *last, T &value, int base) noexcept {
 
   static_assert(is_supported_integer_type<T>::value,
@@ -5142,22 +5944,36 @@ from_chars(UC const *first, UC const *last, T &value, int base) noexcept {
   return from_chars_advanced(first, last, value, options);
 }
 
+namespace detail {
+// The part of integer_times_pow10 that does not fit Clinger's fast path.
 template <typename T>
-FASTFLOAT_CONSTEXPR20
+FASTFLOAT_CONSTEXPR20 T integer_times_pow10_slow(uint64_t mantissa,
+                                                 int decimal_exponent,
+                                                 bool is_negative) noexcept {
+  T value;
+  adjusted_mantissa am =
+      compute_float<binary_format<T>>(decimal_exponent, mantissa);
+  to_float(is_negative, am, value);
+  return value;
+}
+} // namespace detail
+
+// integer_times_pow10 is meant to be called in the loop of a hand-written
+// parser: we force the inlining of Clinger's fast path, which is short, so that
+// the common case does not pay for a function call.
+template <typename T>
+fastfloat_really_inline FASTFLOAT_CONSTEXPR20
     typename std::enable_if<is_supported_float_type<T>::value, T>::type
     integer_times_pow10(uint64_t mantissa, int decimal_exponent) noexcept {
   T value;
-  if (clinger_fast_path_impl(mantissa, decimal_exponent, false, value))
+  if (clinger_fast_path_impl(mantissa, decimal_exponent, false, value)) {
     return value;
-
-  adjusted_mantissa am =
-      compute_float<binary_format<T>>(decimal_exponent, mantissa);
-  to_float(false, am, value);
-  return value;
+  }
+  return detail::integer_times_pow10_slow<T>(mantissa, decimal_exponent, false);
 }
 
 template <typename T>
-FASTFLOAT_CONSTEXPR20
+fastfloat_really_inline FASTFLOAT_CONSTEXPR20
     typename std::enable_if<is_supported_float_type<T>::value, T>::type
     integer_times_pow10(int64_t mantissa, int decimal_exponent) noexcept {
   const bool is_negative = mantissa < 0;
@@ -5166,22 +5982,68 @@ FASTFLOAT_CONSTEXPR20
                                  : static_cast<uint64_t>(mantissa);
 
   T value;
-  if (clinger_fast_path_impl(m, decimal_exponent, is_negative, value))
+  if (clinger_fast_path_impl(m, decimal_exponent, is_negative, value)) {
     return value;
-
-  adjusted_mantissa am = compute_float<binary_format<T>>(decimal_exponent, m);
-  to_float(is_negative, am, value);
-  return value;
+  }
+  return detail::integer_times_pow10_slow<T>(m, decimal_exponent, is_negative);
 }
 
-FASTFLOAT_CONSTEXPR20 inline double
+fastfloat_really_inline FASTFLOAT_CONSTEXPR20 double
 integer_times_pow10(uint64_t mantissa, int decimal_exponent) noexcept {
   return integer_times_pow10<double>(mantissa, decimal_exponent);
 }
 
-FASTFLOAT_CONSTEXPR20 inline double
+fastfloat_really_inline FASTFLOAT_CONSTEXPR20 double
 integer_times_pow10(int64_t mantissa, int decimal_exponent) noexcept {
   return integer_times_pow10<double>(mantissa, decimal_exponent);
+}
+
+namespace detail {
+// Whether an integer is negative, without comparing an unsigned value to 0.
+template <typename Int>
+constexpr typename std::enable_if<std::is_signed<Int>::value, bool>::type
+is_negative_integer(Int value) noexcept {
+  return value < 0;
+}
+
+template <typename Int>
+constexpr typename std::enable_if<!std::is_signed<Int>::value, bool>::type
+is_negative_integer(Int) noexcept {
+  return false;
+}
+} // namespace detail
+
+// integer_times_pow10 with performance hints, for any integer type up to 64
+// bits: integer_times_pow10<T, Hints>(mantissa, exponent) returns a T, and
+// integer_times_pow10<Hints>(mantissa, exponent) returns a double.
+template <typename T, performance_hints Hints, typename Int>
+fastfloat_really_inline FASTFLOAT_CONSTEXPR20
+    typename std::enable_if<is_supported_float_type<T>::value &&
+                                std::is_integral<Int>::value &&
+                                sizeof(Int) <= sizeof(uint64_t),
+                            T>::type
+    integer_times_pow10(Int mantissa, int decimal_exponent) noexcept {
+  bool const is_negative = detail::is_negative_integer(mantissa);
+  // Negate as unsigned: -mantissa overflows for the most negative value.
+  uint64_t const m =
+      is_negative
+          ? uint64_t(0) - static_cast<uint64_t>(static_cast<int64_t>(mantissa))
+          : static_cast<uint64_t>(mantissa);
+  T value;
+  if (clinger_fast_path_impl<T, Hints>(m, decimal_exponent, is_negative,
+                                       value)) {
+    return value;
+  }
+  return detail::integer_times_pow10_slow<T>(m, decimal_exponent, is_negative);
+}
+
+template <performance_hints Hints, typename Int>
+fastfloat_really_inline FASTFLOAT_CONSTEXPR20
+    typename std::enable_if<std::is_integral<Int>::value &&
+                                sizeof(Int) <= sizeof(uint64_t),
+                            double>::type
+    integer_times_pow10(Int mantissa, int decimal_exponent) noexcept {
+  return integer_times_pow10<double, Hints>(mantissa, decimal_exponent);
 }
 
 // the following overloads are here to avoid surprising ambiguity for int,
@@ -5226,8 +6088,12 @@ FASTFLOAT_CONSTEXPR20
   return integer_times_pow10(static_cast<int64_t>(mantissa), decimal_exponent);
 }
 
+// Clang declines to inline the integer parser once it carries the SWAR
+// short-integer path, which leaves base and format as runtime values. This
+// and from_chars(..., int base) are forced inline under clang only; see
+// fastfloat_clang_really_inline.
 template <typename T, typename UC>
-FASTFLOAT_CONSTEXPR20 from_chars_result_t<UC>
+fastfloat_clang_really_inline FASTFLOAT_CONSTEXPR20 from_chars_result_t<UC>
 from_chars_int_advanced(UC const *first, UC const *last, T &value,
                         parse_options_t<UC> options) noexcept {
 
