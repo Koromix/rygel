@@ -5,6 +5,15 @@
 
 ## Alpha versions
 
+### Rekkord 0.111
+
+*Released on 2026-12-04*
+
+- Support macOS xattrs and ACLs
+- Fix use-after-free whn restoring directory xattrs and ACLs
+- Create pkg installer for Rekkord on macOS
+- Replace mbedTLS dependency with AWS-LC for S3 connections
+
 ### Rekkord 0.110
 
 *Released on 2026-10-21*
