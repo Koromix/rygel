@@ -8,7 +8,7 @@ mkdir -p "${DEST_DIR}"
 rm -f "${DEST_DIR}/bin/Log/commands.txt"
 ./felix -pDebug -O "${DEST_DIR}/bin" felix ${BUILD_TARGETS}
 
-directories=$(grep -E -o '[|"](lib/native|lib/web|src|vendor)/[a-zA-Z0-9_\-]+/' < "${DEST_DIR}/bin/Log/commands.txt" | cut -c 2- | sort | uniq)
+directories=$(grep -E -o '[|"](lib/native|lib/web|src|vendor)/[a-zA-Z0-9_.\-]+/' < "${DEST_DIR}/bin/Log/commands.txt" | cut -c 2- | sort | uniq)
 sources="bootstrap.sh bootstrap.bat FelixBuild.ini.presets ${directories}"
 imports=$(ls "${DEST_DIR}/bin/Log/"*.json | grep -v compile_commands | xargs jq -r '.imports | .[]')
 
