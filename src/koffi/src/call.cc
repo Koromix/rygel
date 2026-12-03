@@ -1496,7 +1496,7 @@ TRANSLATE_FUNC napi_value TranslateSimpleCall(napi_env env, napi_callback_info c
     const auto info = C::From(env, cbinfo);
     const FunctionInfo *func = (const FunctionInfo *)info.data;
 
-    if (info.count < N) [[unlikely]] {
+    if (N && info.count < N) [[unlikely]] {
         ThrowError<Napi::TypeError>(env, "Expected %1 arguments, got %2", N, info.count);
         return nullptr;
     }
@@ -1525,7 +1525,7 @@ TRANSLATE_FUNC napi_value TranslateDirectCall(napi_env env, napi_callback_info c
     const auto info = C::From(env, cbinfo);
     const FunctionInfo *func = (const FunctionInfo *)info.data;
 
-    if (info.count < N) [[unlikely]] {
+    if (N && info.count < N) [[unlikely]] {
         ThrowError<Napi::TypeError>(env, "Expected %1 arguments, got %2", N, info.count);
         return nullptr;
     }
@@ -1554,7 +1554,7 @@ TRANSLATE_FUNC napi_value TranslateOutputCall(napi_env env, napi_callback_info c
     const auto info = C::From(env, cbinfo);
     const FunctionInfo *func = (const FunctionInfo *)info.data;
 
-    if (info.count < N) [[unlikely]] {
+    if (N && info.count < N) [[unlikely]] {
         ThrowError<Napi::TypeError>(env, "Expected %1 arguments, got %2", N, info.count);
         return nullptr;
     }
@@ -1589,7 +1589,7 @@ TRANSLATE_FUNC napi_value TranslateFixedCall(napi_env env, napi_callback_info cb
     const auto info = C::From(env, cbinfo);
     const FunctionInfo *func = (const FunctionInfo *)info.data;
 
-    if (info.count < N) [[unlikely]] {
+    if (N && info.count < N) [[unlikely]] {
         ThrowError<Napi::TypeError>(env, "Expected %1 arguments, got %2", N, info.count);
         return nullptr;
     }
