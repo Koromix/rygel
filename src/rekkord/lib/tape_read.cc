@@ -449,7 +449,15 @@ bool GetContext::ExtractEntries(Span<const uint8_t> blob, bool allow_separators,
         if (ctx->meta.xattrs.len) {
             Span<XAttrInfo> xattrs = ctx->meta.xattrs;
             ctx->meta.xattrs = AllocateSpan<XAttrInfo>(&ctx->alloc, xattrs.len);
-            MemCpy(ctx->meta.xattrs.ptr, xattrs.ptr, xattrs.len * K_SIZE(XAttrInfo));
+
+            for (Size i = 0; i < xattrs.len; i++) {
+                const XAttrInfo &xattr = xattrs[i];
+                XAttrInfo *copy = &ctx->meta.xattrs[i];
+
+                copy->key = DuplicateString(xattr.key, &ctx->alloc).ptr;
+                copy->value = AllocateSpan<uint8_t>(&ctx->alloc, xattr.value.len);
+                MemCpy(copy->value.ptr, xattr.value.ptr, xattr.value.len);
+            }
         }
 
         ctx->chown = settings.chown;
