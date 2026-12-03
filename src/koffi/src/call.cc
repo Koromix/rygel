@@ -1400,15 +1400,16 @@ struct CallInfoNode26 {
         return true;
     }
 
+    template <bool HasArguments>
     static CallInfoNode26 From(napi_env, napi_callback_info cbinfo)
     {
         const NodeCallbackInfo *info = (const NodeCallbackInfo *)cbinfo;
 
-        return {
-            .data = info->bundle->data,
-            .count = (Size)info->v8[0],
-            .slots = (void *)(info->v8 + FirstArgSlot())
-        };
+        if constexpr(HasArguments) {
+            return { .data = info->bundle->data, .count = (Size)info->v8[0], .slots = (void *)(info->v8 + FirstArgSlot()) };
+        } else {
+            return { .data = info->bundle->data, .slots = nullptr };
+        }
     }
 
     static Size FirstArgSlot()
@@ -1454,15 +1455,16 @@ struct CallInfoNode22 {
         return true;
     }
 
+    template <bool HasArguments>
     static CallInfoNode22 From(napi_env, napi_callback_info cbinfo)
     {
         const NodeCallbackInfo *info = (const NodeCallbackInfo *)cbinfo;
 
-        return {
-            .data = info->bundle->data,
-            .count = (Size)info->v8->length,
-            .slots = info->v8->values
-        };
+        if constexpr(HasArguments) {
+            return { .data = info->bundle->data, .count = (Size)info->v8->length, .slots = info->v8->values };
+        } else {
+            return { .data = info->bundle->data, .slots = nullptr };
+        }
     }
 };
 
@@ -1471,19 +1473,23 @@ struct CallInfoSequential {
     Size count;
     void *slots;
 
+    template <bool HasArguments>
     static CallInfoSequential From(napi_env env, napi_callback_info cbinfo)
     {
-        napi_value arg0 = nullptr;
-        size_t count = 1;
         void *data;
 
-        NAPI_OK(napi_get_cb_info(env, cbinfo, &count, &arg0, nullptr, &data));
+        if constexpr(HasArguments) {
+            napi_value arg0;
+            size_t count = 1;
 
-        return {
-            .data = data,
-            .count = (Size)count,
-            .slots = (void *)arg0
-        };
+            NAPI_OK(napi_get_cb_info(env, cbinfo, &count, &arg0, nullptr, &data));
+
+            return { .data = data, .count = (Size)count, .slots = (void *)arg0 };
+        } else {
+            NAPI_OK(napi_get_cb_info(env, cbinfo, nullptr, nullptr, nullptr, &data));
+
+            return { .data = data, .slots = nullptr };
+        }
     }
 };
 
@@ -1493,10 +1499,11 @@ TRANSLATE_FUNC napi_value TranslateSimpleCall(napi_env env, napi_callback_info c
     static_assert(N <= MaxDirectCallSize);
     static_assert(MaxParameters >= N);
 
-    const auto info = C::From(env, cbinfo);
+    constexpr bool HasArguments = N > 0;
+    const auto info = C::template From<HasArguments>(env, cbinfo);
     const FunctionInfo *func = (const FunctionInfo *)info.data;
 
-    if (N && info.count < N) [[unlikely]] {
+    if (HasArguments && info.count < N) [[unlikely]] {
         ThrowError<Napi::TypeError>(env, "Expected %1 arguments, got %2", N, info.count);
         return nullptr;
     }
@@ -1522,10 +1529,11 @@ TRANSLATE_FUNC napi_value TranslateDirectCall(napi_env env, napi_callback_info c
     static_assert(N <= MaxDirectCallSize);
     static_assert(MaxParameters >= N);
 
-    const auto info = C::From(env, cbinfo);
+    constexpr bool HasArguments = N > 0;
+    const auto info = C::template From<HasArguments>(env, cbinfo);
     const FunctionInfo *func = (const FunctionInfo *)info.data;
 
-    if (N && info.count < N) [[unlikely]] {
+    if (HasArguments && info.count < N) [[unlikely]] {
         ThrowError<Napi::TypeError>(env, "Expected %1 arguments, got %2", N, info.count);
         return nullptr;
     }
@@ -1551,10 +1559,11 @@ TRANSLATE_FUNC napi_value TranslateOutputCall(napi_env env, napi_callback_info c
     static_assert(N <= MaxDirectCallSize);
     static_assert(MaxParameters >= N);
 
-    const auto info = C::From(env, cbinfo);
+    constexpr bool HasArguments = N > 0;
+    const auto info = C::template From<HasArguments>(env, cbinfo);
     const FunctionInfo *func = (const FunctionInfo *)info.data;
 
-    if (N && info.count < N) [[unlikely]] {
+    if (HasArguments && info.count < N) [[unlikely]] {
         ThrowError<Napi::TypeError>(env, "Expected %1 arguments, got %2", N, info.count);
         return nullptr;
     }
@@ -1586,10 +1595,11 @@ TRANSLATE_FUNC napi_value TranslateFixedCall(napi_env env, napi_callback_info cb
 {
     static_assert(MaxParameters >= N);
 
-    const auto info = C::From(env, cbinfo);
+    constexpr bool HasArguments = N > 0;
+    const auto info = C::template From<HasArguments>(env, cbinfo);
     const FunctionInfo *func = (const FunctionInfo *)info.data;
 
-    if (N && info.count < N) [[unlikely]] {
+    if (HasArguments && info.count < N) [[unlikely]] {
         ThrowError<Napi::TypeError>(env, "Expected %1 arguments, got %2", N, info.count);
         return nullptr;
     }
