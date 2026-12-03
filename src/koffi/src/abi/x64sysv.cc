@@ -219,7 +219,7 @@ ClassAnalyser::RegisterClass ClassAnalyser::MergeClasses(RegisterClass cls1, Reg
     return RegisterClass::SSE;
 }
 
-void AnalyseFunction(InstanceData *instance, const FunctionInfo *func, ExecutionPlan *out_plan, const char **)
+Size AnalyseFunction(InstanceData *instance, const FunctionInfo *func, HeapArray<OpData> *out_sync, const char **)
 {
     AbiMethod ret_abi = {};
     Size stk_size = 0;
@@ -273,16 +273,16 @@ void AnalyseFunction(InstanceData *instance, const FunctionInfo *func, Execution
 
             if (IsAggregate(param.type)) {
                 if (split) {
-                    out_plan->sync.Append({ .o = Code2Op(Opcode::PushAggregatePair), .a1 = (int16_t)offsets[0], .a2 = (int16_t)offsets[1], .b = PackType(instance, param) });
+                    out_sync->Append({ .o = Code2Op(Opcode::PushAggregatePair), .a1 = (int16_t)offsets[0], .a2 = (int16_t)offsets[1], .b = PackType(instance, param) });
                 } else {
-                    out_plan->sync.Append({ .o = Code2Op(Opcode::PushAggregateReg), .a = offsets[0], .b = PackType(instance, param) });
+                    out_sync->Append({ .o = Code2Op(Opcode::PushAggregateReg), .a = offsets[0], .b = PackType(instance, param) });
                 }
             } else {
                 K_ASSERT(!split);
 
                 int delta = (int)Opcode::PushVoid - (int)PrimitiveKind::Void;
                 Opcode code = (Opcode)((int)param.type->primitive + delta);
-                out_plan->sync.Append({ .o = Code2Op(code), .a = offsets[0], .b = PackType(instance, param) });
+                out_sync->Append({ .o = Code2Op(code), .a = offsets[0], .b = PackType(instance, param) });
             }
         }
 
@@ -316,12 +316,12 @@ void AnalyseFunction(InstanceData *instance, const FunctionInfo *func, Execution
                 int delta = (int)Opcode::RunVoidX - (int)PrimitiveKind::Void;
                 Opcode run = (Opcode)((int)func->ret->primitive + delta);
 
-                out_plan->sync.Append({ .o = Code2Op(run), .a1 = 32, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
+                out_sync->Append({ .o = Code2Op(run), .a1 = 32, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
             } else {
                 int delta = (int)Opcode::RunVoid - (int)PrimitiveKind::Void;
                 Opcode run = (Opcode)((int)func->ret->primitive + delta);
 
-                out_plan->sync.Append({ .o = Code2Op(run), .a1 = 32, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
+                out_sync->Append({ .o = Code2Op(run), .a1 = 32, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
             }
         } break;
 
@@ -330,34 +330,34 @@ void AnalyseFunction(InstanceData *instance, const FunctionInfo *func, Execution
             switch (ret_abi) {
                 case AbiMethod::Stack: {
                     Opcode run = forward_fp ? Opcode::RunAggregateMemX : Opcode::RunAggregateMem;
-                    out_plan->sync.Append({ .o = Code2Op(run), .a1l = 0, .a1h = 32, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
+                    out_sync->Append({ .o = Code2Op(run), .a1l = 0, .a1h = 32, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
 
                     // Allocate stack space for return value
                     stk_size += AlignLen(func->ret->size, 16);
                 } break;
                 case AbiMethod::Gpr: {
                     Opcode run = forward_fp ? Opcode::RunAggregateGX : Opcode::RunAggregateG;
-                    out_plan->sync.Append({ .o = Code2Op(run), .a1 = 32, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
+                    out_sync->Append({ .o = Code2Op(run), .a1 = 32, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
                 } break;
                 case AbiMethod::GprGpr: {
                     Opcode run = forward_fp ? Opcode::RunAggregateGGX : Opcode::RunAggregateGG;
-                    out_plan->sync.Append({ .o = Code2Op(run), .a1 = 32, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
+                    out_sync->Append({ .o = Code2Op(run), .a1 = 32, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
                 } break;
                 case AbiMethod::Xmm: {
                     Opcode run = forward_fp ? Opcode::RunAggregateDX : Opcode::RunAggregateD;
-                    out_plan->sync.Append({ .o = Code2Op(run), .a1 = 32 - 16, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
+                    out_sync->Append({ .o = Code2Op(run), .a1 = 32 - 16, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
                 } break;
                 case AbiMethod::XmmXmm: {
                     Opcode run = forward_fp ? Opcode::RunAggregateDDX : Opcode::RunAggregateDD;
-                    out_plan->sync.Append({ .o = Code2Op(run), .a1 = 32 - 16, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
+                    out_sync->Append({ .o = Code2Op(run), .a1 = 32 - 16, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
                 } break;
                 case AbiMethod::GprXmm: {
                     Opcode run = forward_fp ? Opcode::RunAggregateGDX : Opcode::RunAggregateGD;
-                    out_plan->sync.Append({ .o = Code2Op(run), .a1l = 32, .a1h = 32 - 16, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
+                    out_sync->Append({ .o = Code2Op(run), .a1l = 32, .a1h = 32 - 16, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
                 } break;
                 case AbiMethod::XmmGpr: {
                     Opcode run = forward_fp ? Opcode::RunAggregateDGX : Opcode::RunAggregateDG;
-                    out_plan->sync.Append({ .o = Code2Op(run), .a1l = 32 - 16, .a1h = 32, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
+                    out_sync->Append({ .o = Code2Op(run), .a1l = 32 - 16, .a1h = 32, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
                 } break;
             }
         } break;
@@ -365,17 +365,17 @@ void AnalyseFunction(InstanceData *instance, const FunctionInfo *func, Execution
 
         case PrimitiveKind::Float32: {
             Opcode run = forward_fp ? Opcode::RunFloat32X : Opcode::RunFloat32;
-            out_plan->sync.Append({ .o = Code2Op(run), .a1 = 32 - 16, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
+            out_sync->Append({ .o = Code2Op(run), .a1 = 32 - 16, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
         } break;
         case PrimitiveKind::Float64: {
             Opcode run = forward_fp ? Opcode::RunFloat64X : Opcode::RunFloat64;
-            out_plan->sync.Append({ .o = Code2Op(run), .a1 = 32 - 16, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
+            out_sync->Append({ .o = Code2Op(run), .a1 = 32 - 16, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
         } break;
 
         case PrimitiveKind::Prototype: { K_UNREACHABLE(); } break;
     }
 
-    out_plan->stk_size = stk_size;
+    return stk_size;
 }
 
 }

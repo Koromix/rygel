@@ -172,11 +172,9 @@ bool PreparePlan(InstanceData *instance, FunctionInfo *func, CallMode mode)
         return false;
     }
 
-    AnalyseFunction(instance, func, &func->plan, &func->decorated_name);
+    func->plan.stk_size = AnalyseFunction(instance, func, &func->plan.sync, &func->decorated_name);
 
     K_ASSERT(func->plan.sync.len);
-    K_ASSERT(!func->plan.relay.len);
-    K_ASSERT(!func->plan.async.len);
     K_ASSERT(func->plan.stk_size);
 
     // Use optimized instructions (when possible)

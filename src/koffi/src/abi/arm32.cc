@@ -45,7 +45,7 @@ enum class AbiMethod {
     Hfa
 };
 
-void AnalyseFunction(InstanceData *instance, const FunctionInfo *func, ExecutionPlan *out_plan, const char **)
+Size AnalyseFunction(InstanceData *instance, const FunctionInfo *func, HeapArray<OpData> *out_sync, const char **)
 {
     int gpr_max = 4;
     int fpr_max = 16;
@@ -97,7 +97,7 @@ void AnalyseFunction(InstanceData *instance, const FunctionInfo *func, Execution
                     stack_offset += 4;
                 }
 
-                out_plan->sync.Append({ .o = Code2Op(code), .a = offset, .b = PackType(instance, param) });
+                out_sync->Append({ .o = Code2Op(code), .a = offset, .b = PackType(instance, param) });
             } break;
 
             case PrimitiveKind::Int64:
@@ -120,7 +120,7 @@ void AnalyseFunction(InstanceData *instance, const FunctionInfo *func, Execution
                     stack_offset += 8;
                 }
 
-                out_plan->sync.Append({ .o = Code2Op(code), .a = offset, .b = PackType(instance, param) });
+                out_sync->Append({ .o = Code2Op(code), .a = offset, .b = PackType(instance, param) });
             } break;
 
             case PrimitiveKind::Record:
@@ -133,12 +133,12 @@ void AnalyseFunction(InstanceData *instance, const FunctionInfo *func, Execution
                     int offset = 4 * 4 + 4 * fpr_index;
                     fpr_index += hfa;
 
-                    out_plan->sync.Append({ .o = Code2Op(Opcode::PushAggregateReg), .a = offset, .b = PackType(instance, param) });
+                    out_sync->Append({ .o = Code2Op(Opcode::PushAggregateReg), .a = offset, .b = PackType(instance, param) });
                 } else if (!hfa && gpr0 + gprs <= gpr_max) {
                     int offset = 4 * gpr0;
                     gpr_index = gpr0 + gprs;
 
-                    out_plan->sync.Append({ .o = Code2Op(Opcode::PushAggregateReg), .a = offset, .b = PackType(instance, param) });
+                    out_sync->Append({ .o = Code2Op(Opcode::PushAggregateReg), .a = offset, .b = PackType(instance, param) });
                 } else if (!hfa && gpr0 < gpr_max && !stack_offset) {
                     int split = 4 * (gpr_max - gpr0);
                     int offsets[2] = { 4 * gpr0, 24 * 4 };
@@ -146,14 +146,14 @@ void AnalyseFunction(InstanceData *instance, const FunctionInfo *func, Execution
                     gpr_index = gpr_max;
                     stack_offset = AlignLen(param.type->size - split, 4);
 
-                    out_plan->sync.Append({ .o = Code2Op(Opcode::PushAggregateSplit), .a1l = (uint8_t)split, .a1h = (uint8_t)offsets[0], .a2 = (int16_t)offsets[1], .b = PackType(instance, param) });
+                    out_sync->Append({ .o = Code2Op(Opcode::PushAggregateSplit), .a1l = (uint8_t)split, .a1h = (uint8_t)offsets[0], .a2 = (int16_t)offsets[1], .b = PackType(instance, param) });
                 } else {
                     stack_offset = AlignLen(stack_offset, param.type->align == 8 ? 8 : 4);
 
                     int offset = 24 * 4 + stack_offset;
                     stack_offset += AlignLen(param.type->size, 4);
 
-                    out_plan->sync.Append({ .o = Code2Op(Opcode::PushAggregateReg), .a = offset, .b = PackType(instance, param) });
+                    out_sync->Append({ .o = Code2Op(Opcode::PushAggregateReg), .a = offset, .b = PackType(instance, param) });
                 }
             } break;
             case PrimitiveKind::Array: { K_UNREACHABLE(); } break;
@@ -185,7 +185,7 @@ void AnalyseFunction(InstanceData *instance, const FunctionInfo *func, Execution
                     }
                 }
 
-                out_plan->sync.Append({ .o = Code2Op(Opcode::PushFloat32), .a = offset, .b = PackType(instance, param) });
+                out_sync->Append({ .o = Code2Op(Opcode::PushFloat32), .a = offset, .b = PackType(instance, param) });
             } break;
             case PrimitiveKind::Float64: {
 #if defined(__ARM_PCS_VFP)
@@ -220,7 +220,7 @@ void AnalyseFunction(InstanceData *instance, const FunctionInfo *func, Execution
                     }
                 }
 
-                out_plan->sync.Append({ .o = Code2Op(Opcode::PushFloat64), .a = offset, .b = PackType(instance, param) });
+                out_sync->Append({ .o = Code2Op(Opcode::PushFloat64), .a = offset, .b = PackType(instance, param) });
             } break;
 
             case PrimitiveKind::Prototype: { K_UNREACHABLE(); } break;
@@ -253,12 +253,12 @@ void AnalyseFunction(InstanceData *instance, const FunctionInfo *func, Execution
                 int delta = (int)Opcode::RunVoidX - (int)PrimitiveKind::Void;
                 Opcode run = (Opcode)((int)func->ret->primitive + delta);
 
-                out_plan->sync.Append({ .o = Code2Op(run), .a1 = 40, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
+                out_sync->Append({ .o = Code2Op(run), .a1 = 40, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
             } else {
                 int delta = (int)Opcode::RunVoid - (int)PrimitiveKind::Void;
                 Opcode run = (Opcode)((int)func->ret->primitive + delta);
 
-                out_plan->sync.Append({ .o = Code2Op(run), .a1 = 40, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
+                out_sync->Append({ .o = Code2Op(run), .a1 = 40, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
             }
         } break;
 
@@ -267,15 +267,15 @@ void AnalyseFunction(InstanceData *instance, const FunctionInfo *func, Execution
             switch (ret_abi) {
                 case AbiMethod::Memory: {
                     Opcode run = fpr_index ? Opcode::RunAggregateMemX : Opcode::RunAggregateMem;
-                    out_plan->sync.Append({ .o = Code2Op(run), .a1l = 0, .a1h = 40, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
+                    out_sync->Append({ .o = Code2Op(run), .a1l = 0, .a1h = 40, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
                 } break;
                 case AbiMethod::Gpr: {
                     Opcode run = fpr_index ? Opcode::RunAggregateGX : Opcode::RunAggregateG;
-                    out_plan->sync.Append({ .o = Code2Op(run), .a1 = 40, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
+                    out_sync->Append({ .o = Code2Op(run), .a1 = 40, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
                 } break;
                 case AbiMethod::Hfa: {
                     Opcode run = fpr_index ? Opcode::RunAggregateHfaX : Opcode::RunAggregateHfa;
-                    out_plan->sync.Append({ .o = Code2Op(run), .a1 = 40 - 8, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
+                    out_sync->Append({ .o = Code2Op(run), .a1 = 40 - 8, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
                 } break;
             }
         } break;
@@ -283,17 +283,18 @@ void AnalyseFunction(InstanceData *instance, const FunctionInfo *func, Execution
 
         case PrimitiveKind::Float32: {
             Opcode run = fpr_index ? Opcode::RunFloat32X : Opcode::RunFloat32;
-            out_plan->sync.Append({ .o = Code2Op(run), .a1 = 40 - 8, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
+            out_sync->Append({ .o = Code2Op(run), .a1 = 40 - 8, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
         } break;
         case PrimitiveKind::Float64: {
             Opcode run = fpr_index ? Opcode::RunFloat64X : Opcode::RunFloat64;
-            out_plan->sync.Append({ .o = Code2Op(run), .a1 = 40 - 8, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
+            out_sync->Append({ .o = Code2Op(run), .a1 = 40 - 8, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
         } break;
 
         case PrimitiveKind::Prototype: { K_UNREACHABLE(); } break;
     }
 
-    out_plan->stk_size = AlignLen(24 * 4 + stack_offset, 16);
+    Size needed = 24 * 4 + stack_offset;
+    return AlignLen(needed, 16);
 }
 
 }
