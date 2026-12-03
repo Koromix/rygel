@@ -6,6 +6,12 @@
 
 #if defined(__linux__)
     #include <sys/xattr.h>
+#elif defined(__APPLE__)
+    #include <fcntl.h>
+    #include <unistd.h>
+    #include <sys/acl.h>
+    #include <sys/types.h>
+    #include <sys/xattr.h>
 #elif defined(__FreeBSD__)
     #include <sys/acl.h>
     #include <sys/types.h>
@@ -14,8 +20,9 @@
 
 namespace K {
 
-static const char *AclAccessKey = "rk.acl1";
-static const char *AclDefaultKey = "rk.acl1d";
+[[maybe_unused]] static const char *const AclAccessKey = "rk.acl1";
+[[maybe_unused]] static const char *const AclDefaultKey = "rk.acl1d";
+[[maybe_unused]] static const char *const AclMacKey = "rk.acl1mac";
 
 #if defined(__linux__)
 
@@ -351,6 +358,203 @@ bool WriteXAttributes(int fd, const char *filename, Span<const XAttrInfo> xattrs
         if (ret < 0) {
             LogError("Failed to write extended attribute '%1' to '%2': %3'", xattr.key, filename, strerror(errno));
             success = false;
+        }
+    }
+
+    return success;
+}
+
+#elif defined(__APPLE__)
+
+static Span<const char> ReadACLs(int fd, const char *filename, Allocator *alloc)
+{
+    acl_t acl = (fd >= 0) ? acl_get_fd_np(fd, ACL_TYPE_EXTENDED)
+                          : acl_get_link_np(filename, ACL_TYPE_EXTENDED);
+    if (!acl) {
+        // No extended ACL, or ACLs are unsupported
+        if (errno == ENOENT || errno == ENOTSUP)
+            return {};
+
+        LogError("Failed to open ACL entries for '%1': %2", filename, strerror(errno));
+        return {};
+    }
+    K_DEFER { acl_free(acl); };
+
+    // Ignore empty ACLs (UNIX permission bits are stored separately)
+    {
+        acl_entry_t entry;
+        if (acl_get_entry(acl, ACL_FIRST_ENTRY, &entry) < 0)
+            return {};
+    }
+
+    char *str = acl_to_text(acl, nullptr);
+    if (!str) {
+        LogError("Failed to read ACL entries for '%1': %2", filename, strerror(errno));
+        return {};
+    }
+    K_DEFER { acl_free(str); };
+
+    Span<const char> copy = DuplicateString(str, alloc).ptr;
+    return copy;
+}
+
+static bool WriteACLs(int fd, const char *filename, Span<const char> str)
+{
+    char buf[32768];
+    CopyString(str, buf);
+
+    acl_t acl = acl_from_text(buf);
+    if (!acl) {
+        LogError("Failed to decode ACL string for '%1': %2", filename, strerror(errno));
+        return false;
+    }
+    K_DEFER { acl_free(acl); };
+
+    if (fd >= 0) {
+        if (acl_set_fd_np(fd, acl, ACL_TYPE_EXTENDED) < 0) {
+            LogError("Failed to set ACL for '%1': %2", filename, strerror(errno));
+            return false;
+        }
+    } else {
+        fd = open(filename, O_RDONLY | O_SYMLINK | O_CLOEXEC);
+        if (fd < 0) {
+            LogError("Failed to open '%1': %2", filename, strerror(errno));
+            return false;
+        }
+        K_DEFER { close(fd); };
+
+        if (acl_set_fd_np(fd, acl, ACL_TYPE_EXTENDED) < 0) {
+            LogError("Failed to set ACL for '%1': %2", filename, strerror(errno));
+            return false;
+        }
+    }
+
+    return true;
+}
+
+static Size ReadAttribute(int fd, const char *filename, const char *key, HeapArray<uint8_t> *out_value)
+{
+    Size size = (fd >= 0) ? fgetxattr(fd, key, nullptr, 0, 0, 0)
+                          : getxattr(filename, key, nullptr, 0, 0, XATTR_NOFOLLOW);
+
+    if (size < 0) {
+        LogError("Failed to read extended attribute '%1' from '%2': %3", key, filename, strerror(errno));
+        return -1;
+    }
+    if (!size)
+        return 0;
+
+retry:
+    out_value->Grow(size);
+
+    Size available = out_value->capacity - out_value->len;
+    Size len = (fd >= 0) ? fgetxattr(fd, key, out_value->end(), available, 0, 0)
+                         : getxattr(filename, key, out_value->end(), available, 0, XATTR_NOFOLLOW);
+
+    if (len == available || (len < 0 && errno == ERANGE)) {
+        size = available + Kibibytes(4);
+        goto retry;
+    }
+    if (len < 0) {
+        LogError("Failed to read extended attribute '%1' from '%2': %3", key, filename, strerror(errno));
+        return -1;
+    }
+
+    out_value->len += len;
+    out_value->Trim();
+
+    return len;
+}
+
+bool ReadXAttributes(int fd, const char *filename, FileType, Allocator *alloc, HeapArray<XAttrInfo> *out_xattrs)
+{
+    K_DEFER_NC(err_guard, len = out_xattrs->len) { out_xattrs->RemoveFrom(len); };
+
+    // Get extended ACLs
+    {
+        Span<const char> acls = ReadACLs(fd, filename, alloc);
+
+        if (acls.len) {
+            XAttrInfo xattr = { AclMacKey, acls.As<uint8_t>() };
+            out_xattrs->Append(xattr);
+        }
+    }
+
+    HeapArray<char> list;
+    {
+        Size size = Kibibytes(4);
+
+retry:
+        list.Grow(size);
+
+        Size len = (fd >= 0) ? flistxattr(fd, list.ptr, (size_t)list.capacity, 0)
+                             : listxattr(filename, list.ptr, (size_t)list.capacity, XATTR_NOFOLLOW);
+
+        if (len < 0 && errno == ERANGE) {
+            size = list.capacity + Kibibytes(4);
+            goto retry;
+        }
+        if (len < 0) {
+            LogError("Failed to list extended attributes of '%1': %2", filename, strerror(errno));
+            return false;
+        }
+
+        list.len = len;
+    }
+
+    for (Size offset = 0; offset < list.len;) {
+        XAttrInfo xattr = {};
+
+        Span<const char> key = MakeSpan(list.ptr + offset, (Size)strlen(list.ptr + offset));
+
+        // Prepare next iteration
+        offset += 1 + key.len;
+
+        // Keep the stored user. prefix (macOS has no separate user namespace)
+        key = Fmt(alloc, "user.%1", key);
+
+        HeapArray<uint8_t> value(alloc);
+        Size len = ReadAttribute(fd, filename, key.ptr + 5, &value);
+
+        if (len < 0)
+            continue;
+
+        xattr.key = key.ptr;
+        xattr.value = value.TrimAndLeak();
+
+        out_xattrs->Append(xattr);
+    }
+
+    err_guard.Disable();
+    return true;
+}
+
+bool WriteXAttributes(int fd, const char *filename, Span<const XAttrInfo> xattrs)
+{
+    bool success = true;
+
+    for (const XAttrInfo &xattr: xattrs) {
+        if (TestStr(xattr.key, AclMacKey)) {
+            success &= WriteACLs(fd, filename, xattr.value.As<char>());
+            continue;
+        }
+
+        if (!StartsWith(xattr.key, "user.")) {
+            LogError("Cannot restore extended attribute '%1' for '%2': unsupported prefix", xattr.key, filename);
+            success = false;
+            continue;
+        }
+
+        if (fd >= 0) {
+            if (fsetxattr(fd, xattr.key + 5, xattr.value.ptr, xattr.value.len, 0, 0) < 0) {
+                LogError("Failed to write extended attribute '%1' to '%2': %3'", xattr.key, filename, strerror(errno));
+                success = false;
+            }
+        } else {
+            if (setxattr(filename, xattr.key + 5, xattr.value.ptr, xattr.value.len, 0, XATTR_NOFOLLOW) < 0) {
+                LogError("Failed to write extended attribute '%1' to '%2': %3'", xattr.key, filename, strerror(errno));
+                success = false;
+            }
         }
     }
 
