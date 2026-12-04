@@ -1,0 +1,64 @@
+name: Build source tarballs
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag (e.g. goupile/3.12.10)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  source-tarball:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check release exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: gh release view "$TAG" -R "$GITHUB_REPOSITORY"
+
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag }}
+
+      - name: Install dependencies
+        if: startsWith(inputs.tag, 'meestic/') || startsWith(inputs.tag, 'tytools/')
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          sudo apt-get update
+          if [[ "$TAG" == tytools/* ]]; then
+            sudo apt-get install -y libudev-dev qt6-base-dev qt6-base-dev-tools qt6-svg-dev
+          else
+            sudo apt-get install -y libudev-dev
+          fi
+
+      - name: Build
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$TAG" == */* ]] || { echo "Error: expected <project>/<version>, got '$TAG'" >&2; exit 1; }
+          SCRIPT="src/${TAG%%/*}/dist/source/source.sh"
+          [ -f "$SCRIPT" ] || { echo "Error: $SCRIPT not found" >&2; exit 1; }
+          bash "$SCRIPT"
+
+      - name: Build from source tarball
+        run: |
+          TMP=$(mktemp -d)
+          trap 'rm -rf "$TMP"' EXIT
+          tar -xf bin/Packages/*_src.tar.xz -C "$TMP"
+          cd "$TMP"/*
+          ./bootstrap.sh
+          ./felix -s -pFast
+
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" -R "$GITHUB_REPOSITORY" bin/Packages/*_src.tar.* --clobber
