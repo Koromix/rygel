@@ -1,4 +1,4 @@
-name: Build source tarballs
+name: Build release packages
 
 on:
   workflow_dispatch:
@@ -12,7 +12,17 @@ permissions:
   contents: read
 
 jobs:
-  source-tarball:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kind: source
+            files: bin/Packages/*_src.tar.*
+          - kind: debian
+            files: bin/Packages/*.deb
+          - kind: rpm
+            files: bin/Packages/*.rpm
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -31,24 +41,43 @@ jobs:
         if: startsWith(inputs.tag, 'meestic/') || startsWith(inputs.tag, 'tytools/')
         env:
           TAG: ${{ inputs.tag }}
+          KIND: ${{ matrix.kind }}
         run: |
           sudo apt-get update
-          if [[ "$TAG" == tytools/* ]]; then
+          if [ "$KIND" = "source" ] && [[ "$TAG" == tytools/* ]]; then
             sudo apt-get install -y libudev-dev qt6-base-dev qt6-base-dev-tools qt6-svg-dev
           else
             sudo apt-get install -y libudev-dev
           fi
 
+      - name: Ensure podman
+        if: matrix.kind != 'source'
+        run: command -v podman >/dev/null || { sudo apt-get update && sudo apt-get install -y podman; }
+
       - name: Build
         env:
           TAG: ${{ inputs.tag }}
+          KIND: ${{ matrix.kind }}
         run: |
           [[ "$TAG" == */* ]] || { echo "Error: expected <project>/<version>, got '$TAG'" >&2; exit 1; }
-          SCRIPT="src/${TAG%%/*}/dist/source/source.sh"
+          PROJECT="${TAG%%/*}"
+
+          if [ "$KIND" = "source" ]; then
+            SCRIPT="src/$PROJECT/dist/source/source.sh"
+          else
+            SCRIPT="src/$PROJECT/dist/$KIND/$PROJECT.sh"
+          fi
           [ -f "$SCRIPT" ] || { echo "Error: $SCRIPT not found" >&2; exit 1; }
-          bash "$SCRIPT"
+
+          if [ "$KIND" = "source" ]; then
+            bash "$SCRIPT"
+          else
+            # debian/rpm package.sh run `podman run -ti`, which needs a PTY in CI
+            script -qefc "bash $SCRIPT" /dev/null
+          fi
 
       - name: Build from source tarball
+        if: matrix.kind == 'source'
         run: |
           TMP=$(mktemp -d)
           trap 'rm -rf "$TMP"' EXIT
@@ -61,4 +90,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.tag }}
-        run: gh release upload "$TAG" -R "$GITHUB_REPOSITORY" bin/Packages/*_src.tar.* --clobber
+        run: gh release upload "$TAG" -R "$GITHUB_REPOSITORY" ${{ matrix.files }} --clobber
