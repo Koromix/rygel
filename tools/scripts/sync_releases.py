@@ -253,7 +253,7 @@ def update_github_releases(url, repo, token, fake):
             body = {
                 "tag_name": tag,
                 "name": f'{project["title"]} {version}',
-                "draft": False,
+                "draft": True,
                 "body": entry
             }
             make_request(f'{url}/repos/{repo}/releases', body = json.dumps(body),
