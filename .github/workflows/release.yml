@@ -26,6 +26,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - name: Check release exists
         env:
@@ -86,8 +88,19 @@ jobs:
           ./bootstrap.sh
           ./felix -s -pFast
 
+      - name: Attest
+        id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ matrix.files }}
+
       - name: Upload
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.tag }}
-        run: gh release upload "$TAG" -R "$GITHUB_REPOSITORY" ${{ matrix.files }} --clobber
+          KIND: ${{ matrix.kind }}
+          BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          BUNDLE="bin/Packages/${TAG//\//_}_${KIND}.sigstore.json"
+          cp "$BUNDLE_PATH" "$BUNDLE"
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" ${{ matrix.files }} "$BUNDLE" --clobber
