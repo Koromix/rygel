@@ -122,7 +122,7 @@ static K_FORCE_INLINE bool IsTypeDisposable(uint32_t packed) {  return packed & 
 template <typename T>
 static K_FORCE_INLINE uintptr_t ExtendInt32(T v)
 {
-    if (AbiQuirks.sign_extend_uint32) {
+    if constexpr (AbiQuirks.sign_extend_uint32) {
         return (uintptr_t)(int32_t)v;
     } else {
         return (uintptr_t)v;
