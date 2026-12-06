@@ -2237,6 +2237,7 @@ static bool SpecializeVariadicFunction(napi_env env, const FunctionInfo *func,
 
     memcpy((void *)out_variadic, func, K_SIZE(*func));
     memset((void *)&out_variadic->parameters, 0, K_SIZE(out_variadic->parameters));
+    out_variadic->refcount = 1;
     out_variadic->parameters = func->parameters;
     out_variadic->lib = func->lib ? func->lib->Ref() : nullptr;
 

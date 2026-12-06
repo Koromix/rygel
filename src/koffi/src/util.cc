@@ -917,6 +917,7 @@ napi_value Decode(InstanceData *instance, const uint8_t *ptr, const TypeInfo *ty
             memcpy((void *)func, proto, K_SIZE(*proto));
             memset((void *)&func->parameters, 0, K_SIZE(func->parameters));
             memset((void *)&func->plan, 0, K_SIZE(func->plan));
+            func->refcount = 1;
 
             func->name = "<anonymous>";
             func->native = (void *)ptr;
