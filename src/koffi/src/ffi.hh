@@ -241,7 +241,13 @@ struct FunctionInfo {
     int8_t required_parameters;
     bool variadic;
 
-    ExecutionPlan plan;
+    struct {
+        Size stk_size = 0;
+
+        HeapArray<OpData> sync;
+        HeapArray<OpData> relay;
+        HeapArray<OpData> async;
+    } plan;
 
     // One instruction per argument, one for the native call, and one spare (just in case)
     alignas(64) OpData small_sync[MaxDirectCallSize + 2];

@@ -922,9 +922,8 @@ napi_value Decode(InstanceData *instance, const uint8_t *ptr, const TypeInfo *ty
             func->name = "<anonymous>";
             func->native = (void *)ptr;
             func->parameters = proto->parameters;
-            func->plan = proto->plan;
 
-            return WrapFunction(instance, func);
+            return PrepareExecution(instance, func, 0);
         } break;
     }
 

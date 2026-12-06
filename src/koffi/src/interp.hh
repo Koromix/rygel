@@ -58,14 +58,6 @@ struct OpData {
 };
 static_assert(K_SIZE(OpData) == K_SIZE(void *) + 8);
 
-struct ExecutionPlan {
-    Size stk_size = 0;
-
-    HeapArray<OpData> sync;
-    HeapArray<OpData> relay;
-    HeapArray<OpData> async;
-};
-
 enum class Opcode {
     #define INSTRUCTION(Inst) Inst,
     #include "instructions.inc"
@@ -75,7 +67,12 @@ void *Code2Op(Opcode code);
 uint32_t PackType(InstanceData *instance, const ParameterInfo &param);
 uint32_t PackType(InstanceData *instance, const TypeInfo *type, int directions = 0);
 
-bool PreparePlan(InstanceData *instance, FunctionInfo *func, CallMode mode);
+enum class PrepareFlag {
+    Compat = 1 << 0,
+    Raw = 1 << 1
+};
+
+napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned int flags);
 
 #if defined(MUST_TAIL)
 

@@ -2197,39 +2197,8 @@ static napi_value SelectSyncWrapper(Napi::Env env, const FunctionInfo *func)
     return wrapper;
 }
 
-static napi_value CreateSyncWrapper(InstanceData *instance, const FunctionInfo *func, napi_value meta)
-{
-    Napi::Env env = instance->env;
-
-    napi_value wrapper = nullptr;
-
-    if (IsDebugAsyncEnabled()) {
-        NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDebugAsyncCall, (void *)func, &wrapper));
-        K_ASSERT(wrapper);
-    } else {
-        switch (sync_mode) {
-            case CallMode::Node26: { wrapper = SelectSyncWrapper<CallInfoNode26>(env, func); } break;
-            case CallMode::Node22: { wrapper = SelectSyncWrapper<CallInfoNode22>(env, func); } break;
-            case CallMode::Sequential: { wrapper = SelectSyncWrapper<CallInfoSequential>(env, func); } break;
-            case CallMode::Napi: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateCompatCall, (void *)func, &wrapper)); } break;
-        }
-
-        if (!wrapper) {
-            K_ASSERT(sync_mode != CallMode::Napi);
-
-            NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateNormalCall, (void *)func, &wrapper));
-            K_ASSERT(wrapper);
-        }
-    }
-
-    NAPI_OK(napi_add_finalizer(env, wrapper, (void *)func->Ref(), [](node_api_basic_env, void *data, void *) { ((FunctionInfo *)data)->Unref(); }, nullptr, nullptr));
-    NAPI_OK(napi_set_named_property(env, wrapper, "info", meta));
-
-    return wrapper;
-}
-
-static bool SpecializeVariadicFunction(napi_env env, const FunctionInfo *func,
-                                       Span<napi_value> args, CallMode mode, FunctionInfo *out_variadic)
+static napi_value SpecializeVariadicFunction(napi_env env, const FunctionInfo *func,
+                                             Span<napi_value> args, unsigned int flags, FunctionInfo *out_variadic)
 {
     K_ASSERT(func->variadic);
 
@@ -2247,14 +2216,14 @@ static bool SpecializeVariadicFunction(napi_env env, const FunctionInfo *func,
         param.type = ResolveType(instance, arg, true, &param.directions);
 
         if (!param.type) [[unlikely]]
-            return false;
+            return nullptr;
         if (!CanPassType(param.type, param.directions)) [[unlikely]] {
             ThrowError<Napi::TypeError>(env, "Type %1 cannot be used as a parameter", param.type->name);
-            return false;
+            return nullptr;
         }
         if (out_variadic->parameters.len >= MaxParameters) [[unlikely]] {
             ThrowError<Napi::TypeError>(env, "Functions cannot have more than %1 parameters", MaxParameters);
-            return false;
+            return nullptr;
         }
 
         param.variadic = true;
@@ -2265,7 +2234,7 @@ static bool SpecializeVariadicFunction(napi_env env, const FunctionInfo *func,
     out_variadic->required_parameters = out_variadic->parameters.len;
     out_variadic->variadic = false;
 
-    return PreparePlan(instance, out_variadic, mode);
+    return PrepareExecution(instance, out_variadic, flags);
 }
 
 static napi_value SpecializeVariadicFunction(napi_env env, napi_callback_info info)
@@ -2286,15 +2255,60 @@ static napi_value SpecializeVariadicFunction(napi_env env, napi_callback_info in
     FunctionInfo *variadic = new FunctionInfo();
     K_DEFER { variadic->Unref(); };
 
-    if (!SpecializeVariadicFunction(env, func, MakeSpan(args, (Size)count), sync_mode, variadic))
-        return nullptr;
+    return SpecializeVariadicFunction(env, func, MakeSpan(args, (Size)count), 0, variadic);
+}
 
-    InstanceData *instance = func->instance;
+napi_value CreateSyncWrapper(InstanceData *instance, const FunctionInfo *func)
+{
+    K_ASSERT(!func->variadic);
 
-    napi_value meta = DescribeFunction(instance, variadic);
-    napi_value wrapper = CreateSyncWrapper(instance, variadic, meta);
+    Napi::Env env = instance->env;
 
-    return wrapper;
+    napi_value sync = nullptr;
+
+    if (IsDebugAsyncEnabled()) {
+        NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDebugAsyncCall, (void *)func, &sync));
+    } else {
+        switch (sync_mode) {
+            case CallMode::Node26: { sync = SelectSyncWrapper<CallInfoNode26>(env, func); } break;
+            case CallMode::Node22: { sync = SelectSyncWrapper<CallInfoNode22>(env, func); } break;
+            case CallMode::Sequential: { sync = SelectSyncWrapper<CallInfoSequential>(env, func); } break;
+            case CallMode::Napi: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateCompatCall, (void *)func, &sync)); } break;
+        }
+
+        if (!sync) {
+            K_ASSERT(sync_mode != CallMode::Napi);
+
+            NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateNormalCall, (void *)func, &sync));
+            K_ASSERT(sync);
+        }
+    }
+
+    return sync;
+}
+
+napi_value CreateSpecializeWrapper(InstanceData *instance, const FunctionInfo *func)
+{
+    K_ASSERT(func->variadic);
+
+    Napi::Env env = instance->env;
+
+    napi_value specialize;
+    NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, SpecializeVariadicFunction, (void *)func, &specialize));
+
+    return specialize;
+}
+
+napi_value CreateAsyncWrapper(InstanceData *instance, const FunctionInfo *func)
+{
+    K_ASSERT(!func->variadic);
+
+    Napi::Env env = instance->env;
+
+    napi_value async;
+    NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateAsyncCall, (void *)func, &async));
+
+    return async;
 }
 
 static void PerformAsyncRelay(napi_env, napi_value, void *, void *udata)
@@ -2340,40 +2354,6 @@ Size GetTrampolineIndex(void *ptr)
     return ((uint8_t *)ptr - TrampolineStart) / TrampolineSize;
 }
 
-napi_value WrapFunction(InstanceData *instance, const FunctionInfo *func)
-{
-    Napi::Env env = instance->env;
-
-    napi_value meta = DescribeFunction(instance, func);
-
-    if (func->variadic) {
-        napi_value specialize;
-        NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, SpecializeVariadicFunction, (void *)func, &specialize));
-
-        napi_value args[] = { meta, specialize };
-        napi_value wrapper = instance->wrap_variadic.Call(env.Undefined(), K_LEN(args), args);
-
-        NAPI_OK(napi_set_named_property(env, wrapper, "specialize", specialize));
-        NAPI_OK(napi_set_named_property(env, wrapper, "info", meta));
-
-        NAPI_OK(napi_add_finalizer(env, specialize, (void *)func->Ref(), [](node_api_basic_env, void *data, void *) { ((FunctionInfo *)data)->Unref(); }, nullptr, nullptr));
-
-        return wrapper;
-    } else {
-        napi_value wrapper = CreateSyncWrapper(instance, func, meta);
-
-        // Add async variant
-        {
-            napi_value async;
-            NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateAsyncCall, (void *)func, &async));
-            NAPI_OK(napi_add_finalizer(env, async, (void *)func->Ref(), [](node_api_basic_env, void *data, void *) { ((FunctionInfo *)data)->Unref(); }, nullptr, nullptr));
-            NAPI_OK(napi_set_named_property(env, wrapper, "async", async));
-        }
-
-        return wrapper;
-    }
-}
-
 napi_value CallPointer(Napi::Env env, const FunctionInfo *proto, Span<napi_value> args, void *native)
 {
     if (args.len < proto->required_parameters) [[unlikely]] {
@@ -2399,7 +2379,9 @@ napi_value CallPointer(Napi::Env env, const FunctionInfo *proto, Span<napi_value
                 args[j++] = args[i + 1];
             }
 
-            if (!SpecializeVariadicFunction(env, proto, MakeSpan(types, extra), CallMode::Napi, &variadic))
+            unsigned int flags = (int)PrepareFlag::Compat | (int)PrepareFlag::Raw;
+
+            if (!SpecializeVariadicFunction(env, proto, MakeSpan(types, extra), flags, &variadic))
                 return nullptr;
         }
 

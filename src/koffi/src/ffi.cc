@@ -1233,7 +1233,7 @@ static Napi::Value CreateFunctionType(const Napi::CallbackInfo &info)
         func->name = Fmt(&instance->str_alloc, "<anonymous_%1>", instance->types.Count()).ptr;
     }
 
-    if (!func->variadic && !PreparePlan(instance, func, sync_mode))
+    if (!func->variadic && !PrepareExecution(instance, func, 0))
         return env.Null();
 
     // We cannot fail after this check
@@ -1678,7 +1678,8 @@ Napi::Value LibraryHandle::Func(const Napi::CallbackInfo &info)
         func->convention = CallConvention::Cdecl;
     }
 
-    if (!func->variadic && !PreparePlan(instance, func, sync_mode))
+    napi_value wrapper = PrepareExecution(instance, func, 0);
+    if (!wrapper)
         return env.Null();
 
 #if defined(_WIN32)
@@ -1708,7 +1709,6 @@ Napi::Value LibraryHandle::Func(const Napi::CallbackInfo &info)
         return env.Null();
     }
 
-    napi_value wrapper = WrapFunction(instance, func);
     return Napi::Value(env, wrapper);
 }
 

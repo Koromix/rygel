@@ -215,7 +215,10 @@ private:
 CallMode DetectCallMode(Napi::Env env);
 
 napi_value DescribeFunction(InstanceData *instance, const FunctionInfo *func);
-napi_value WrapFunction(InstanceData *instance, const FunctionInfo *func);
+
+napi_value CreateSyncWrapper(InstanceData *instance, const FunctionInfo *func);
+napi_value CreateSpecializeWrapper(InstanceData *instance, const FunctionInfo *func);
+napi_value CreateAsyncWrapper(InstanceData *instance, const FunctionInfo *func);
 
 // This function can mutate the array of arguments
 napi_value CallPointer(Napi::Env env, const FunctionInfo *proto, Span<napi_value> args, void *native);
