@@ -153,7 +153,7 @@ def process_releases(root):
                     'hash': hash_file(subdir.path + '/' + name)
                 })
 
-    minisign_key_gpg = os.path.dirname(__file__) + '/../package/repo/minisign.key.gpg'
+    minisign_key_gpg = os.path.dirname(__file__) + '/../package/repo/minisign2.key.gpg'
 
     with open(root + '/manifest.json', 'w') as f:
         json.dump(packages, f, indent = 4)
@@ -286,7 +286,7 @@ def minisign(key_gpg, filename):
     fifo = create_secret_fifo(key)
 
     try:
-        run_command('minisign', ['-S', '-s', fifo, '-f', '-m', filename], capture = False)
+        run_command('minisign2', ['-S', '-s', fifo, '-f', '-m', filename], capture = False)
     finally:
         os.unlink(fifo)
 
