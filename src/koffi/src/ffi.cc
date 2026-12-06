@@ -1233,7 +1233,7 @@ static Napi::Value CreateFunctionType(const Napi::CallbackInfo &info)
         func->name = Fmt(&instance->str_alloc, "<anonymous_%1>", instance->types.Count()).ptr;
     }
 
-    if (!func->variadic && !PrepareExecution(instance, func, 0))
+    if (!func->variadic && !PrepareExecution(instance, func, (int)PrepareFlag::Raw))
         return env.Null();
 
     // We cannot fail after this check
