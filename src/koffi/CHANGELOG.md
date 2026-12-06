@@ -7,6 +7,13 @@
 
 ### Koffi 3.4
 
+#### Koffi 3.4.1
+
+*Released on 2026-12-06*
+
+- Fix per-function leak that was especially problematic for variadic calls (regression introduced in Koffi 3.4.0)
+- Reduce overhead for calls with no argument
+
 #### Koffi 3.4.0
 
 *Released on 2026-11-30*
