@@ -48,6 +48,11 @@ bool PrototypeParser::Parse(const char *str, bool concrete, FunctionInfo *out_fu
             ParameterInfo param = {};
 
             if (Match("...")) {
+                if (!out_func->parameters.len) {
+                    MarkError("Variadic functions require at least one named parameter");
+                    return false;
+                }
+
                 out_func->variadic = true;
                 break;
             }

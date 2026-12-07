@@ -1168,8 +1168,12 @@ static bool ParseClassicFunction(const Napi::CallbackInfo &info, bool concrete, 
         Napi::String str = parameters.Get(parameters_len - 1).As<Napi::String>();
 
         if (str.IsString() && str.Utf8Value() == "...") {
+            if (!--parameters_len) {
+                ThrowError<Napi::TypeError>(env, "Variadic functions require at least one named parameter");
+                return false;
+            }
+
             out_func->variadic = true;
-            parameters_len--;
         }
     }
 
