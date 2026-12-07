@@ -118,50 +118,22 @@ softaes_expand_key256(SoftAesBlock rkeys[15], const uint8_t key[32])
     }
 }
 
-static inline uint8_t
-xtime(uint8_t a)
+static inline uint32_t
+xtime(uint32_t col)
 {
-    return (uint8_t) ((a << 1) ^ (((a >> 7) & 1) * 0x1b));
-}
-
-static inline uint8_t
-gf_mul_09(uint8_t a)
-{
-    return xtime(xtime(xtime(a))) ^ a;
-}
-
-static inline uint8_t
-gf_mul_0b(uint8_t a)
-{
-    return xtime(xtime(xtime(a)) ^ a) ^ a;
-}
-
-static inline uint8_t
-gf_mul_0d(uint8_t a)
-{
-    return xtime(xtime(xtime(a) ^ a)) ^ a;
-}
-
-static inline uint8_t
-gf_mul_0e(uint8_t a)
-{
-    return xtime(xtime(xtime(a) ^ a) ^ a);
+    return ((col & 0x7f7f7f7f) << 1) ^ (((col >> 7) & 0x01010101) * 0x1b);
 }
 
 static uint32_t
 inv_mix_column(uint32_t col)
 {
-    uint8_t b0 = (uint8_t) col;
-    uint8_t b1 = (uint8_t) (col >> 8);
-    uint8_t b2 = (uint8_t) (col >> 16);
-    uint8_t b3 = (uint8_t) (col >> 24);
+    const uint32_t col2 = xtime(col);
+    const uint32_t col4 = xtime(col2);
+    const uint32_t col8 = xtime(col4);
+    const uint32_t col9 = col8 ^ col;
 
-    uint8_t r0 = gf_mul_0e(b0) ^ gf_mul_0b(b1) ^ gf_mul_0d(b2) ^ gf_mul_09(b3);
-    uint8_t r1 = gf_mul_09(b0) ^ gf_mul_0e(b1) ^ gf_mul_0b(b2) ^ gf_mul_0d(b3);
-    uint8_t r2 = gf_mul_0d(b0) ^ gf_mul_09(b1) ^ gf_mul_0e(b2) ^ gf_mul_0b(b3);
-    uint8_t r3 = gf_mul_0b(b0) ^ gf_mul_0d(b1) ^ gf_mul_09(b2) ^ gf_mul_0e(b3);
-
-    return (uint32_t) r0 | ((uint32_t) r1 << 8) | ((uint32_t) r2 << 16) | ((uint32_t) r3 << 24);
+    return col8 ^ col4 ^ col2 ^ ROTR32(col9 ^ col2, 8) ^ ROTR32(col9 ^ col4, 16) ^
+           ROTR32(col9, 24);
 }
 
 SoftAesBlock
@@ -194,10 +166,6 @@ softaes_invert_key_schedule256(SoftAesBlock rkeys[15])
         rkeys[i] = softaes_inv_mix_columns(rkeys[i]);
     }
 }
-
-#ifndef SOFTAES_STRIDE
-#    define SOFTAES_STRIDE 16
-#endif
 
 #ifdef FAVOR_PERFORMANCE
 static const uint32_t _aes_lut[1024] = {
@@ -517,187 +485,358 @@ softaes_block_decryptlast(const SoftAesBlock block, const SoftAesBlock rk)
 }
 #else
 
-uint32_t _aes_lut[256] __attribute__((visibility("hidden"))) = {
-    0xa56363c6, 0x847c7cf8, 0x997777ee, 0x8d7b7bf6, 0x0df2f2ff, 0xbd6b6bd6, 0xb16f6fde, 0x54c5c591,
-    0x50303060, 0x03010102, 0xa96767ce, 0x7d2b2b56, 0x19fefee7, 0x62d7d7b5, 0xe6abab4d, 0x9a7676ec,
-    0x45caca8f, 0x9d82821f, 0x40c9c989, 0x877d7dfa, 0x15fafaef, 0xeb5959b2, 0xc947478e, 0x0bf0f0fb,
-    0xecadad41, 0x67d4d4b3, 0xfda2a25f, 0xeaafaf45, 0xbf9c9c23, 0xf7a4a453, 0x967272e4, 0x5bc0c09b,
-    0xc2b7b775, 0x1cfdfde1, 0xae93933d, 0x6a26264c, 0x5a36366c, 0x413f3f7e, 0x02f7f7f5, 0x4fcccc83,
-    0x5c343468, 0xf4a5a551, 0x34e5e5d1, 0x08f1f1f9, 0x937171e2, 0x73d8d8ab, 0x53313162, 0x3f15152a,
-    0x0c040408, 0x52c7c795, 0x65232346, 0x5ec3c39d, 0x28181830, 0xa1969637, 0x0f05050a, 0xb59a9a2f,
-    0x0907070e, 0x36121224, 0x9b80801b, 0x3de2e2df, 0x26ebebcd, 0x6927274e, 0xcdb2b27f, 0x9f7575ea,
-    0x1b090912, 0x9e83831d, 0x742c2c58, 0x2e1a1a34, 0x2d1b1b36, 0xb26e6edc, 0xee5a5ab4, 0xfba0a05b,
-    0xf65252a4, 0x4d3b3b76, 0x61d6d6b7, 0xceb3b37d, 0x7b292952, 0x3ee3e3dd, 0x712f2f5e, 0x97848413,
-    0xf55353a6, 0x68d1d1b9, 0x00000000, 0x2cededc1, 0x60202040, 0x1ffcfce3, 0xc8b1b179, 0xed5b5bb6,
-    0xbe6a6ad4, 0x46cbcb8d, 0xd9bebe67, 0x4b393972, 0xde4a4a94, 0xd44c4c98, 0xe85858b0, 0x4acfcf85,
-    0x6bd0d0bb, 0x2aefefc5, 0xe5aaaa4f, 0x16fbfbed, 0xc5434386, 0xd74d4d9a, 0x55333366, 0x94858511,
-    0xcf45458a, 0x10f9f9e9, 0x06020204, 0x817f7ffe, 0xf05050a0, 0x443c3c78, 0xba9f9f25, 0xe3a8a84b,
-    0xf35151a2, 0xfea3a35d, 0xc0404080, 0x8a8f8f05, 0xad92923f, 0xbc9d9d21, 0x48383870, 0x04f5f5f1,
-    0xdfbcbc63, 0xc1b6b677, 0x75dadaaf, 0x63212142, 0x30101020, 0x1affffe5, 0x0ef3f3fd, 0x6dd2d2bf,
-    0x4ccdcd81, 0x140c0c18, 0x35131326, 0x2fececc3, 0xe15f5fbe, 0xa2979735, 0xcc444488, 0x3917172e,
-    0x57c4c493, 0xf2a7a755, 0x827e7efc, 0x473d3d7a, 0xac6464c8, 0xe75d5dba, 0x2b191932, 0x957373e6,
-    0xa06060c0, 0x98818119, 0xd14f4f9e, 0x7fdcdca3, 0x66222244, 0x7e2a2a54, 0xab90903b, 0x8388880b,
-    0xca46468c, 0x29eeeec7, 0xd3b8b86b, 0x3c141428, 0x79dedea7, 0xe25e5ebc, 0x1d0b0b16, 0x76dbdbad,
-    0x3be0e0db, 0x56323264, 0x4e3a3a74, 0x1e0a0a14, 0xdb494992, 0x0a06060c, 0x6c242448, 0xe45c5cb8,
-    0x5dc2c29f, 0x6ed3d3bd, 0xefacac43, 0xa66262c4, 0xa8919139, 0xa4959531, 0x37e4e4d3, 0x8b7979f2,
-    0x32e7e7d5, 0x43c8c88b, 0x5937376e, 0xb76d6dda, 0x8c8d8d01, 0x64d5d5b1, 0xd24e4e9c, 0xe0a9a949,
-    0xb46c6cd8, 0xfa5656ac, 0x07f4f4f3, 0x25eaeacf, 0xaf6565ca, 0x8e7a7af4, 0xe9aeae47, 0x18080810,
-    0xd5baba6f, 0x887878f0, 0x6f25254a, 0x722e2e5c, 0x241c1c38, 0xf1a6a657, 0xc7b4b473, 0x51c6c697,
-    0x23e8e8cb, 0x7cdddda1, 0x9c7474e8, 0x211f1f3e, 0xdd4b4b96, 0xdcbdbd61, 0x868b8b0d, 0x858a8a0f,
-    0x907070e0, 0x423e3e7c, 0xc4b5b571, 0xaa6666cc, 0xd8484890, 0x05030306, 0x01f6f6f7, 0x120e0e1c,
-    0xa36161c2, 0x5f35356a, 0xf95757ae, 0xd0b9b969, 0x91868617, 0x58c1c199, 0x271d1d3a, 0xb99e9e27,
-    0x38e1e1d9, 0x13f8f8eb, 0xb398982b, 0x33111122, 0xbb6969d2, 0x70d9d9a9, 0x898e8e07, 0xa7949433,
-    0xb69b9b2d, 0x221e1e3c, 0x92878715, 0x20e9e9c9, 0x49cece87, 0xff5555aa, 0x78282850, 0x7adfdfa5,
-    0x8f8c8c03, 0xf8a1a159, 0x80898909, 0x170d0d1a, 0xdabfbf65, 0x31e6e6d7, 0xc6424284, 0xb86868d0,
-    0xc3414182, 0xb0999929, 0x772d2d5a, 0x110f0f1e, 0xcbb0b07b, 0xfc5454a8, 0xd6bbbb6d, 0x3a16162c
-};
+/*
+ * Without FAVOR_PERFORMANCE the rounds are computed with SRM-1R, a bitsliced
+ * representation that holds the block as eight 32-bit bit planes, plane 0
+ * being the most significant bit of every byte.
+ * Row r of the state is byte r of a plane, with column c in bit c of that
+ * byte, so moving to the next row is a single 32-bit rotation.
+ * The high nibble of every byte is unused: whatever it holds never mixes
+ * with the low nibbles, and is masked out when unpacking.
+ * ShiftRows is folded into the packing, SubBytes is a gate-only Boolean
+ * S-box circuit, and MixColumns is a fixed sequence of rotations and XORs.
+ * No step indexes memory with secret data, so the rounds are constant-time on
+ * every platform.
+ *
+ * The helpers are always inlined, or gcc makes the rounds up to 40% slower.
+ */
 
-static const uint32_t* const LUT = _aes_lut;
-
-static SoftAesBlock
-_encrypt(const uint8_t ix0[4], const uint8_t ix1[4], const uint8_t ix2[4], const uint8_t ix3[4])
+static inline uint32_t
+srm1r_ror32(uint32_t x, unsigned int n)
 {
-    CRYPTO_ALIGN(64) uint32_t     t[4][4][256 / SOFTAES_STRIDE];
-    CRYPTO_ALIGN(64) uint8_t      of[4][4];
-    CRYPTO_ALIGN(64) SoftAesBlock out;
-    size_t                        i;
-    size_t                        j;
+    return (x >> n) | (x << (32 - n));
+}
 
-    for (j = 0; j < 4; j++) {
-        of[j][0] = ix0[j] % SOFTAES_STRIDE;
-        of[j][1] = ix1[j] % SOFTAES_STRIDE;
-        of[j][2] = ix2[j] % SOFTAES_STRIDE;
-        of[j][3] = ix3[j] % SOFTAES_STRIDE;
-    }
-    for (i = 0; i < 256 / SOFTAES_STRIDE; i++) {
-        for (j = 0; j < 4; j++) {
-            t[j][0][i] = LUT[(i * SOFTAES_STRIDE) | of[j][0]];
-            t[j][1][i] = LUT[(i * SOFTAES_STRIDE) | of[j][1]];
-            t[j][2][i] = LUT[(i * SOFTAES_STRIDE) | of[j][2]];
-            t[j][3][i] = LUT[(i * SOFTAES_STRIDE) | of[j][3]];
-        }
-    }
+static inline void
+srm1r_swap_move(uint32_t *a, uint32_t *b, uint32_t mask, unsigned int shift)
+{
+    const uint32_t t = ((*a >> shift) ^ *b) & mask;
 
-#    ifdef HAVE_INLINE_ASM
-    __asm__ __volatile__("" : : "r"(t) : "memory");
-#    endif
+    *b ^= t;
+    *a ^= t << shift;
+}
 
-    out.w0 = t[0][0][ix0[0] / SOFTAES_STRIDE];
-    out.w0 ^= ROTL32(t[0][1][ix1[0] / SOFTAES_STRIDE], 8);
-    out.w0 ^= ROTL32(t[0][2][ix2[0] / SOFTAES_STRIDE], 16);
-    out.w0 ^= ROTL32(t[0][3][ix3[0] / SOFTAES_STRIDE], 24);
+/*
+ * Exchanges the index of each word with the two low bits of the bit
+ * position in each byte, which makes this transformation its own inverse.
+ * Given four column words, word k ends up with bit k of every byte in its
+ * low nibbles and bit k + 4 in its high nibbles.
+ * Row r stays in byte r, and column c lands in bit c of each nibble.
+ */
+static inline void
+srm1r_transpose(uint32_t w[4])
+{
+    srm1r_swap_move(&w[0], &w[1], 0x55555555, 1);
+    srm1r_swap_move(&w[2], &w[3], 0x55555555, 1);
+    srm1r_swap_move(&w[0], &w[2], 0x33333333, 2);
+    srm1r_swap_move(&w[1], &w[3], 0x33333333, 2);
+}
 
-    out.w1 = t[1][0][ix0[1] / SOFTAES_STRIDE];
-    out.w1 ^= ROTL32(t[1][1][ix1[1] / SOFTAES_STRIDE], 8);
-    out.w1 ^= ROTL32(t[1][2][ix2[1] / SOFTAES_STRIDE], 16);
-    out.w1 ^= ROTL32(t[1][3][ix3[1] / SOFTAES_STRIDE], 24);
+static inline __attribute__((always_inline)) void
+srm1r_to_planes(uint32_t planes[8], uint32_t w[4])
+{
+    srm1r_transpose(w);
 
-    out.w2 = t[2][0][ix0[2] / SOFTAES_STRIDE];
-    out.w2 ^= ROTL32(t[2][1][ix1[2] / SOFTAES_STRIDE], 8);
-    out.w2 ^= ROTL32(t[2][2][ix2[2] / SOFTAES_STRIDE], 16);
-    out.w2 ^= ROTL32(t[2][3][ix3[2] / SOFTAES_STRIDE], 24);
+    planes[0] = w[3] >> 4;
+    planes[1] = w[2] >> 4;
+    planes[2] = w[1] >> 4;
+    planes[3] = w[0] >> 4;
+    planes[4] = w[3];
+    planes[5] = w[2];
+    planes[6] = w[1];
+    planes[7] = w[0];
+}
 
-    out.w3 = t[3][0][ix0[3] / SOFTAES_STRIDE];
-    out.w3 ^= ROTL32(t[3][1][ix1[3] / SOFTAES_STRIDE], 8);
-    out.w3 ^= ROTL32(t[3][2][ix2[3] / SOFTAES_STRIDE], 16);
-    out.w3 ^= ROTL32(t[3][3][ix3[3] / SOFTAES_STRIDE], 24);
+static inline __attribute__((always_inline)) void
+srm1r_pack(uint32_t planes[8], const SoftAesBlock block)
+{
+    uint32_t w[4];
 
-    return out;
+    /* ShiftRows: row r of column c comes from column (c + r) mod 4 */
+    w[0] = (block.w0 & 0x000000ff) | (block.w1 & 0x0000ff00) | (block.w2 & 0x00ff0000) |
+           (block.w3 & 0xff000000);
+    w[1] = (block.w1 & 0x000000ff) | (block.w2 & 0x0000ff00) | (block.w3 & 0x00ff0000) |
+           (block.w0 & 0xff000000);
+    w[2] = (block.w2 & 0x000000ff) | (block.w3 & 0x0000ff00) | (block.w0 & 0x00ff0000) |
+           (block.w1 & 0xff000000);
+    w[3] = (block.w3 & 0x000000ff) | (block.w0 & 0x0000ff00) | (block.w1 & 0x00ff0000) |
+           (block.w2 & 0xff000000);
+    srm1r_to_planes(planes, w);
+}
+
+static inline __attribute__((always_inline)) void
+srm1r_inv_pack(uint32_t planes[8], const SoftAesBlock block)
+{
+    uint32_t w[4];
+
+    /* InvShiftRows: row r of column c comes from column (c - r) mod 4 */
+    w[0] = (block.w0 & 0x000000ff) | (block.w3 & 0x0000ff00) | (block.w2 & 0x00ff0000) |
+           (block.w1 & 0xff000000);
+    w[1] = (block.w1 & 0x000000ff) | (block.w0 & 0x0000ff00) | (block.w3 & 0x00ff0000) |
+           (block.w2 & 0xff000000);
+    w[2] = (block.w2 & 0x000000ff) | (block.w1 & 0x0000ff00) | (block.w0 & 0x00ff0000) |
+           (block.w3 & 0xff000000);
+    w[3] = (block.w3 & 0x000000ff) | (block.w2 & 0x0000ff00) | (block.w1 & 0x00ff0000) |
+           (block.w0 & 0xff000000);
+    srm1r_to_planes(planes, w);
+}
+
+static inline __attribute__((always_inline)) void
+srm1r_unpack(uint32_t w[4], const uint32_t planes[8])
+{
+    w[0] = (planes[7] & 0x0f0f0f0f) | ((planes[3] & 0x0f0f0f0f) << 4);
+    w[1] = (planes[6] & 0x0f0f0f0f) | ((planes[2] & 0x0f0f0f0f) << 4);
+    w[2] = (planes[5] & 0x0f0f0f0f) | ((planes[1] & 0x0f0f0f0f) << 4);
+    w[3] = (planes[4] & 0x0f0f0f0f) | ((planes[0] & 0x0f0f0f0f) << 4);
+    srm1r_transpose(w);
+}
+
+static inline __attribute__((always_inline)) void
+srm1r_subbytes(uint32_t planes[8])
+{
+    const uint32_t s0  = planes[1] ^ planes[4];
+    const uint32_t s1  = planes[5] ^ planes[7];
+    const uint32_t s2  = planes[3] ^ s0;
+    const uint32_t s3  = planes[0] ^ planes[2];
+    const uint32_t q0  = s1 ^ s2;
+    const uint32_t s4  = planes[0] ^ planes[6];
+    const uint32_t s5  = planes[2] ^ planes[6];
+    const uint32_t s6  = planes[3] ^ s1;
+    const uint32_t s7  = planes[5] ^ s3;
+    const uint32_t q1  = s1 ^ s5;
+    const uint32_t q2  = planes[2] ^ q0;
+    const uint32_t q3  = s4 ^ s2;
+    const uint32_t q4  = s3 ^ q0;
+    const uint32_t s8  = planes[4] ^ s3;
+    const uint32_t q5  = s6 ^ s8;
+    const uint32_t q6  = planes[2] ^ planes[3];
+    const uint32_t q7  = planes[6] ^ s2;
+    const uint32_t s9  = planes[6] ^ s0;
+    const uint32_t q8  = s3 ^ s9;
+    const uint32_t q9  = s4 ^ s6;
+    const uint32_t q10 = s0 ^ s5;
+    const uint32_t q12 = planes[7] ^ s2;
+    const uint32_t q13 = planes[1] ^ s7;
+    const uint32_t q14 = planes[7] ^ s3;
+    const uint32_t q15 = s2 ^ s7;
+    const uint32_t q16 = planes[1] ^ s1;
+    const uint32_t q17 = planes[1] ^ planes[7];
+    const uint32_t q11 = planes[5];
+
+    const uint32_t t20 = q6 & q12;
+    const uint32_t t21 = q3 & q14;
+    const uint32_t t22 = q1 & q16;
+    const uint32_t t23 = q2 & q17;
+    const uint32_t x0  = ((q3 | q14) ^ (q0 & q7)) ^ (t20 ^ t22);
+    const uint32_t x1  = ((q4 | q13) ^ (q10 & q11)) ^ (t21 ^ t20);
+    const uint32_t x2  = ((q2 | q17) ^ (q5 & q9)) ^ (t21 ^ t22);
+    const uint32_t x3  = ((q8 | q15) ^ t23) ^ (t21 ^ (q4 & q13));
+
+    const uint32_t a   = x1 & ~x3;
+    const uint32_t b   = x0 & ~x3;
+    const uint32_t c   = x3 & ~x1;
+    const uint32_t d   = x2 & ~x1;
+    const uint32_t e   = x0 ^ a;
+    const uint32_t y0  = x3 ^ (x2 & ~e);
+    const uint32_t f   = x1 ^ b;
+    const uint32_t y1  = c ^ (x2 & f);
+    const uint32_t g   = x2 ^ c;
+    const uint32_t y2  = x1 ^ (x0 & ~g);
+    const uint32_t h   = x3 ^ d;
+    const uint32_t y3  = a ^ (x0 & h);
+    const uint32_t y02 = y2 ^ y0;
+    const uint32_t y13 = y3 ^ y1;
+    const uint32_t y23 = y3 ^ y2;
+    const uint32_t y01 = y1 ^ y0;
+    const uint32_t y00 = y02 ^ y13;
+
+    const uint32_t a0  = y01 & q11;
+    const uint32_t a1  = y0 & q12;
+    const uint32_t a2  = y1 & q0;
+    const uint32_t a3  = y23 & q17;
+    const uint32_t a4  = y2 & q5;
+    const uint32_t a5  = y3 & q15;
+    const uint32_t a6  = y13 & q14;
+    const uint32_t a7  = y00 & q16;
+    const uint32_t a8  = y02 & q13;
+    const uint32_t a9  = y01 & q7;
+    const uint32_t a10 = y0 & q10;
+    const uint32_t a11 = y1 & q6;
+    const uint32_t a12 = y23 & q2;
+    const uint32_t a13 = y2 & q9;
+    const uint32_t a14 = y3 & q8;
+    const uint32_t a15 = y13 & q3;
+    const uint32_t a16 = y00 & q1;
+    const uint32_t a17 = y02 & q4;
+
+    const uint32_t r0  = a1 ^ a5;
+    const uint32_t r1  = a9 ^ a15;
+    const uint32_t r2  = a4 ^ r0;
+    const uint32_t r3  = a2 ^ a10;
+    const uint32_t r4  = a11 ^ a17;
+    const uint32_t r5  = a8 ^ r1;
+    const uint32_t r6  = a0 ^ a16;
+    const uint32_t r7  = a7 ^ a13;
+    const uint32_t r8  = a11 ^ a14;
+    const uint32_t r9  = r3 ^ r4;
+    const uint32_t r10 = r5 ^ r6;
+    const uint32_t r11 = r2 ^ r9;
+    const uint32_t r12 = a3 ^ r0;
+    const uint32_t r13 = r7 ^ r8;
+    const uint32_t r14 = r12 ^ r13;
+    planes[0]          = r10 ^ r14;
+    const uint32_t r15 = a6 ^ a10;
+    const uint32_t r16 = r15 ^ r2;
+    planes[1]          = ~(r10 ^ r16);
+    planes[2]          = ~(a2 ^ r2);
+    const uint32_t r17 = a12 ^ a13;
+    const uint32_t r18 = a15 ^ r17;
+    planes[3]          = r18 ^ r11;
+    const uint32_t r19 = a1 ^ a14;
+    const uint32_t r20 = a17 ^ r3;
+    const uint32_t r21 = r7 ^ r19;
+    const uint32_t r22 = r5 ^ r20;
+    planes[4]          = r21 ^ r22;
+    const uint32_t r23 = a9 ^ a12;
+    planes[5]          = r8 ^ r23;
+    planes[6]          = ~(r1 ^ r4);
+    planes[7]          = ~(a16 ^ r11);
+}
+
+static inline __attribute__((always_inline)) void
+srm1r_inv_affine(uint32_t planes[8])
+{
+    const uint32_t p0 = planes[0];
+    const uint32_t p1 = planes[1];
+    const uint32_t p2 = planes[2];
+    const uint32_t p3 = planes[3];
+    const uint32_t p4 = planes[4];
+    const uint32_t p5 = planes[5];
+    const uint32_t p6 = planes[6];
+    const uint32_t p7 = planes[7];
+
+    planes[0] = p1 ^ p3 ^ p6;
+    planes[1] = p2 ^ p4 ^ p7;
+    planes[2] = p0 ^ p3 ^ p5;
+    planes[3] = p1 ^ p4 ^ p6;
+    planes[4] = p2 ^ p5 ^ p7;
+    planes[5] = ~(p0 ^ p3 ^ p6);
+    planes[6] = p1 ^ p4 ^ p7;
+    planes[7] = ~(p0 ^ p2 ^ p5);
+}
+
+static inline __attribute__((always_inline)) void
+srm1r_inv_subbytes(uint32_t planes[8])
+{
+    srm1r_inv_affine(planes);
+    srm1r_subbytes(planes);
+    srm1r_inv_affine(planes);
+}
+
+/*
+ * Row r of a column s becomes 2 * (s[r] ^ s[r + 1]) ^ s[r + 1] ^ s[r + 2] ^
+ * s[r + 3] in GF(2^8), with row indices taken modulo 4.
+ * Rotating a plane right by 8 bits lines every row up with the next one.
+ */
+static inline __attribute__((always_inline)) void
+srm1r_mix_columns(uint32_t planes[8])
+{
+    const uint32_t adj0  = srm1r_ror32(planes[0], 8);
+    const uint32_t adj1  = srm1r_ror32(planes[1], 8);
+    const uint32_t adj2  = srm1r_ror32(planes[2], 8);
+    const uint32_t adj3  = srm1r_ror32(planes[3], 8);
+    const uint32_t adj4  = srm1r_ror32(planes[4], 8);
+    const uint32_t adj5  = srm1r_ror32(planes[5], 8);
+    const uint32_t adj6  = srm1r_ror32(planes[6], 8);
+    const uint32_t adj7  = srm1r_ror32(planes[7], 8);
+    const uint32_t pair0 = planes[0] ^ adj0;
+    const uint32_t pair1 = planes[1] ^ adj1;
+    const uint32_t pair2 = planes[2] ^ adj2;
+    const uint32_t pair3 = planes[3] ^ adj3;
+    const uint32_t pair4 = planes[4] ^ adj4;
+    const uint32_t pair5 = planes[5] ^ adj5;
+    const uint32_t pair6 = planes[6] ^ adj6;
+    const uint32_t pair7 = planes[7] ^ adj7;
+    const uint32_t opp0  = srm1r_ror32(pair0, 16);
+    const uint32_t opp1  = srm1r_ror32(pair1, 16);
+    const uint32_t opp2  = srm1r_ror32(pair2, 16);
+    const uint32_t opp3  = srm1r_ror32(pair3, 16);
+    const uint32_t opp4  = srm1r_ror32(pair4, 16);
+    const uint32_t opp5  = srm1r_ror32(pair5, 16);
+    const uint32_t opp6  = srm1r_ror32(pair6, 16);
+    const uint32_t opp7  = srm1r_ror32(pair7, 16);
+
+    planes[0] = pair1 ^ adj0 ^ opp0;
+    planes[1] = pair2 ^ adj1 ^ opp1;
+    planes[2] = pair3 ^ adj2 ^ opp2;
+    planes[3] = pair4 ^ adj3 ^ opp3 ^ pair0;
+    planes[4] = pair5 ^ adj4 ^ opp4 ^ pair0;
+    planes[5] = pair6 ^ adj5 ^ opp5;
+    planes[6] = pair7 ^ adj6 ^ opp6 ^ pair0;
+    planes[7] = pair0 ^ adj7 ^ opp7;
+}
+
+/* MixColumns, after adding 4 * (row ^ the row two below it) to every row. */
+static inline __attribute__((always_inline)) void
+srm1r_inv_mix_columns(uint32_t planes[8])
+{
+    const uint32_t t0  = planes[0] ^ srm1r_ror32(planes[0], 16);
+    const uint32_t t1  = planes[1] ^ srm1r_ror32(planes[1], 16);
+    const uint32_t t2  = planes[2] ^ srm1r_ror32(planes[2], 16);
+    const uint32_t t3  = planes[3] ^ srm1r_ror32(planes[3], 16);
+    const uint32_t t4  = planes[4] ^ srm1r_ror32(planes[4], 16);
+    const uint32_t t5  = planes[5] ^ srm1r_ror32(planes[5], 16);
+    const uint32_t t6  = planes[6] ^ srm1r_ror32(planes[6], 16);
+    const uint32_t t7  = planes[7] ^ srm1r_ror32(planes[7], 16);
+    const uint32_t t01 = t0 ^ t1;
+
+    planes[0] ^= t2;
+    planes[1] ^= t3;
+    planes[2] ^= t4 ^ t0;
+    planes[3] ^= t5 ^ t01;
+    planes[4] ^= t6 ^ t1;
+    planes[5] ^= t7 ^ t0;
+    planes[6] ^= t01;
+    planes[7] ^= t1;
+    srm1r_mix_columns(planes);
 }
 
 SoftAesBlock
 softaes_block_encrypt(const SoftAesBlock block, const SoftAesBlock rk)
 {
-    CRYPTO_ALIGN(64) SoftAesBlock out;
-    CRYPTO_ALIGN(64) uint8_t      ix0[4], ix1[4], ix2[4], ix3[4];
-    const uint32_t                s0 = block.w0;
-    const uint32_t                s1 = block.w1;
-    const uint32_t                s2 = block.w2;
-    const uint32_t                s3 = block.w3;
+    SoftAesBlock out;
+    uint32_t     planes[8];
+    uint32_t     w[4];
 
-    ix0[0] = (uint8_t) s0;
-    ix0[1] = (uint8_t) s1;
-    ix0[2] = (uint8_t) s2;
-    ix0[3] = (uint8_t) s3;
+    srm1r_pack(planes, block);
+    srm1r_subbytes(planes);
+    srm1r_mix_columns(planes);
+    srm1r_unpack(w, planes);
 
-    ix1[0] = (uint8_t) (s1 >> 8);
-    ix1[1] = (uint8_t) (s2 >> 8);
-    ix1[2] = (uint8_t) (s3 >> 8);
-    ix1[3] = (uint8_t) (s0 >> 8);
-
-    ix2[0] = (uint8_t) (s2 >> 16);
-    ix2[1] = (uint8_t) (s3 >> 16);
-    ix2[2] = (uint8_t) (s0 >> 16);
-    ix2[3] = (uint8_t) (s1 >> 16);
-
-    ix3[0] = (uint8_t) (s3 >> 24);
-    ix3[1] = (uint8_t) (s0 >> 24);
-    ix3[2] = (uint8_t) (s1 >> 24);
-    ix3[3] = (uint8_t) (s2 >> 24);
-
-    out = _encrypt(ix0, ix1, ix2, ix3);
-
-    out.w0 ^= rk.w0;
-    out.w1 ^= rk.w1;
-    out.w2 ^= rk.w2;
-    out.w3 ^= rk.w3;
+    out.w0 = w[0] ^ rk.w0;
+    out.w1 = w[1] ^ rk.w1;
+    out.w2 = w[2] ^ rk.w2;
+    out.w3 = w[3] ^ rk.w3;
 
     return out;
 }
 
-static const uint8_t INV_SBOX[256] = {
-    0x52, 0x09, 0x6a, 0xd5, 0x30, 0x36, 0xa5, 0x38, 0xbf, 0x40, 0xa3, 0x9e, 0x81, 0xf3, 0xd7, 0xfb,
-    0x7c, 0xe3, 0x39, 0x82, 0x9b, 0x2f, 0xff, 0x87, 0x34, 0x8e, 0x43, 0x44, 0xc4, 0xde, 0xe9, 0xcb,
-    0x54, 0x7b, 0x94, 0x32, 0xa6, 0xc2, 0x23, 0x3d, 0xee, 0x4c, 0x95, 0x0b, 0x42, 0xfa, 0xc3, 0x4e,
-    0x08, 0x2e, 0xa1, 0x66, 0x28, 0xd9, 0x24, 0xb2, 0x76, 0x5b, 0xa2, 0x49, 0x6d, 0x8b, 0xd1, 0x25,
-    0x72, 0xf8, 0xf6, 0x64, 0x86, 0x68, 0x98, 0x16, 0xd4, 0xa4, 0x5c, 0xcc, 0x5d, 0x65, 0xb6, 0x92,
-    0x6c, 0x70, 0x48, 0x50, 0xfd, 0xed, 0xb9, 0xda, 0x5e, 0x15, 0x46, 0x57, 0xa7, 0x8d, 0x9d, 0x84,
-    0x90, 0xd8, 0xab, 0x00, 0x8c, 0xbc, 0xd3, 0x0a, 0xf7, 0xe4, 0x58, 0x05, 0xb8, 0xb3, 0x45, 0x06,
-    0xd0, 0x2c, 0x1e, 0x8f, 0xca, 0x3f, 0x0f, 0x02, 0xc1, 0xaf, 0xbd, 0x03, 0x01, 0x13, 0x8a, 0x6b,
-    0x3a, 0x91, 0x11, 0x41, 0x4f, 0x67, 0xdc, 0xea, 0x97, 0xf2, 0xcf, 0xce, 0xf0, 0xb4, 0xe6, 0x73,
-    0x96, 0xac, 0x74, 0x22, 0xe7, 0xad, 0x35, 0x85, 0xe2, 0xf9, 0x37, 0xe8, 0x1c, 0x75, 0xdf, 0x6e,
-    0x47, 0xf1, 0x1a, 0x71, 0x1d, 0x29, 0xc5, 0x89, 0x6f, 0xb7, 0x62, 0x0e, 0xaa, 0x18, 0xbe, 0x1b,
-    0xfc, 0x56, 0x3e, 0x4b, 0xc6, 0xd2, 0x79, 0x20, 0x9a, 0xdb, 0xc0, 0xfe, 0x78, 0xcd, 0x5a, 0xf4,
-    0x1f, 0xdd, 0xa8, 0x33, 0x88, 0x07, 0xc7, 0x31, 0xb1, 0x12, 0x10, 0x59, 0x27, 0x80, 0xec, 0x5f,
-    0x60, 0x51, 0x7f, 0xa9, 0x19, 0xb5, 0x4a, 0x0d, 0x2d, 0xe5, 0x7a, 0x9f, 0x93, 0xc9, 0x9c, 0xef,
-    0xa0, 0xe0, 0x3b, 0x4d, 0xae, 0x2a, 0xf5, 0xb0, 0xc8, 0xeb, 0xbb, 0x3c, 0x83, 0x53, 0x99, 0x61,
-    0x17, 0x2b, 0x04, 0x7e, 0xba, 0x77, 0xd6, 0x26, 0xe1, 0x69, 0x14, 0x63, 0x55, 0x21, 0x0c, 0x7d
-};
-
 SoftAesBlock
 softaes_block_decrypt(const SoftAesBlock block, const SoftAesBlock rk)
 {
-    CRYPTO_ALIGN(64) SoftAesBlock out;
-    uint32_t                      s0, s1, s2, s3;
-    uint32_t                      t0, t1, t2, t3;
+    SoftAesBlock out;
+    uint32_t     planes[8];
+    uint32_t     w[4];
 
-    s0 = block.w0;
-    s1 = block.w1;
-    s2 = block.w2;
-    s3 = block.w3;
+    srm1r_inv_pack(planes, block);
+    srm1r_inv_subbytes(planes);
+    srm1r_inv_mix_columns(planes);
+    srm1r_unpack(w, planes);
 
-    t0 = (s0 & 0x000000ff) | (s3 & 0x0000ff00) | (s2 & 0x00ff0000) | (s1 & 0xff000000);
-    t1 = (s1 & 0x000000ff) | (s0 & 0x0000ff00) | (s3 & 0x00ff0000) | (s2 & 0xff000000);
-    t2 = (s2 & 0x000000ff) | (s1 & 0x0000ff00) | (s0 & 0x00ff0000) | (s3 & 0xff000000);
-    t3 = (s3 & 0x000000ff) | (s2 & 0x0000ff00) | (s1 & 0x00ff0000) | (s0 & 0xff000000);
-
-    s0 = (uint32_t) INV_SBOX[t0 & 0xff] | ((uint32_t) INV_SBOX[(t0 >> 8) & 0xff] << 8) |
-         ((uint32_t) INV_SBOX[(t0 >> 16) & 0xff] << 16) |
-         ((uint32_t) INV_SBOX[(t0 >> 24) & 0xff] << 24);
-    s1 = (uint32_t) INV_SBOX[t1 & 0xff] | ((uint32_t) INV_SBOX[(t1 >> 8) & 0xff] << 8) |
-         ((uint32_t) INV_SBOX[(t1 >> 16) & 0xff] << 16) |
-         ((uint32_t) INV_SBOX[(t1 >> 24) & 0xff] << 24);
-    s2 = (uint32_t) INV_SBOX[t2 & 0xff] | ((uint32_t) INV_SBOX[(t2 >> 8) & 0xff] << 8) |
-         ((uint32_t) INV_SBOX[(t2 >> 16) & 0xff] << 16) |
-         ((uint32_t) INV_SBOX[(t2 >> 24) & 0xff] << 24);
-    s3 = (uint32_t) INV_SBOX[t3 & 0xff] | ((uint32_t) INV_SBOX[(t3 >> 8) & 0xff] << 8) |
-         ((uint32_t) INV_SBOX[(t3 >> 16) & 0xff] << 16) |
-         ((uint32_t) INV_SBOX[(t3 >> 24) & 0xff] << 24);
-
-    out.w0 = inv_mix_column(s0) ^ rk.w0;
-    out.w1 = inv_mix_column(s1) ^ rk.w1;
-    out.w2 = inv_mix_column(s2) ^ rk.w2;
-    out.w3 = inv_mix_column(s3) ^ rk.w3;
+    out.w0 = w[0] ^ rk.w0;
+    out.w1 = w[1] ^ rk.w1;
+    out.w2 = w[2] ^ rk.w2;
+    out.w3 = w[3] ^ rk.w3;
 
     return out;
 }
@@ -705,96 +844,18 @@ softaes_block_decrypt(const SoftAesBlock block, const SoftAesBlock rk)
 SoftAesBlock
 softaes_block_encryptlast(const SoftAesBlock block, const SoftAesBlock rk)
 {
-    CRYPTO_ALIGN(64) SoftAesBlock out;
-    CRYPTO_ALIGN(64) uint8_t      ix[4][4];
-    CRYPTO_ALIGN(64) uint8_t      t[4][256 / SOFTAES_STRIDE];
-    const uint32_t                s0 = block.w0;
-    const uint32_t                s1 = block.w1;
-    const uint32_t                s2 = block.w2;
-    const uint32_t                s3 = block.w3;
-    size_t                        i;
-    size_t                        j;
+    SoftAesBlock out;
+    uint32_t     planes[8];
+    uint32_t     w[4];
 
-    ix[0][0] = (uint8_t) s0;
-    ix[0][1] = (uint8_t) (s1 >> 8);
-    ix[0][2] = (uint8_t) (s2 >> 16);
-    ix[0][3] = (uint8_t) (s3 >> 24);
+    srm1r_pack(planes, block);
+    srm1r_subbytes(planes);
+    srm1r_unpack(w, planes);
 
-    ix[1][0] = (uint8_t) s1;
-    ix[1][1] = (uint8_t) (s2 >> 8);
-    ix[1][2] = (uint8_t) (s3 >> 16);
-    ix[1][3] = (uint8_t) (s0 >> 24);
-
-    ix[2][0] = (uint8_t) s2;
-    ix[2][1] = (uint8_t) (s3 >> 8);
-    ix[2][2] = (uint8_t) (s0 >> 16);
-    ix[2][3] = (uint8_t) (s1 >> 24);
-
-    ix[3][0] = (uint8_t) s3;
-    ix[3][1] = (uint8_t) (s0 >> 8);
-    ix[3][2] = (uint8_t) (s1 >> 16);
-    ix[3][3] = (uint8_t) (s2 >> 24);
-
-    for (i = 0; i < 256 / SOFTAES_STRIDE; i++) {
-        for (j = 0; j < 4; j++) {
-            t[j][i] = SBOX[(i * SOFTAES_STRIDE) | (ix[0][j] % SOFTAES_STRIDE)];
-        }
-    }
-#    ifdef HAVE_INLINE_ASM
-    __asm__ __volatile__("" : : "r"(t) : "memory");
-#    endif
-
-    out.w0 = ((uint32_t) t[0][ix[0][0] / SOFTAES_STRIDE] << 0) |
-             ((uint32_t) t[1][ix[0][1] / SOFTAES_STRIDE] << 8) |
-             ((uint32_t) t[2][ix[0][2] / SOFTAES_STRIDE] << 16) |
-             ((uint32_t) t[3][ix[0][3] / SOFTAES_STRIDE] << 24);
-
-    for (i = 0; i < 256 / SOFTAES_STRIDE; i++) {
-        for (j = 0; j < 4; j++) {
-            t[j][i] = SBOX[(i * SOFTAES_STRIDE) | (ix[1][j] % SOFTAES_STRIDE)];
-        }
-    }
-#    ifdef HAVE_INLINE_ASM
-    __asm__ __volatile__("" : : "r"(t) : "memory");
-#    endif
-
-    out.w1 = ((uint32_t) t[0][ix[1][0] / SOFTAES_STRIDE] << 0) |
-             ((uint32_t) t[1][ix[1][1] / SOFTAES_STRIDE] << 8) |
-             ((uint32_t) t[2][ix[1][2] / SOFTAES_STRIDE] << 16) |
-             ((uint32_t) t[3][ix[1][3] / SOFTAES_STRIDE] << 24);
-
-    for (i = 0; i < 256 / SOFTAES_STRIDE; i++) {
-        for (j = 0; j < 4; j++) {
-            t[j][i] = SBOX[(i * SOFTAES_STRIDE) | (ix[2][j] % SOFTAES_STRIDE)];
-        }
-    }
-#    ifdef HAVE_INLINE_ASM
-    __asm__ __volatile__("" : : "r"(t) : "memory");
-#    endif
-
-    out.w2 = ((uint32_t) t[0][ix[2][0] / SOFTAES_STRIDE] << 0) |
-             ((uint32_t) t[1][ix[2][1] / SOFTAES_STRIDE] << 8) |
-             ((uint32_t) t[2][ix[2][2] / SOFTAES_STRIDE] << 16) |
-             ((uint32_t) t[3][ix[2][3] / SOFTAES_STRIDE] << 24);
-
-    for (i = 0; i < 256 / SOFTAES_STRIDE; i++) {
-        for (j = 0; j < 4; j++) {
-            t[j][i] = SBOX[(i * SOFTAES_STRIDE) | (ix[3][j] % SOFTAES_STRIDE)];
-        }
-    }
-#    ifdef HAVE_INLINE_ASM
-    __asm__ __volatile__("" : : "r"(t) : "memory");
-#    endif
-
-    out.w3 = ((uint32_t) t[0][ix[3][0] / SOFTAES_STRIDE] << 0) |
-             ((uint32_t) t[1][ix[3][1] / SOFTAES_STRIDE] << 8) |
-             ((uint32_t) t[2][ix[3][2] / SOFTAES_STRIDE] << 16) |
-             ((uint32_t) t[3][ix[3][3] / SOFTAES_STRIDE] << 24);
-
-    out.w0 ^= rk.w0;
-    out.w1 ^= rk.w1;
-    out.w2 ^= rk.w2;
-    out.w3 ^= rk.w3;
+    out.w0 = w[0] ^ rk.w0;
+    out.w1 = w[1] ^ rk.w1;
+    out.w2 = w[2] ^ rk.w2;
+    out.w3 = w[3] ^ rk.w3;
 
     return out;
 }
@@ -802,34 +863,18 @@ softaes_block_encryptlast(const SoftAesBlock block, const SoftAesBlock rk)
 SoftAesBlock
 softaes_block_decryptlast(const SoftAesBlock block, const SoftAesBlock rk)
 {
-    CRYPTO_ALIGN(64) SoftAesBlock out;
-    const uint32_t                s0 = block.w0;
-    const uint32_t                s1 = block.w1;
-    const uint32_t                s2 = block.w2;
-    const uint32_t                s3 = block.w3;
-    uint32_t                      t0, t1, t2, t3;
+    SoftAesBlock out;
+    uint32_t     planes[8];
+    uint32_t     w[4];
 
-    t0 = (s0 & 0x000000ff) | (s3 & 0x0000ff00) | (s2 & 0x00ff0000) | (s1 & 0xff000000);
-    t1 = (s1 & 0x000000ff) | (s0 & 0x0000ff00) | (s3 & 0x00ff0000) | (s2 & 0xff000000);
-    t2 = (s2 & 0x000000ff) | (s1 & 0x0000ff00) | (s0 & 0x00ff0000) | (s3 & 0xff000000);
-    t3 = (s3 & 0x000000ff) | (s2 & 0x0000ff00) | (s1 & 0x00ff0000) | (s0 & 0xff000000);
+    srm1r_inv_pack(planes, block);
+    srm1r_inv_subbytes(planes);
+    srm1r_unpack(w, planes);
 
-    out.w0 = ((uint32_t) INV_SBOX[t0 & 0xff] | ((uint32_t) INV_SBOX[(t0 >> 8) & 0xff] << 8) |
-              ((uint32_t) INV_SBOX[(t0 >> 16) & 0xff] << 16) |
-              ((uint32_t) INV_SBOX[(t0 >> 24) & 0xff] << 24)) ^
-             rk.w0;
-    out.w1 = ((uint32_t) INV_SBOX[t1 & 0xff] | ((uint32_t) INV_SBOX[(t1 >> 8) & 0xff] << 8) |
-              ((uint32_t) INV_SBOX[(t1 >> 16) & 0xff] << 16) |
-              ((uint32_t) INV_SBOX[(t1 >> 24) & 0xff] << 24)) ^
-             rk.w1;
-    out.w2 = ((uint32_t) INV_SBOX[t2 & 0xff] | ((uint32_t) INV_SBOX[(t2 >> 8) & 0xff] << 8) |
-              ((uint32_t) INV_SBOX[(t2 >> 16) & 0xff] << 16) |
-              ((uint32_t) INV_SBOX[(t2 >> 24) & 0xff] << 24)) ^
-             rk.w2;
-    out.w3 = ((uint32_t) INV_SBOX[t3 & 0xff] | ((uint32_t) INV_SBOX[(t3 >> 8) & 0xff] << 8) |
-              ((uint32_t) INV_SBOX[(t3 >> 16) & 0xff] << 16) |
-              ((uint32_t) INV_SBOX[(t3 >> 24) & 0xff] << 24)) ^
-             rk.w3;
+    out.w0 = w[0] ^ rk.w0;
+    out.w1 = w[1] ^ rk.w1;
+    out.w2 = w[2] ^ rk.w2;
+    out.w3 = w[3] ^ rk.w3;
 
     return out;
 }

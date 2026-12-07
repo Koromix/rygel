@@ -84,16 +84,12 @@ aes_encrypt(uint8_t out[16], const uint8_t in[16], const BlockVec *rkeys)
 static void
 aes_decrypt(uint8_t out[16], const uint8_t in[16], const BlockVec *rkeys)
 {
-    KeySchedule rkeys_inv;
-    BlockVec    t;
-    size_t      i;
+    BlockVec t;
+    size_t   i;
 
-    for (i = 0; i < ROUNDS - 1; i++) {
-        rkeys_inv[i] = AES_IMC(rkeys[ROUNDS - 1 - i]);
-    }
     t = XOR128(LOAD128(in), rkeys[ROUNDS]);
-    for (i = 0; i < ROUNDS - 1; i++) {
-        t = AES_DECRYPT(t, rkeys_inv[i]);
+    for (i = ROUNDS - 1; i > 0; i--) {
+        t = AES_DECRYPT(t, AES_IMC(rkeys[i]));
     }
     t = AES_DECRYPTLAST(t, rkeys[0]);
     STORE128(out, t);
@@ -127,18 +123,14 @@ static void
 aes_decrypt_with_tweak(uint8_t out[16], const uint8_t in[16], const uint8_t tweak[8],
                        const BlockVec *rkeys)
 {
-    KeySchedule    rkeys_inv;
     const BlockVec tweak_block     = tweak_expand(tweak);
     const BlockVec tweak_block_inv = AES_IMC(tweak_block);
     BlockVec       t;
     size_t         i;
 
-    for (i = 0; i < ROUNDS - 1; i++) {
-        rkeys_inv[i] = AES_IMC(rkeys[ROUNDS - 1 - i]);
-    }
     t = XOR128_3(LOAD128(in), tweak_block, rkeys[ROUNDS]);
-    for (i = 0; i < ROUNDS - 1; i++) {
-        t = AES_DECRYPT(t, XOR128(tweak_block_inv, rkeys_inv[i]));
+    for (i = ROUNDS - 1; i > 0; i--) {
+        t = AES_DECRYPT(t, XOR128(tweak_block_inv, AES_IMC(rkeys[i])));
     }
     t = AES_DECRYPTLAST(t, XOR128(tweak_block, rkeys[0]));
     STORE128(out, t);
@@ -178,17 +170,13 @@ static void
 aes_xex_decrypt(uint8_t out[16], const uint8_t in[16], const uint8_t tweak[16],
                 const BlockVec *tkeys, const BlockVec *rkeys)
 {
-    KeySchedule    rkeys_inv;
     const BlockVec tt = aes_xex_tweak(tweak, tkeys);
     BlockVec       t;
     size_t         i;
 
-    for (i = 0; i < ROUNDS - 1; i++) {
-        rkeys_inv[i] = AES_IMC(rkeys[ROUNDS - 1 - i]);
-    }
     t = XOR128(XOR128(LOAD128(in), tt), rkeys[ROUNDS]);
-    for (i = 0; i < ROUNDS - 1; i++) {
-        t = AES_DECRYPT(t, rkeys_inv[i]);
+    for (i = ROUNDS - 1; i > 0; i--) {
+        t = AES_DECRYPT(t, AES_IMC(rkeys[i]));
     }
     t = AES_DECRYPTLAST(t, XOR128(rkeys[0], tt));
     STORE128(out, t);
@@ -201,6 +189,7 @@ encrypt(uint8_t *out, const uint8_t *in, const uint8_t *k)
 
     expand_key(rkeys, k);
     aes_encrypt(out, in, rkeys);
+    sodium_memzero(rkeys, sizeof rkeys);
 }
 
 static void
@@ -210,6 +199,7 @@ decrypt(uint8_t *out, const uint8_t *in, const uint8_t *k)
 
     expand_key(rkeys, k);
     aes_decrypt(out, in, rkeys);
+    sodium_memzero(rkeys, sizeof rkeys);
 }
 
 static void
@@ -220,6 +210,7 @@ nd_encrypt(uint8_t *out, const uint8_t *in, const uint8_t *t, const uint8_t *k)
     expand_key(rkeys, k);
     memcpy(out, t, 8);
     aes_encrypt_with_tweak(out + 8, in, t, rkeys);
+    sodium_memzero(rkeys, sizeof rkeys);
 }
 
 static void
@@ -229,6 +220,7 @@ nd_decrypt(uint8_t *out, const uint8_t *in, const uint8_t *k)
 
     expand_key(rkeys, k);
     aes_decrypt_with_tweak(out, in + 8, in, rkeys);
+    sodium_memzero(rkeys, sizeof rkeys);
 }
 
 static void
@@ -257,6 +249,8 @@ ndx_encrypt(uint8_t *out, const uint8_t *in, const uint8_t *t, const uint8_t *k)
 
     memcpy(out, t, 16);
     aes_xex_encrypt(out + 16, in, t, tkeys, rkeys);
+    sodium_memzero(rkeys, sizeof rkeys);
+    sodium_memzero(tkeys, sizeof tkeys);
 }
 
 static void
@@ -284,6 +278,8 @@ ndx_decrypt(uint8_t *out, const uint8_t *in, const uint8_t *k)
     }
 
     aes_xex_decrypt(out, in + 16, in, tkeys, rkeys);
+    sodium_memzero(rkeys, sizeof rkeys);
+    sodium_memzero(tkeys, sizeof tkeys);
 }
 
 static int
@@ -405,6 +401,8 @@ pfx_encrypt(uint8_t *out, const uint8_t *in, const uint8_t *k)
     }
 
     memcpy(out, encrypted, 16);
+    sodium_memzero(k2keys, sizeof k2keys);
+    sodium_memzero(k1keys, sizeof k1keys);
 }
 
 static void
@@ -477,6 +475,8 @@ pfx_decrypt(uint8_t *out, const uint8_t *in, const uint8_t *k)
     }
 
     memcpy(out, decrypted, 16);
+    sodium_memzero(k2keys, sizeof k2keys);
+    sodium_memzero(k1keys, sizeof k1keys);
 }
 
 struct ipcrypt_implementation ipcrypt_aesni_implementation = {

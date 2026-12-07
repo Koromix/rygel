@@ -24,6 +24,7 @@ libsodium_la_SOURCES = \
 	crypto_box/crypto_box_seal.c \
 	crypto_box/curve25519xsalsa20poly1305/box_curve25519xsalsa20poly1305.c \
 	crypto_core/ed25519/ref10/ed25519_ref10.c \
+	crypto_core/ed25519/ref10/safegcd.h \
 	crypto_core/hchacha20/core_hchacha20.c \
 	crypto_core/hsalsa20/ref2/core_hsalsa20_ref2.c \
 	crypto_core/hsalsa20/core_hsalsa20.c \
@@ -171,7 +172,6 @@ endif
 noinst_HEADERS = \
 	crypto_scalarmult/curve25519/sandy2x/consts.S \
 	crypto_scalarmult/curve25519/sandy2x/fe51_mul.S \
-	crypto_scalarmult/curve25519/sandy2x/fe51_nsquare.S \
 	crypto_scalarmult/curve25519/sandy2x/fe51_pack.S \
 	crypto_scalarmult/curve25519/sandy2x/ladder.S
 
@@ -347,4 +347,10 @@ libavx512f_la_CPPFLAGS = $(libsodium_la_CPPFLAGS) \
 	@CFLAGS_SSE2@ @CFLAGS_SSSE3@ @CFLAGS_SSE41@ @CFLAGS_AVX@ @CFLAGS_AVX2@ @CFLAGS_AVX512F@
 libavx512f_la_SOURCES = \
 	crypto_pwhash/argon2/argon2-fill-block-avx512f.c \
-	crypto_pwhash/argon2/blamka-round-avx512f.h
+	crypto_pwhash/argon2/blamka-round-avx512f.h \
+	crypto_stream/chacha20/dolbeau/chacha20_dolbeau-avx512.c \
+	crypto_stream/chacha20/dolbeau/chacha20_dolbeau-avx512.h \
+	crypto_stream/chacha20/dolbeau/u16.h \
+	crypto_stream/salsa20/xmm6int/salsa20_xmm6int-avx512.c \
+	crypto_stream/salsa20/xmm6int/salsa20_xmm6int-avx512.h \
+	crypto_stream/salsa20/xmm6int/u16.h

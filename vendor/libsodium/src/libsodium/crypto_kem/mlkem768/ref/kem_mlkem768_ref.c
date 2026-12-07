@@ -69,7 +69,7 @@ static int16_t
 csubq(int16_t a)
 {
     a -= MLKEM768_Q;
-    a += (a >> 15) & MLKEM768_Q;
+    a += (a >> 14) & MLKEM768_Q;
 
     return a;
 }
@@ -224,13 +224,10 @@ poly_getnoise_eta2(poly *r, const unsigned char seed[32], uint8_t nonce)
 {
     unsigned char             buf[MLKEM768_ETA2 * MLKEM768_N / 4];
     crypto_xof_shake256_state state;
-    unsigned char             extseed[33];
-
-    memcpy(extseed, seed, 32);
-    extseed[32] = nonce;
 
     crypto_xof_shake256_init(&state);
-    crypto_xof_shake256_update(&state, extseed, 33);
+    crypto_xof_shake256_update(&state, seed, 32);
+    crypto_xof_shake256_update(&state, &nonce, 1);
     crypto_xof_shake256_squeeze(&state, buf, sizeof(buf));
 
     poly_cbd_eta2(r, buf);
@@ -264,15 +261,19 @@ poly_tobytes(unsigned char r[MLKEM768_POLYBYTES], const poly *a)
     }
 }
 
+static volatile int16_t optblocker_i16;
+
 static void
 poly_frommsg(poly *r, const unsigned char msg[32])
 {
-    unsigned int i, j;
-    int16_t      mask;
+    const int16_t zero = optblocker_i16;
+    const int16_t one  = 1 ^ zero;
+    unsigned int  i, j;
+    int16_t       mask;
 
     for (i = 0; i < MLKEM768_N / 8; i++) {
         for (j = 0; j < 8; j++) {
-            mask                 = -((msg[i] >> j) & 1);
+            mask                 = -(((msg[i] ^ zero) >> j) & one);
             r->coeffs[8 * i + j] = mask & ((MLKEM768_Q + 1) / 2);
         }
     }
@@ -288,8 +289,8 @@ poly_tomsg(unsigned char msg[32], const poly *a)
         msg[i] = 0;
         for (j = 0; j < 8; j++) {
             t = (uint32_t) a->coeffs[8 * i + j];
-            t += (uint32_t) (((int32_t) a->coeffs[8 * i + j] >> 15) & MLKEM768_Q);
-            t = (((t << 1) + MLKEM768_Q / 2) * 80635) >> 28;
+            t += (uint32_t) (((int32_t) a->coeffs[8 * i + j] >> 14) & MLKEM768_Q);
+            t = (((t << 1) + MLKEM768_Q / 2) * 161271) >> 29;
             t &= 1;
             msg[i] |= t << j;
         }
@@ -305,7 +306,7 @@ poly_compress_du(unsigned char r[MLKEM768_POLYCOMPRESSEDBYTES_DU], const poly *a
     for (i = 0; i < MLKEM768_N / 4; i++) {
         for (j = 0; j < 4; j++) {
             t[j] = (uint32_t) a->coeffs[4 * i + j];
-            t[j] += (uint32_t) (((int32_t) a->coeffs[4 * i + j] >> 15) & MLKEM768_Q);
+            t[j] += (uint32_t) (((int32_t) a->coeffs[4 * i + j] >> 14) & MLKEM768_Q);
             t[j] = (uint32_t) ((((uint64_t) t[j] << 10) + MLKEM768_Q / 2) * 161271ULL >> 29);
             t[j] &= 0x3ff;
         }
@@ -346,7 +347,7 @@ poly_compress_dv(unsigned char r[MLKEM768_POLYCOMPRESSEDBYTES_DV], const poly *a
     for (i = 0; i < MLKEM768_N / 8; i++) {
         for (j = 0; j < 8; j++) {
             t[j] = (uint32_t) a->coeffs[8 * i + j];
-            t[j] += (uint32_t) (((int32_t) a->coeffs[8 * i + j] >> 15) & MLKEM768_Q);
+            t[j] += (uint32_t) (((int32_t) a->coeffs[8 * i + j] >> 14) & MLKEM768_Q);
             t[j] = (uint32_t) ((((uint64_t) t[j] << 4) + MLKEM768_Q / 2) * 161271ULL >> 29);
             t[j] &= 0xf;
         }
@@ -559,7 +560,7 @@ gen_matrix(polyvec *a, const unsigned char seed[32], int transposed)
 static void
 indcpa_keypair(unsigned char       pk[crypto_kem_mlkem768_PUBLICKEYBYTES],
                unsigned char       sk[MLKEM768_POLYVECBYTES],
-               const unsigned char seed[32])
+               const unsigned char seed[33])
 {
     polyvec        a[MLKEM768_K], e, pkpv, skpv;
     unsigned char  buf[64];
@@ -709,13 +710,13 @@ mlkem768_ref_seed_keypair(unsigned char *pk, unsigned char *sk, const unsigned c
 
     memcpy(indseed, seed, 32);
     indseed[32] = MLKEM768_K;
+    memmove(sk + MLKEM768_POLYVECBYTES + crypto_kem_mlkem768_PUBLICKEYBYTES + 32, seed + 32, 32);
 
     indcpa_keypair(pk, sk, indseed);
     sodium_memzero(indseed, sizeof indseed);
     memcpy(sk + MLKEM768_POLYVECBYTES, pk, crypto_kem_mlkem768_PUBLICKEYBYTES);
     crypto_hash_sha3256(sk + MLKEM768_POLYVECBYTES + crypto_kem_mlkem768_PUBLICKEYBYTES, pk,
                         crypto_kem_mlkem768_PUBLICKEYBYTES);
-    memcpy(sk + MLKEM768_POLYVECBYTES + crypto_kem_mlkem768_PUBLICKEYBYTES + 32, seed + 32, 32);
 
     return 0;
 }

@@ -6,6 +6,7 @@
 #include "crypto_verify_32.h"
 #include "private/common.h"
 #include "private/ed25519_ref10.h"
+#include "safegcd.h"
 #include "utils.h"
 
 static inline uint64_t
@@ -53,56 +54,11 @@ load_4(const unsigned char *in)
 void
 fe25519_invert(fe25519 out, const fe25519 z)
 {
-    fe25519 t0;
-    fe25519 t1;
-    fe25519 t2;
-    fe25519 t3;
-    int     i;
+    unsigned char s[32];
 
-    fe25519_sq(t0, z);
-    fe25519_sq(t1, t0);
-    fe25519_sq(t1, t1);
-    fe25519_mul(t1, z, t1);
-    fe25519_mul(t0, t0, t1);
-    fe25519_sq(t2, t0);
-    fe25519_mul(t1, t1, t2);
-    fe25519_sq(t2, t1);
-    for (i = 1; i < 5; ++i) {
-        fe25519_sq(t2, t2);
-    }
-    fe25519_mul(t1, t2, t1);
-    fe25519_sq(t2, t1);
-    for (i = 1; i < 10; ++i) {
-        fe25519_sq(t2, t2);
-    }
-    fe25519_mul(t2, t2, t1);
-    fe25519_sq(t3, t2);
-    for (i = 1; i < 20; ++i) {
-        fe25519_sq(t3, t3);
-    }
-    fe25519_mul(t2, t3, t2);
-    for (i = 1; i < 11; ++i) {
-        fe25519_sq(t2, t2);
-    }
-    fe25519_mul(t1, t2, t1);
-    fe25519_sq(t2, t1);
-    for (i = 1; i < 50; ++i) {
-        fe25519_sq(t2, t2);
-    }
-    fe25519_mul(t2, t2, t1);
-    fe25519_sq(t3, t2);
-    for (i = 1; i < 100; ++i) {
-        fe25519_sq(t3, t3);
-    }
-    fe25519_mul(t2, t3, t2);
-    for (i = 1; i < 51; ++i) {
-        fe25519_sq(t2, t2);
-    }
-    fe25519_mul(t1, t2, t1);
-    for (i = 1; i < 6; ++i) {
-        fe25519_sq(t1, t1);
-    }
-    fe25519_mul(out, t1, t0);
+    fe25519_tobytes(s, z);
+    safegcd_invert(s, s, &fe25519_modulus);
+    fe25519_frombytes(out, s);
 }
 
 static void
@@ -183,6 +139,40 @@ fe25519_sqmul(fe25519 s, const int n, const fe25519 a)
         fe25519_sq(s, s);
     }
     fe25519_mul(s, s, a);
+}
+
+/*
+ * Computes the square root of x, or of 2x if x is not a square.
+ * Returns 1 if x is a square.
+ */
+static int
+fe25519_sqrt_or_sqrt2(fe25519 y, const fe25519 x)
+{
+    fe25519 one, e, chi, check, m, m_alt;
+    int     has_m1, has_i, has_mi;
+
+    fe25519_pow22523(e, x);
+    fe25519_mul(y, e, x);
+    fe25519_mul(chi, y, e); /* y^2 = chi*x */
+
+    fe25519_1(one);
+    fe25519_add(check, chi, one);
+    has_m1 = fe25519_iszero(check);
+    fe25519_sub(check, chi, sqrtm1);
+    has_i = fe25519_iszero(check);
+    fe25519_add(check, chi, sqrtm1);
+    has_mi = fe25519_iszero(check);
+
+    /* Fix y so that y^2 is x or 2x */
+    fe25519_copy(m, one);
+    fe25519_cmov(m, sqrtm1, has_m1);
+    fe25519_add(m_alt, sqrtm1, one);
+    fe25519_cmov(m, m_alt, has_mi);
+    fe25519_sub(m_alt, sqrtm1, one);
+    fe25519_cmov(m, m_alt, has_i);
+    fe25519_mul(y, y, m);
+
+    return 1 - (has_i | has_mi);
 }
 
 static unsigned int
@@ -477,15 +467,6 @@ ge25519_p3_0(ge25519_p3 *h)
     fe25519_0(h->T);
 }
 
-static void
-ge25519_cached_0(ge25519_cached *h)
-{
-    fe25519_1(h->YplusX);
-    fe25519_1(h->YminusX);
-    fe25519_1(h->Z);
-    fe25519_0(h->T2d);
-}
-
 /*
  r = p
  */
@@ -554,14 +535,6 @@ ge25519_p3_dbl(ge25519_p1p1 *r, const ge25519_p3 *p)
     ge25519_p2_dbl(r, &q);
 }
 
-static void
-ge25519_precomp_0(ge25519_precomp *h)
-{
-    fe25519_1(h->yplusx);
-    fe25519_1(h->yminusx);
-    fe25519_0(h->xy2d);
-}
-
 static unsigned char
 equal(signed char b, signed char c)
 {
@@ -600,43 +573,67 @@ negative(signed char b)
 #endif
 }
 
-static void
-ge25519_cmov(ge25519_precomp *t, const ge25519_precomp *u, unsigned char b)
-{
-    fe25519_cmov(t->yplusx, u->yplusx, b);
-    fe25519_cmov(t->yminusx, u->yminusx, b);
-    fe25519_cmov(t->xy2d, u->xy2d, b);
-}
+/*
+ masks[i] is all ones if babs == i + 1, and 0 otherwise.
+ Return all ones if no mask is set.
+ */
 
-static void
-ge25519_cmov_cached(ge25519_cached *t, const ge25519_cached *u, unsigned char b)
+static inline fe25519_limb
+ge25519_cmov8_masks(fe25519_limb masks[8], const unsigned char babs)
 {
-    fe25519_cmov(t->YplusX, u->YplusX, b);
-    fe25519_cmov(t->YminusX, u->YminusX, b);
-    fe25519_cmov(t->Z, u->Z, b);
-    fe25519_cmov(t->T2d, u->T2d, b);
+    fe25519_limb mask;
+    fe25519_limb any = 0;
+    int          i;
+
+    for (i = 0; i < 8; i++) {
+        mask = (fe25519_limb) 0 - equal(babs, (signed char) (i + 1));
+#ifdef HAVE_INLINE_ASM
+        __asm__ __volatile__("" : "+r"(mask));
+#endif
+        masks[i] = mask;
+        any |= mask;
+    }
+    return ~any;
 }
 
 static void
 ge25519_cmov8(ge25519_precomp *t, const ge25519_precomp precomp[8], const signed char b)
 {
-    ge25519_precomp     minust;
+    fe25519             yplusx, yminusx, xy2d;
+    fe25519_limb        masks[8];
+    fe25519_limb        mask;
     const unsigned char bnegative = negative(b);
     const unsigned char babs      = b - (((-bnegative) & b) * ((signed char) 1 << 1));
+    const fe25519_limb  none      = ge25519_cmov8_masks(masks, babs);
+    int                 i;
 
-    ge25519_precomp_0(t);
-    ge25519_cmov(t, &precomp[0], equal(babs, 1));
-    ge25519_cmov(t, &precomp[1], equal(babs, 2));
-    ge25519_cmov(t, &precomp[2], equal(babs, 3));
-    ge25519_cmov(t, &precomp[3], equal(babs, 4));
-    ge25519_cmov(t, &precomp[4], equal(babs, 5));
-    ge25519_cmov(t, &precomp[5], equal(babs, 6));
-    ge25519_cmov(t, &precomp[6], equal(babs, 7));
-    ge25519_cmov(t, &precomp[7], equal(babs, 8));
-    fe25519_copy(minust.yplusx, t->yminusx);
-    fe25519_copy(minust.yminusx, t->yplusx);
-    fe25519_neg(minust.xy2d, t->xy2d);
-    ge25519_cmov(t, &minust, bnegative);
+    fe25519_0(yplusx);
+    fe25519_0(yminusx);
+    fe25519_0(xy2d);
+    /*
+     One element at a time, to keep few values live at once.
+     Cranelift produces poor code otherwise.
+     */
+    for (i = 0; i < 8; i++) {
+        fe25519_or_masked(yplusx, precomp[i].yplusx, masks[i]);
+    }
+    for (i = 0; i < 8; i++) {
+        fe25519_or_masked(yminusx, precomp[i].yminusx, masks[i]);
+    }
+    for (i = 0; i < 8; i++) {
+        fe25519_or_masked(xy2d, precomp[i].xy2d, masks[i]);
+    }
+    /* nothing matched (b == 0): neutral element */
+    yplusx[0] |= none & 1;
+    yminusx[0] |= none & 1;
+    mask = fe25519_mask(bnegative ^ 1);
+    /* write the negated point, then the point itself unless b < 0 */
+    fe25519_copy(t->yplusx, yminusx);
+    fe25519_copy(t->yminusx, yplusx);
+    fe25519_neg(t->xy2d, xy2d);
+    fe25519_cmov_masked(t->yplusx, yplusx, mask);
+    fe25519_cmov_masked(t->yminusx, yminusx, mask);
+    fe25519_cmov_masked(t->xy2d, xy2d, mask);
 }
 
 static void
@@ -655,24 +652,41 @@ ge25519_cmov8_base(ge25519_precomp *t, const int pos, const signed char b)
 static void
 ge25519_cmov8_cached(ge25519_cached *t, const ge25519_cached cached[8], const signed char b)
 {
-    ge25519_cached      minust;
+    fe25519             YplusX, YminusX, Z, T2d;
+    fe25519_limb        masks[8];
+    fe25519_limb        mask;
     const unsigned char bnegative = negative(b);
     const unsigned char babs      = b - (((-bnegative) & b) * ((signed char) 1 << 1));
+    const fe25519_limb  none      = ge25519_cmov8_masks(masks, babs);
+    int                 i;
 
-    ge25519_cached_0(t);
-    ge25519_cmov_cached(t, &cached[0], equal(babs, 1));
-    ge25519_cmov_cached(t, &cached[1], equal(babs, 2));
-    ge25519_cmov_cached(t, &cached[2], equal(babs, 3));
-    ge25519_cmov_cached(t, &cached[3], equal(babs, 4));
-    ge25519_cmov_cached(t, &cached[4], equal(babs, 5));
-    ge25519_cmov_cached(t, &cached[5], equal(babs, 6));
-    ge25519_cmov_cached(t, &cached[6], equal(babs, 7));
-    ge25519_cmov_cached(t, &cached[7], equal(babs, 8));
-    fe25519_copy(minust.YplusX, t->YminusX);
-    fe25519_copy(minust.YminusX, t->YplusX);
-    fe25519_copy(minust.Z, t->Z);
-    fe25519_neg(minust.T2d, t->T2d);
-    ge25519_cmov_cached(t, &minust, bnegative);
+    fe25519_0(YplusX);
+    fe25519_0(YminusX);
+    fe25519_0(Z);
+    fe25519_0(T2d);
+    for (i = 0; i < 8; i++) {
+        fe25519_or_masked(YplusX, cached[i].YplusX, masks[i]);
+    }
+    for (i = 0; i < 8; i++) {
+        fe25519_or_masked(YminusX, cached[i].YminusX, masks[i]);
+    }
+    for (i = 0; i < 8; i++) {
+        fe25519_or_masked(Z, cached[i].Z, masks[i]);
+    }
+    for (i = 0; i < 8; i++) {
+        fe25519_or_masked(T2d, cached[i].T2d, masks[i]);
+    }
+    YplusX[0] |= none & 1;
+    YminusX[0] |= none & 1;
+    Z[0] |= none & 1;
+    mask = fe25519_mask(bnegative ^ 1);
+    fe25519_copy(t->YplusX, YminusX);
+    fe25519_copy(t->YminusX, YplusX);
+    fe25519_copy(t->Z, Z);
+    fe25519_neg(t->T2d, T2d);
+    fe25519_cmov_masked(t->YplusX, YplusX, mask);
+    fe25519_cmov_masked(t->YminusX, YminusX, mask);
+    fe25519_cmov_masked(t->T2d, T2d, mask);
 }
 
 /*
@@ -962,61 +976,6 @@ ge25519_scalarmult_base(ge25519_p3 *h, const unsigned char *a)
     }
 }
 
-/* multiply by the order of the main subgroup l = 2^252+27742317777372353535851937790883648493 */
-static void
-ge25519_mul_l(ge25519_p3 *r, const ge25519_p3 *A)
-{
-    static const signed char aslide[253] = {
-        13, 0, 0, 0, 0, -1, 0, 0, 0, 0, -11, 0, 0, 0, 0, 0, 0, -5, 0, 0, 0, 0, 0, 0, -3, 0, 0, 0, 0, -13, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, -13, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 11, 0, 0, 0, 0, 0, 11, 0, 0, 0, 0, -13, 0, 0, 0, 0, 0, 0, -3, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 3, 0, 0, 0, 0, -11, 0, 0, 0, 0, 0, 0, 0, 15, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 7, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1
-    };
-    ge25519_cached Ai[8];
-    ge25519_p1p1   t;
-    ge25519_p3     u;
-    ge25519_p3     A2;
-    int            i;
-
-    ge25519_p3_to_cached(&Ai[0], A);
-    ge25519_p3_dbl(&t, A);
-    ge25519_p1p1_to_p3(&A2, &t);
-    ge25519_add(&t, &A2, &Ai[0]);
-    ge25519_p1p1_to_p3(&u, &t);
-    ge25519_p3_to_cached(&Ai[1], &u);
-    ge25519_add(&t, &A2, &Ai[1]);
-    ge25519_p1p1_to_p3(&u, &t);
-    ge25519_p3_to_cached(&Ai[2], &u);
-    ge25519_add(&t, &A2, &Ai[2]);
-    ge25519_p1p1_to_p3(&u, &t);
-    ge25519_p3_to_cached(&Ai[3], &u);
-    ge25519_add(&t, &A2, &Ai[3]);
-    ge25519_p1p1_to_p3(&u, &t);
-    ge25519_p3_to_cached(&Ai[4], &u);
-    ge25519_add(&t, &A2, &Ai[4]);
-    ge25519_p1p1_to_p3(&u, &t);
-    ge25519_p3_to_cached(&Ai[5], &u);
-    ge25519_add(&t, &A2, &Ai[5]);
-    ge25519_p1p1_to_p3(&u, &t);
-    ge25519_p3_to_cached(&Ai[6], &u);
-    ge25519_add(&t, &A2, &Ai[6]);
-    ge25519_p1p1_to_p3(&u, &t);
-    ge25519_p3_to_cached(&Ai[7], &u);
-
-    ge25519_p3_0(r);
-
-    for (i = 252; i >= 0; --i) {
-        ge25519_p3_dbl(&t, r);
-
-        if (aslide[i] > 0) {
-            ge25519_p1p1_to_p3(&u, &t);
-            ge25519_add(&t, &u, &Ai[aslide[i] / 2]);
-        } else if (aslide[i] < 0) {
-            ge25519_p1p1_to_p3(&u, &t);
-            ge25519_sub(&t, &u, &Ai[(-aslide[i]) / 2]);
-        }
-
-        ge25519_p1p1_to_p3(r, &t);
-    }
-}
-
 int
 ge25519_is_on_curve(const ge25519_p3 *p)
 {
@@ -1042,17 +1001,78 @@ ge25519_is_on_curve(const ge25519_p3 *p)
     return fe25519_iszero(t0);
 }
 
+/*
+ * Divide-and-Pair method from https://eprint.iacr.org/2026/749
+ */
 int
 ge25519_is_on_main_subgroup(const ge25519_p3 *p)
 {
-    ge25519_p3 pl;
-    fe25519    t;
+    fe25519 one, a_minus_d, two_d_minus_two;
+    fe25519 z_minus_y, z_plus_y, e, e2, u, w;
+    fe25519 wp, up, wh, eh, uh, zeta;
+    fe25519 t;
+    fe25519_limb mask;
+    int     has_half, up_is_square, is_fourth_power, is_identity;
 
-    ge25519_mul_l(&pl, p);
+    fe25519_1(one);
+    fe25519_add(a_minus_d, d, one);
+    fe25519_neg(a_minus_d, a_minus_d);
+    fe25519_add(t, one, one);
+    fe25519_sub(two_d_minus_two, d2, t);
 
-    fe25519_sub(t, pl.Y, pl.Z);
+    fe25519_sub(z_minus_y, p->Z, p->Y);
+    fe25519_add(z_plus_y, p->Z, p->Y);
+    fe25519_mul(e, p->X, z_minus_y);
+    fe25519_sq(e2, e);
+    fe25519_mul(u, a_minus_d, z_plus_y);
+    fe25519_mul(u, u, p->X);
+    fe25519_mul(u, u, e);
+    fe25519_add(w, p->Z, p->Z);
+    fe25519_mul(w, w, z_minus_y);
 
-    return fe25519_iszero(pl.X) & fe25519_iszero(t);
+    fe25519_mul32(t, u, 4);
+    has_half = fe25519_sqrt_or_sqrt2(wp, t);
+
+    fe25519_mul32(up, u, 2);
+    fe25519_mul(t, two_d_minus_two, e2);
+    fe25519_add(up, up, t);
+    fe25519_mul(t, w, wp);
+    fe25519_sub(up, up, t);
+    up_is_square = fe25519_sqrt_or_sqrt2(wh, up);
+
+    mask = fe25519_mask(1 - up_is_square);
+    fe25519_mul(t, e, wh);
+    fe25519_copy(eh, e);
+    fe25519_cmov_masked(eh, t, mask);
+    fe25519_mul(t, wp, wh);
+    fe25519_cmov_masked(wp, t, mask);
+    fe25519_mul(t, sqrtm32d, e2);
+    fe25519_cmov_masked(wh, t, mask);
+
+    fe25519_sq(uh, wh);
+    fe25519_sq(t, eh);
+    fe25519_mul(t, two_d_minus_two, t);
+    fe25519_sub(uh, uh, t);
+    fe25519_mul(t, wh, wp);
+    fe25519_sub(uh, uh, t);
+    fe25519_mul32(uh, uh, 8);
+
+    fe25519_add(t, eh, eh);
+    fe25519_mul(t, t, sqrtm1);
+    fe25519_add(t, t, wh);
+    fe25519_sq(t, t);
+    fe25519_mul(zeta, uh, t);
+
+    fe25519_pow22523(t, zeta);
+    fe25519_sq(t, t);
+    fe25519_mul(t, t, zeta);
+    fe25519_sub(t, t, one);
+    is_fourth_power = fe25519_iszero(t);
+
+    fe25519_sub(t, p->Y, p->Z);
+    is_identity = fe25519_iszero(p->X) & fe25519_iszero(t);
+
+    return (has_half & is_fourth_power) | is_identity;
 }
 
 int
@@ -1076,7 +1096,7 @@ int
 ge25519_has_small_order(const unsigned char s[32])
 {
     CRYPTO_ALIGN(16)
-    static const unsigned char blacklist[][32] = {
+    static const unsigned char blocklist[][32] = {
         /* 0 (order 4) */
         { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
           0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -1112,17 +1132,17 @@ ge25519_has_small_order(const unsigned char s[32])
     unsigned int  k;
     size_t        i, j;
 
-    COMPILER_ASSERT(7 == sizeof blacklist / sizeof blacklist[0]);
+    COMPILER_ASSERT(7 == sizeof blocklist / sizeof blocklist[0]);
     for (j = 0; j < 31; j++) {
-        for (i = 0; i < sizeof blacklist / sizeof blacklist[0]; i++) {
-            c[i] |= s[j] ^ blacklist[i][j];
+        for (i = 0; i < sizeof blocklist / sizeof blocklist[0]; i++) {
+            c[i] |= s[j] ^ blocklist[i][j];
         }
     }
-    for (i = 0; i < sizeof blacklist / sizeof blacklist[0]; i++) {
-        c[i] |= (s[j] & 0x7f) ^ blacklist[i][j];
+    for (i = 0; i < sizeof blocklist / sizeof blocklist[0]; i++) {
+        c[i] |= (s[j] & 0x7f) ^ blocklist[i][j];
     }
     k = 0;
-    for (i = 0; i < sizeof blacklist / sizeof blacklist[0]; i++) {
+    for (i = 0; i < sizeof blocklist / sizeof blocklist[0]; i++) {
         k |= (c[i] - 1);
     }
     return (int) ((k >> 8) & 1);
@@ -2089,91 +2109,19 @@ sc25519_muladd(unsigned char s[32], const unsigned char a[32],
 }
 
 /*
- Input:
- a[0]+256*a[1]+...+256^31*a[31] = a
- *
- Output:
- s[0]+256*s[1]+...+256^31*s[31] = a^2 mod l
- where l = 2^252 + 27742317777372353535851937790883648493.
+ Invert s modulo l, returning zero for multiples of l.
+ Accepts unreduced inputs.
  */
-
-static inline void
-sc25519_sq(unsigned char *s, const unsigned char *a)
-{
-    sc25519_mul(s, a, a);
-}
-
-/*
- Input:
- s[0]+256*a[1]+...+256^31*a[31] = a
- n
- *
- Output:
- s[0]+256*s[1]+...+256^31*s[31] = x * s^(s^n) mod l
- where l = 2^252 + 27742317777372353535851937790883648493.
- Overwrites s in place.
- */
-
-static inline void
-sc25519_sqmul(unsigned char s[32], const int n, const unsigned char a[32])
-{
-    int i;
-
-    for (i = 0; i < n; i++) {
-        sc25519_sq(s, s);
-    }
-    sc25519_mul(s, s, a);
-}
 
 void
 sc25519_invert(unsigned char recip[32], const unsigned char s[32])
 {
-    unsigned char _10[32], _100[32], _1000[32], _10000[32], _100000[32],
-        _1000000[32], _10010011[32], _10010111[32], _100110[32], _1010[32],
-        _1010000[32], _1010011[32], _1011[32], _10110[32], _10111101[32],
-        _11[32], _1100011[32], _1100111[32], _11010011[32], _1101011[32],
-        _11100111[32], _11101011[32], _11110101[32];
+    unsigned char t[64];
 
-    sc25519_sq(_10, s);
-    sc25519_mul(_11, s, _10);
-    sc25519_mul(_100, s, _11);
-    sc25519_sq(_1000, _100);
-    sc25519_mul(_1010, _10, _1000);
-    sc25519_mul(_1011, s, _1010);
-    sc25519_sq(_10000, _1000);
-    sc25519_sq(_10110, _1011);
-    sc25519_mul(_100000, _1010, _10110);
-    sc25519_mul(_100110, _10000, _10110);
-    sc25519_sq(_1000000, _100000);
-    sc25519_mul(_1010000, _10000, _1000000);
-    sc25519_mul(_1010011, _11, _1010000);
-    sc25519_mul(_1100011, _10000, _1010011);
-    sc25519_mul(_1100111, _100, _1100011);
-    sc25519_mul(_1101011, _100, _1100111);
-    sc25519_mul(_10010011, _1000000, _1010011);
-    sc25519_mul(_10010111, _100, _10010011);
-    sc25519_mul(_10111101, _100110, _10010111);
-    sc25519_mul(_11010011, _10110, _10111101);
-    sc25519_mul(_11100111, _1010000, _10010111);
-    sc25519_mul(_11101011, _100, _11100111);
-    sc25519_mul(_11110101, _1010, _11101011);
-
-    sc25519_mul(recip, _1011, _11110101);
-    sc25519_sqmul(recip, 126, _1010011);
-    sc25519_sqmul(recip, 9, _10);
-    sc25519_mul(recip, recip, _11110101);
-    sc25519_sqmul(recip, 7, _1100111);
-    sc25519_sqmul(recip, 9, _11110101);
-    sc25519_sqmul(recip, 11, _10111101);
-    sc25519_sqmul(recip, 8, _11100111);
-    sc25519_sqmul(recip, 9, _1101011);
-    sc25519_sqmul(recip, 6, _1011);
-    sc25519_sqmul(recip, 14, _10010011);
-    sc25519_sqmul(recip, 10, _1100011);
-    sc25519_sqmul(recip, 9, _10010111);
-    sc25519_sqmul(recip, 10, _11110101);
-    sc25519_sqmul(recip, 8, _11010011);
-    sc25519_sqmul(recip, 8, _11101011);
+    memcpy(t, s, 32);
+    memset(t + 32, 0, 32);
+    sc25519_reduce(t);
+    safegcd_invert(recip, t, &sc25519_modulus);
 }
 
 /*
@@ -2555,6 +2503,7 @@ ge25519_elligator2(unsigned char s[32], const fe25519 r, const unsigned char x_s
     fe25519      rr2;
     fe25519      x, x2, x3;
     ge25519_p3   p3;
+    fe25519_limb mask;
     unsigned int notsquare;
 
     fe25519_sq2(rr2, r);
@@ -2570,10 +2519,11 @@ ge25519_elligator2(unsigned char s[32], const fe25519 r, const unsigned char x_s
     fe25519_add(gx, x2, gx);
 
     notsquare = fe25519_notsquare(gx);
+    mask = fe25519_mask(notsquare);
     fe25519_neg(negx, x);
-    fe25519_cmov(x, negx, notsquare);
+    fe25519_cmov_masked(x, negx, mask);
     fe25519_0(x2);
-    fe25519_cmov(x2, curve25519_A, notsquare);
+    fe25519_cmov_masked(x2, curve25519_A, mask);
     fe25519_sub(x, x, x2);
 
     /* yed = (x-1)/(x+1) */
@@ -2768,6 +2718,7 @@ ristretto255_p3_tobytes(unsigned char *s, const ge25519_p3 *h)
     fe25519 x_z_inv;
     fe25519 z_inv;
     fe25519 zmy;
+    fe25519_limb mask;
     int     rotate;
 
     fe25519_add(u1, h->Z, h->Y);       /* u1 = Z+Y */
@@ -2792,13 +2743,14 @@ ristretto255_p3_tobytes(unsigned char *s, const ge25519_p3 *h)
     fe25519_mul(t_z_inv, h->T, z_inv); /* t_z_inv = T*z_inv */
     rotate = fe25519_isnegative(t_z_inv);
 
+    mask = fe25519_mask(rotate);
     fe25519_copy(x_, h->X);
     fe25519_copy(y_, h->Y);
     fe25519_copy(den_inv, den2);
 
-    fe25519_cmov(x_, iy, rotate);
-    fe25519_cmov(y_, ix, rotate);
-    fe25519_cmov(den_inv, eden, rotate);
+    fe25519_cmov_masked(x_, iy, mask);
+    fe25519_cmov_masked(y_, ix, mask);
+    fe25519_cmov_masked(den_inv, eden, mask);
 
     fe25519_mul(x_z_inv, x_, z_inv);
     fe25519_cneg(y_, y_, fe25519_isnegative(x_z_inv));
@@ -2821,6 +2773,7 @@ ristretto255_elligator(ge25519_p3 *p, const fe25519 t)
     fe25519 ss;
     fe25519 u, v;
     fe25519 w0, w1, w2, w3;
+    fe25519_limb mask;
     int     wasnt_square;
 
     fe25519_1(one);
@@ -2836,11 +2789,12 @@ ristretto255_elligator(ge25519_p3 *p, const fe25519 t)
     fe25519_mul(v, v, rpd);            /* v = (c-r*d)*(r+d) */
 
     wasnt_square = 1 - ristretto255_sqrt_ratio_m1(s, u, v);
+    mask = fe25519_mask(wasnt_square);
     fe25519_mul(s_prime, s, t);
     fe25519_abs(s_prime, s_prime);
     fe25519_neg(s_prime, s_prime);     /* s_prime = -|s*t| */
-    fe25519_cmov(s, s_prime, wasnt_square);
-    fe25519_cmov(c, r, wasnt_square);
+    fe25519_cmov_masked(s, s_prime, mask);
+    fe25519_cmov_masked(c, r, mask);
 
     fe25519_sub(n, r, one);            /* n = r-1 */
     fe25519_mul(n, n, c);              /* n = c*(r-1) */

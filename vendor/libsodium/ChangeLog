@@ -1,3 +1,39 @@
+* Version 1.0.22-stable
+  - `sodium_misuse()` no longer invokes an application-provided misuse
+    handler while holding the library-wide lock.
+  - Curve25519 and Ed25519 field and scalar inversion are faster.
+  - SHA-3, SHAKE, TurboSHAKE, SipHash, `sodium_memcmp()` and
+   `sodium_is_zero()` got faster as well.
+  - AVX-512 implementations of ChaCha20 and Salsa20 have been added for
+    supported x86 CPUs.
+  - Emscripten: `randombytes` now uses the Emscripten and WASI randomness
+    interfaces rather than custom JavaScript helpers.
+  - Zig builds now support `wasm32-freestanding`, including an optional
+    built-in libc compatibility layer for embedders that do not provide one.
+    The `-Dwasm_max_memory` option sets the maximum WebAssembly memory size.
+  - The Zig build system now supports Zig 0.16, 0.17 and 0.18.
+  - .NET: macOS libraries in the NuGet package are now architecture-specific,
+    allowing .NET 6 and later self-contained single-file applications to
+    embed libsodium on both x64 and arm64.
+  - Visual Studio build tools are now discovered using `vswhere`.
+  - `sodium_init()` now selects hardware-accelerated IPcrypt implementations.
+  - Additional guards have been added to prevent compilers from
+    generating conditional jumps (in ML-KEM, elligator, sodium_unpad).
+    That could happen on 32-bit PowerPC, RISC-V and with untested
+    compilers and custom compilation flags.
+  - Zig builds avoid slow wide multiplications on 32-bit targets and
+    WebAssembly targets without wide-arithmetic support.
+  - Non-executable-stack annotations have been added for BSD and Hurd.
+    CET annotations in x86-64 assembly have also been corrected.
+  - A workaround against incorrect code generation with Clang 21 on s390x
+    has been added.
+  - Edwards25519 group membership testing is faster, which also speeds
+    up low-level crypto_core_ed25519_*() functions of the public API.
+  - AEGIS-128L, AEGIS-256, AES256-GCM and IPcrypt performance on ARM64
+    has been improved.
+  - Zig builds on Linux targeting the baseline CPU now detect ARM CPU
+    features, enabling hardware acceleration.
+
 * Version 1.0.22
   This point release includes all the changes from 1.0.21-stable, plus:
  - Post-quantum key encapsulation is now available. ML-KEM768, the
