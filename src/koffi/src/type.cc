@@ -602,7 +602,7 @@ static napi_value EncodeFallback(napi_env env, napi_callback_info info)
     int32_t offset;
     NAPI_OK(napi_get_value_int32(env, args[1], &offset));
 
-    call.PushRecordSlow(args[0], type, type->scratch.ptr + offset);
+    call.PushAggregateSlow(args[0], type->members, type->scratch.ptr + offset);
 
     return nullptr;
 }

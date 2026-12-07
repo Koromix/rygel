@@ -478,9 +478,9 @@ bool CallData::PushAggregate(napi_value obj, const TypeInfo *type, uint8_t *orig
         return false;
     }
 
-    if (type->primitive == PrimitiveKind::Union) {
-        Span<const RecordMember> members = type->members;
+    Span<const RecordMember> members = type->members;
 
+    if (type->primitive == PrimitiveKind::Union) {
         if (CheckValueTag(env, obj, &UnionValueMarker)) {
             UnionValue *u = nullptr;
             napi_unwrap(env, obj, (void **)&u);
@@ -539,12 +539,11 @@ bool CallData::PushAggregate(napi_value obj, const TypeInfo *type, uint8_t *orig
 
     MemSet(origin, type->fill, type->size);
 
-    return PushRecordSlow(obj, type, origin);
+    return PushAggregateSlow(obj, members, origin);
 }
 
-bool CallData::PushRecordSlow(napi_value obj, const TypeInfo *type, uint8_t *origin)
+bool CallData::PushAggregateSlow(napi_value obj, Span<const RecordMember> members, uint8_t *origin)
 {
-    K_ASSERT(type->primitive == PrimitiveKind::Record);
     K_ASSERT(GetKindOf(env, obj) == napi_object);
 
 #define PUSH_INTEGER(CType) \
@@ -568,8 +567,6 @@ bool CallData::PushRecordSlow(napi_value obj, const TypeInfo *type, uint8_t *ori
              \
             *(CType *)dest = ReverseBytes(v); \
         } while (false)
-
-    Span<const RecordMember> members = type->members;
 
     for (Size i = 0; i < members.len; i++) {
         const RecordMember &member = members[i];
