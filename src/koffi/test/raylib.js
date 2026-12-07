@@ -92,6 +92,8 @@ async function test() {
     const DrawTexture = lib.func('DrawTexture', 'void', [Texture, 'int', 'int', Color]);
     const WindowShouldClose = lib.func('WindowShouldClose', 'bool', []);
     const PollInputEvents = lib.func('PollInputEvents', 'void', []);
+    const GetCollisionRec = lib.func('GetCollisionRec', Rectangle, [Rectangle, Rectangle]);
+    const ImageDrawRectangleRec = lib.func('ImageDrawRectangleRec', 'void', [koffi.pointer(Image), Rectangle, Color]);
 
     // We need to call InitWindow before using anything else (such as fonts)
     SetTraceLogLevel(4); // Warnings
@@ -119,6 +121,16 @@ async function test() {
         ImageDrawTextEx(img, font, text, pos, 10, 1, color);
     }
 
+    // Test calls that accept one struct type multiple times
+    {
+        let overlap = GetCollisionRec({ x: 100, y: 100, width: 200, height: 200 }, { x: 200, y: 200, width: 200, height: 200 });
+
+        if (overlap.width != 100 || overlap.height != 100)
+            throw new Error('GetCollisionRec returned an unexpected result');
+
+        ImageDrawRectangleRec(img, overlap, { r: 255, g: 0, b: 0, a: 255 });
+    }
+
     // In theory we could directly checksum the image data, but we can't do it easily right now
     // until koffi gives us something to transform a pointer to a buffer.
     let tmp_dir = fs.mkdtempSync(path.join(os.tmpdir(), 'raylib'));
@@ -141,7 +153,7 @@ async function test() {
                 reject(err);
             }
         });
-        let expected = '3cd12ec1cf3d001abe5526c8529fc445ebd2aa710e75cf277b33e59db1e51eb4';
+        let expected = '746b4c5872942d0632eef8b69c2da50b876ee7f0d379b7ce40bfa0cb450b621f';
 
         console.log('Computed checksum: ' + sha256);
         console.log('Expected: ' + expected);

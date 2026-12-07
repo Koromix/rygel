@@ -488,14 +488,12 @@ napi_value DecodeObject(InstanceData *instance, const uint8_t *origin, const Typ
         NAPI_OK(napi_get_undefined(env, &undefined));
         NAPI_OK(napi_get_reference_value(env, type->decode, &decode));
 
-        MemCpy(type->convert_buf, origin, type->size);
+        MemCpy(type->scratch.ptr, origin, type->size);
 
-        napi_value obj;
-        if (napi_call_function(env, undefined, decode, 0, nullptr, &obj) == napi_ok) [[likely]]
-            return obj;
+        napi_value obj = nullptr;
+        napi_call_function(env, undefined, decode, 0, nullptr, &obj);
 
-        // Retry with slow C++ path
-        env.GetAndClearPendingException();
+        return obj;
     }
 
     Napi::Object obj = Napi::Object::New(env);

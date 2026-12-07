@@ -2962,6 +2962,67 @@ static Napi::Object InitModule(Napi::Env env, Napi::Object exports)
 
     // Init internal JS functions
     {
+        napi_value wrap_sync = env.RunScript(R"(
+            (function (name, func, count, encodes, offsets, decode) {
+                let args = map(count, idx => `a${idx}`);
+
+                if (encodes != null) {
+                    let body = name => `
+                        return function ${name}(${args.join(', ')}) {
+                            ${encodes.map((encode, idx) => encode != null ? `E${idx}(a${idx}, O${idx});` : '').join(' ')}
+
+                            ${decode == null ? `return func(${args.join(', ')});` : ''}
+                            ${decode != null ? `func(${args.join(', ')}); return decode();` : ``}
+                        };
+                    `;
+
+                    let run = null;
+
+                    try {
+                        let build = new Function(['func', ...map(count, idx => `E${idx}`), ...map(count, idx => `O${idx}`), 'decode'], body(name));
+                        run = build(func, ...encodes, ...offsets, decode);
+                    } catch {
+                        let build = new Function(['func', ...map(count, idx => `E${idx}`), ...map(count, idx => `O${idx}`), 'decode'], body(''));
+                        run = build(func, ...encodes, ...offsets, decode);
+                    }
+
+                    Object.defineProperty(run, 'name', { value: name });
+
+                    return run;
+                } else {
+                    let body = name => `
+                        return function ${name}(${args.join(', ')}) {
+                            func(${args.join(', ')});
+                            return decode();
+                        };
+                    `;
+
+                    let run = null;
+
+                    try {
+                        let build = new Function(['func', 'decode'], body(name));
+                        run = build(func, decode);
+                    } catch {
+                        let build = new Function(['func', 'decode'], body(''));
+                        run = build(func, decode);
+                    }
+
+                    Object.defineProperty(run, 'name', { value: name });
+
+                    return run;
+                }
+
+                function map(length, func) {
+                    let array = new Array(length);
+
+                    for (let i = 0; i < length; i++)
+                        array[i] = func(i);
+
+                    return array;
+                }
+            })
+        )");
+
         napi_value wrap_variadic = env.RunScript(R"(
             (function (name, info, specialize) {
                 let required = info.arguments.length;
@@ -3031,6 +3092,7 @@ static Napi::Object InitModule(Napi::Env env, Napi::Object exports)
             })
         )");
 
+        instance->wrap_sync = Napi::Persistent(Napi::Function(env, wrap_sync));
         instance->wrap_variadic = Napi::Persistent(Napi::Function(env, wrap_variadic));
     }
 

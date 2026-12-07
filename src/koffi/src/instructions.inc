@@ -16,6 +16,12 @@ INSTRUCTION(PushAggregateMem)
 INSTRUCTION(PushStringFast)
 INSTRUCTION(PushPointerFast)
 
+// Encode structs with JS wrapper
+INSTRUCTION(PushBufferReg)
+INSTRUCTION(PushBufferPair)
+INSTRUCTION(PushBufferSplit)
+INSTRUCTION(PushBufferMem)
+
 INSTRUCTION(ConfigRelay)
 
 #define PRIMITIVE(Name) INSTRUCTION(Run ## Name)
@@ -64,6 +70,26 @@ INSTRUCTION(StringToInt32)
 INSTRUCTION(Int32ToString)
 INSTRUCTION(PointerToInt32)
 INSTRUCTION(Int32ToPointer)
+
+// Return conversion through JS wrapper
+INSTRUCTION(RunBufferG)
+INSTRUCTION(RunBufferF)
+INSTRUCTION(RunBufferD)
+INSTRUCTION(RunBufferGG)
+INSTRUCTION(RunBufferDD)
+INSTRUCTION(RunBufferGD)
+INSTRUCTION(RunBufferDG)
+INSTRUCTION(RunBufferHfa)
+INSTRUCTION(RunBufferMem)
+INSTRUCTION(RunBufferGX)
+INSTRUCTION(RunBufferFX)
+INSTRUCTION(RunBufferDX)
+INSTRUCTION(RunBufferGGX)
+INSTRUCTION(RunBufferDDX)
+INSTRUCTION(RunBufferGDX)
+INSTRUCTION(RunBufferDGX)
+INSTRUCTION(RunBufferHfaX)
+INSTRUCTION(RunBufferMemX)
 
 INSTRUCTION(Yield)
 

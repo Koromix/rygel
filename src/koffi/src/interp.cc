@@ -160,6 +160,18 @@ static K_FORCE_INLINE uintptr_t ExtendInt32(T v)
     #include "interp_relay.inc.cc"
 #endif
 
+static napi_value CreateNullArray(Napi::Env env, Size parameters)
+{
+    Napi::Array array = Napi::Array::New(env, (size_t)parameters);
+    Napi::Value null = env.Null();
+
+    for (Size i = 0; i < parameters; i++) {
+        array.Set((uint32_t)i, null);
+    }
+
+    return array;
+}
+
 napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned int flags)
 {
     K_ASSERT(!func->plan.sync.len);
@@ -176,6 +188,10 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
 
     bool compat = flags & (int)PrepareFlag::Compat;
     bool raw = flags & (int)PrepareFlag::Raw;
+
+    napi_value encodes = nullptr;
+    napi_value offsets = nullptr;
+    napi_value decode = nullptr;
 
     if (!func->variadic) {
         func->plan.stk_size = AnalyseFunction(instance, func, &func->plan.sync, &func->decorated_name);
@@ -234,6 +250,11 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
                     case Opcode::PushAggregateMem:
                     case Opcode::PushStringFast:
                     case Opcode::PushPointerFast: { func->plan.async.Append(op); } break;
+
+                    case Opcode::PushBufferReg:
+                    case Opcode::PushBufferPair:
+                    case Opcode::PushBufferSplit:
+                    case Opcode::PushBufferMem: { K_UNREACHABLE(); } break;
 
                     case Opcode::ConfigRelay: {} break;
 
@@ -366,6 +387,25 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
                         func->plan.async.Append({ .o = Code2Op(Opcode::ReturnAggregateMem), .b = op.b });
                     } break;
 
+                    case Opcode::RunBufferG:
+                    case Opcode::RunBufferF:
+                    case Opcode::RunBufferD:
+                    case Opcode::RunBufferGG:
+                    case Opcode::RunBufferDD:
+                    case Opcode::RunBufferGD:
+                    case Opcode::RunBufferDG:
+                    case Opcode::RunBufferHfa:
+                    case Opcode::RunBufferMem:
+                    case Opcode::RunBufferGX:
+                    case Opcode::RunBufferFX:
+                    case Opcode::RunBufferDX:
+                    case Opcode::RunBufferGGX:
+                    case Opcode::RunBufferDDX:
+                    case Opcode::RunBufferGDX:
+                    case Opcode::RunBufferDGX:
+                    case Opcode::RunBufferHfaX:
+                    case Opcode::RunBufferMemX: { K_UNREACHABLE(); } break;
+
                     case Opcode::Int8ToInt8:
                     case Opcode::UInt8ToUInt8:
                     case Opcode::Int16ToInt16:
@@ -491,6 +531,118 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
 #undef FUSE
         }
 
+        // Optimize struct arguments
+        if (!raw) {
+            HashMap<const void *, Size> used;
+
+#define ENCODE(A, Replace) \
+                do { \
+                    if (Op2Code(op.o) == Opcode::A) { \
+                        const TypeInfo *type = GetType(instance, op.b); \
+                         \
+                        if (type->primitive == PrimitiveKind::Record && type->encode) { \
+                            Size *ptr = used.InsertOrGet(type, 0); \
+                            if (*ptr > type->scratch.len - type->size) \
+                                break; \
+                            int16_t offset = (int16_t)*ptr; \
+                             \
+                            Replace \
+                             \
+                            *ptr += type->size; \
+                             \
+                            if (!encodes) { \
+                                encodes = CreateNullArray(env, func->parameters.len); \
+                                offsets = CreateNullArray(env, func->parameters.len); \
+                            } \
+                             \
+                            napi_value encode; \
+                            NAPI_OK(napi_get_reference_value(env, type->encode, &encode)); \
+                            NAPI_OK(napi_set_element(env, encodes, i, encode)); \
+                            NAPI_OK(napi_set_element(env, offsets, i, NewNumber(env, offset))); \
+                        } \
+                    } \
+                } while (false)
+
+            for (Size i = 0; i < func->plan.sync.len - 1; i++) {
+                OpData &op = func->plan.sync[i];
+
+                ENCODE(PushAggregateReg, {
+                    if (op.a > INT16_MAX)
+                        continue;
+
+                    op.o = Code2Op(Opcode::PushBufferReg);
+                    op.a1 = (int16_t)op.a;
+                    op.a2 = offset;
+                });
+                ENCODE(PushAggregatePair, {
+                    if (op.a1 > UINT8_MAX || op.a2 > UINT8_MAX)
+                        continue;
+
+                    op.o = Code2Op(Opcode::PushBufferPair);
+                    op.a1l = (uint8_t)op.a1;
+                    op.a1h = (uint8_t)op.a2;
+                    op.a2 = offset;
+                });
+                ENCODE(PushAggregateSplit, {
+                    if (offset)
+                        continue;
+
+                    op.o = Code2Op(Opcode::PushBufferSplit);
+                });
+                ENCODE(PushAggregateMem, {
+                    if (op.a > INT16_MAX)
+                        continue;
+
+                    op.o = Code2Op(Opcode::PushBufferMem);
+                    op.a1 = (int16_t)op.a;
+                    op.a2 = offset;
+                });
+            }
+
+#undef ENCODE
+        }
+
+        // Optimize struct returns
+        if (!raw) {
+            OpData &op = func->plan.sync[func->plan.sync.len - 1];
+
+#define DECODE(A, B, X) \
+                do { \
+                    if (Op2Code(op.o) == Opcode::A) { \
+                        const TypeInfo *type = GetType(instance, op.b); \
+                         \
+                        if (type->primitive == PrimitiveKind::Record && type->decode) { \
+                            op.o = Code2Op(Opcode::B); \
+                            op.x = (X); \
+                            op.p = (uintptr_t)type->scratch.ptr; \
+                             \
+                            NAPI_OK(napi_get_reference_value(env, type->decode, &decode)); \
+                        } \
+                    } \
+                } while (false)
+
+            DECODE(RunAggregateG, RunBufferG, 0);
+            DECODE(RunAggregateF, RunBufferF, 0);
+            DECODE(RunAggregateD, RunBufferD, 0);
+            DECODE(RunAggregateGG, RunBufferGG, 0);
+            DECODE(RunAggregateDD, RunBufferDD, 0);
+            DECODE(RunAggregateGD, RunBufferGD, 0);
+            DECODE(RunAggregateDG, RunBufferDG, 0);
+            DECODE(RunAggregateHfa, RunBufferHfa, (uint8_t)type->size);
+            DECODE(RunAggregateMem, RunBufferMem, op.a1l);
+            DECODE(RunAggregateGX, RunBufferGX, 0);
+            DECODE(RunAggregateFX, RunBufferFX, 0);
+            DECODE(RunAggregateDX, RunBufferDX, 0);
+            DECODE(RunAggregateGGX, RunBufferGGX, 0);
+            DECODE(RunAggregateDDX, RunBufferDDX, 0);
+            DECODE(RunAggregateGDX, RunBufferGDX, 0);
+            DECODE(RunAggregateDGX, RunBufferDGX, 0);
+            DECODE(RunAggregateHfaX, RunBufferHfaX, (uint8_t)type->size);
+            DECODE(RunAggregateMemX, RunBufferMemX, op.a1l);
+
+#undef DECODE
+        }
+
         // Convert opcodes to function pointers (if needed)
 #if defined(MUST_TAIL)
         if (compat || sync_mode == CallMode::Napi) {
@@ -522,6 +674,9 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
     napi_value wrapper = nullptr;
 
     if (func->variadic) {
+        K_ASSERT(!encodes);
+        K_ASSERT(!decode);
+
         napi_value meta = DescribeFunction(instance, func);
         napi_value specialize = CreateSpecializeWrapper(instance, func);
 
@@ -538,6 +693,18 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
         wrapper = CreateSyncWrapper(instance, func);
 
         if (!raw) {
+            if (encodes || decode) {
+                napi_value undefined;
+                NAPI_OK(napi_get_undefined(env, &undefined));
+
+                encodes = encodes ? encodes : undefined;
+                offsets = offsets ? offsets : undefined;
+                decode = decode ? decode : undefined;
+
+                napi_value args[] = { NewString(env, func->name), wrapper, NewNumber(env, func->parameters.len), encodes, offsets, decode };
+                wrapper = instance->wrap_sync.Call(undefined, K_LEN(args), args);
+            }
+
             napi_value meta = DescribeFunction(instance, func);
             napi_value async = CreateAsyncWrapper(instance, func);
 

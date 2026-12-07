@@ -132,9 +132,10 @@ struct TypeInfo {
     const FunctionInfo *proto = nullptr; // Callback only
     const char *countedby = nullptr; // Pointer or array
 
-    mutable napi_ref decode = nullptr; // Record
-    mutable napi_ref encode = nullptr; // Record
-    mutable uint8_t *convert_buf = nullptr; // (same)
+    // Fast type encoding/decoding (only small records at the moment)
+    mutable napi_ref decode = nullptr;
+    mutable napi_ref encode = nullptr;
+    mutable Span<uint8_t> scratch = {};
 
     mutable napi_ref construct = nullptr; // Union only
     mutable napi_ref defn = nullptr;
@@ -325,6 +326,7 @@ struct InstanceData {
     Napi::FunctionReference construct_type;
     Napi::FunctionReference construct_poll;
     Napi::Reference<Napi::Symbol> active_symbol;
+    Napi::FunctionReference wrap_sync;
     Napi::FunctionReference wrap_variadic;
 
     InstanceMemory sync_memory;

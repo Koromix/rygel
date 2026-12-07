@@ -453,18 +453,34 @@ static K_FORCE_INLINE napi_value GetMemberValue(napi_env env, napi_value obj, co
     return value;
 }
 
-bool CallData::PushObject(napi_value obj, const TypeInfo *type, uint8_t *origin)
+bool CallData::PushAggregate(napi_value obj, const TypeInfo *type, uint8_t *origin)
 {
     K_ASSERT(IsAggregate(type));
+
+    if (type->encode) {
+        napi_value undefined;
+        napi_value encode;
+
+        NAPI_OK(napi_get_undefined(env, &undefined));
+        NAPI_OK(napi_get_reference_value(env, type->encode, &encode));
+
+        MemSet(type->scratch.ptr, type->fill, type->size);
+
+        if (napi_call_function(env, undefined, encode, 1, &obj, nullptr) != napi_ok) [[unlikely]]
+            return false;
+
+        MemCpy(origin, type->scratch.ptr, type->size);
+        return true;
+    }
 
     if (GetKindOf(env, obj) != napi_object) [[unlikely]] {
         ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected object", GetValueVariety(instance, obj));
         return false;
     }
 
-    Span<const RecordMember> members = type->members;
-
     if (type->primitive == PrimitiveKind::Union) {
+        Span<const RecordMember> members = type->members;
+
         if (CheckValueTag(env, obj, &UnionValueMarker)) {
             UnionValue *u = nullptr;
             napi_unwrap(env, obj, (void **)&u);
@@ -521,25 +537,15 @@ bool CallData::PushObject(napi_value obj, const TypeInfo *type, uint8_t *origin)
         }
     }
 
-    if (type->encode) {
-        napi_value undefined;
-        napi_value encode;
-
-        NAPI_OK(napi_get_undefined(env, &undefined));
-        NAPI_OK(napi_get_reference_value(env, type->encode, &encode));
-
-        MemSet(type->convert_buf, type->fill, type->size);
-
-        if (napi_call_function(env, undefined, encode, 1, &obj, nullptr) == napi_ok) [[likely]] {
-            MemCpy(origin, type->convert_buf, type->size);
-            return true;
-        }
-
-        // Retry with slow C++ path
-        env.GetAndClearPendingException();
-    }
-
     MemSet(origin, type->fill, type->size);
+
+    return PushRecordSlow(obj, type, origin);
+}
+
+bool CallData::PushRecordSlow(napi_value obj, const TypeInfo *type, uint8_t *origin)
+{
+    K_ASSERT(type->primitive == PrimitiveKind::Record);
+    K_ASSERT(GetKindOf(env, obj) == napi_object);
 
 #define PUSH_INTEGER(CType) \
         do { \
@@ -562,6 +568,8 @@ bool CallData::PushObject(napi_value obj, const TypeInfo *type, uint8_t *origin)
              \
             *(CType *)dest = ReverseBytes(v); \
         } while (false)
+
+    Span<const RecordMember> members = type->members;
 
     for (Size i = 0; i < members.len; i++) {
         const RecordMember &member = members[i];
@@ -637,7 +645,7 @@ bool CallData::PushObject(napi_value obj, const TypeInfo *type, uint8_t *origin)
             } break;
             case PrimitiveKind::Record:
             case PrimitiveKind::Union: {
-                if (!PushObject(value, member.type, dest)) [[unlikely]]
+                if (!PushAggregate(value, member.type, dest)) [[unlikely]]
                     return false;
             } break;
             case PrimitiveKind::Array: {
@@ -821,7 +829,7 @@ bool CallData::PushNormalArray(napi_value array, const TypeInfo *type, Size size
         case PrimitiveKind::Record:
         case PrimitiveKind::Union: {
             PUSH_ARRAY({
-                if (!PushObject(value, ref, dest)) [[unlikely]]
+                if (!PushAggregate(value, ref, dest)) [[unlikely]]
                     return false;
             });
         } break;
@@ -1101,7 +1109,7 @@ bool CallData::PushPointerFallback(napi_value value, napi_valuetype kind, const 
         }
 
         if (directions & 1) {
-            if (!PushObject(value, ref, (uint8_t *)ptr)) [[unlikely]]
+            if (!PushAggregate(value, ref, (uint8_t *)ptr)) [[unlikely]]
                 return false;
         } else {
             if (kind != napi_object) [[unlikely]]
@@ -2588,7 +2596,7 @@ bool Encode(InstanceData *instance, uint8_t *origin, napi_value value, const Typ
         } break;
         case PrimitiveKind::Record:
         case PrimitiveKind::Union: {
-            if (!call.PushObject(value, type, origin)) [[unlikely]]
+            if (!call.PushAggregate(value, type, origin)) [[unlikely]]
                 return false;
         } break;
         case PrimitiveKind::Array: {

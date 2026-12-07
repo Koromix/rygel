@@ -183,6 +183,11 @@ int K_CONCAT(RunRelay, INTERP_SUFFIX)(CallData *call, uint8_t *base, napi_value 
     ALIAS(PushStringFast, PushString)
     ALIAS(PushPointerFast, PushPointer)
 
+    RELAY(PushBufferReg) { K_UNREACHABLE(); }
+    RELAY(PushBufferPair) { K_UNREACHABLE(); }
+    RELAY(PushBufferSplit) { K_UNREACHABLE(); }
+    RELAY(PushBufferMem) { K_UNREACHABLE(); }
+
     RELAY(ConfigRelay) {
         int *ptr = (int *)(base + op->a);
 
@@ -395,7 +400,7 @@ int K_CONCAT(RunRelay, INTERP_SUFFIX)(CallData *call, uint8_t *base, napi_value 
 
         if (!value) [[unlikely]]
             return -1;
-        if (!call->PushObject(value, type, ptr)) [[unlikely]]
+        if (!call->PushAggregate(value, type, ptr)) [[unlikely]]
             return -1;
 
         return 1;
@@ -412,7 +417,7 @@ int K_CONCAT(RunRelay, INTERP_SUFFIX)(CallData *call, uint8_t *base, napi_value 
 
         if (!value) [[unlikely]]
             return -1;
-        if (!call->PushObject(value, type, (uint8_t *)buf)) [[unlikely]]
+        if (!call->PushAggregate(value, type, (uint8_t *)buf)) [[unlikely]]
             return -1;
 
         memcpy(base - op->a1l, buf + 0, K_SIZE(uintptr_t));
@@ -430,7 +435,7 @@ int K_CONCAT(RunRelay, INTERP_SUFFIX)(CallData *call, uint8_t *base, napi_value 
 
         if (!value) [[unlikely]]
             return -1;
-        if (!call->PushObject(value, type, ptr)) [[unlikely]]
+        if (!call->PushAggregate(value, type, ptr)) [[unlikely]]
             return -1;
 
         *(uintptr_t *)(base - op->a1h) = (uintptr_t)ptr;
@@ -501,6 +506,25 @@ int K_CONCAT(RunRelay, INTERP_SUFFIX)(CallData *call, uint8_t *base, napi_value 
     RELAY(Float32ToInt64) { K_UNREACHABLE(); }
     RELAY(Int32ToFloat64) { K_UNREACHABLE(); }
     RELAY(Float64ToInt32) { K_UNREACHABLE(); }
+
+    RELAY(RunBufferG) { K_UNREACHABLE(); }
+    RELAY(RunBufferF) { K_UNREACHABLE(); }
+    RELAY(RunBufferD) { K_UNREACHABLE(); }
+    RELAY(RunBufferGG) { K_UNREACHABLE(); }
+    RELAY(RunBufferDD) { K_UNREACHABLE(); }
+    RELAY(RunBufferGD) { K_UNREACHABLE(); }
+    RELAY(RunBufferDG) { K_UNREACHABLE(); }
+    RELAY(RunBufferHfa) { K_UNREACHABLE(); }
+    RELAY(RunBufferMem) { K_UNREACHABLE(); }
+    RELAY(RunBufferGX) { K_UNREACHABLE(); }
+    RELAY(RunBufferFX) { K_UNREACHABLE(); }
+    RELAY(RunBufferDX) { K_UNREACHABLE(); }
+    RELAY(RunBufferGGX) { K_UNREACHABLE(); }
+    RELAY(RunBufferDDX) { K_UNREACHABLE(); }
+    RELAY(RunBufferGDX) { K_UNREACHABLE(); }
+    RELAY(RunBufferDGX) { K_UNREACHABLE(); }
+    RELAY(RunBufferHfaX) { K_UNREACHABLE(); }
+    RELAY(RunBufferMemX) { K_UNREACHABLE(); }
 
     RELAY(Yield) { K_UNREACHABLE(); }
 

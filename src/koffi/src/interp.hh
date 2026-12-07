@@ -36,23 +36,31 @@ enum class CallMode;
 struct OpData {
     void *o;
     union {
-        int32_t a;
         struct {
             union {
-                int16_t a1;
+                int32_t a;
                 struct {
-                    uint8_t a1l;
-                    uint8_t a1h;
+                    union {
+                        int16_t a1;
+                        struct {
+                            uint8_t a1l;
+                            uint8_t a1h;
+                        };
+                    };
+                    int16_t a2;
                 };
             };
-            int16_t a2;
+            union {
+                uint32_t b;
+                struct {
+                    int16_t b1;
+                    int16_t b2;
+                };
+            };
         };
-    };
-    union {
-        uint32_t b;
         struct {
-            int16_t b1;
-            int16_t b2;
+            uint8_t x;
+            uint64_t p : 56;
         };
     };
 };
@@ -60,6 +68,10 @@ static_assert(K_SIZE(OpData) == K_SIZE(void *) + 8);
 
 enum class Opcode {
     #define INSTRUCTION(Inst) Inst,
+    #include "instructions.inc"
+};
+static const char *const OpcodeNames[] = {
+    #define INSTRUCTION(Inst) K_STRINGIFY(Inst),
     #include "instructions.inc"
 };
 

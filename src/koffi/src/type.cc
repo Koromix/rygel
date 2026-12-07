@@ -588,7 +588,38 @@ static bool IsNameJsSafe(Span<const char> str)
     return true;
 }
 
-static void InitConverters(Napi::Env env, const TypeInfo *type)
+static napi_value EncodeFallback(napi_env env, napi_callback_info info)
+{
+    napi_value args[2];
+    size_t count = 2;
+    const TypeInfo *type;
+
+    NAPI_OK(napi_get_cb_info(env, info, &count, args, nullptr, (void **)&type));
+
+    InstanceData *instance = type->instance;
+    CallData call(env, instance, nullptr);
+
+    int32_t offset;
+    NAPI_OK(napi_get_value_int32(env, args[1], &offset));
+
+    call.PushRecordSlow(args[0], type, type->scratch.ptr + offset);
+
+    return nullptr;
+}
+
+static napi_value GetValueVariety(napi_env env, napi_callback_info info)
+{
+    napi_value arg;
+    size_t count = 1;
+    const InstanceData *instance;
+
+    NAPI_OK(napi_get_cb_info(env, info, &count, &arg, nullptr, (void **)&instance));
+
+    const char *name = GetValueVariety(instance, arg);
+    return NewString(env, name);
+}
+
+static void InitConverters(InstanceData *instance, const TypeInfo *type)
 {
     K_ASSERT(!type->decode);
     K_ASSERT(!type->encode);
@@ -596,18 +627,38 @@ static void InitConverters(Napi::Env env, const TypeInfo *type)
     if (type->primitive != PrimitiveKind::Record)
         return;
 
-    static const Span<const char> DecodeIntro = R"((function (view) {
-    return () => ({
-)";
-    static const Span<const char> DecodeOutro = R"(    });
-}))";
+    Napi::Env env = instance->env;
 
-    static const Span<const char> EncodeIntro = R"((function build(view) {
-    return (obj) => {
-        let v;
+    static const Span<const char> DecodeIntro = R"(
+    (function (buffer) {
+        let view = new DataView(buffer);
+
+        return () => ({
 )";
-    static const Span<const char> EncodeOutro = R"(    };
-}))";
+    static const Span<const char> DecodeOutro = R"(        });
+    })
+)";
+
+    static const Span<const char> EncodeIntro = R"(
+    (function (buffer, size, fill, fallback, variety) {
+        let u8 = new Uint8Array(buffer);
+        let view = new DataView(buffer);
+
+        return (obj, offset = 0) => {
+            if (obj === null || typeof obj !== 'object') {
+                let msg = `Unexpected ${variety(obj)} value, expected object`;
+                throw new TypeError(msg);
+            }
+
+            if (size != null) {
+                u8.fill(fill, offset, offset + size);
+            }
+
+            let v;
+)";
+    static const Span<const char> EncodeOutro = R"(        };
+    })
+)";
 
 #if defined(K_BIG_ENDIAN)
     static const char *const DirectLeArg = "false";
@@ -623,83 +674,70 @@ static void InitConverters(Napi::Env env, const TypeInfo *type)
 
     HeapArray<char> decoder;
     HeapArray<char> encoder;
+    bool gaps = false;
 
-    const auto recurse = [&](const auto &recurse, const char *prefix, int depth, Span<const RecordMember> members, Size offset) -> bool {
-        if (depth > 4)
+    const auto recurse = [&](const auto &recurse, const char *prefix, int depth, const TypeInfo *type, Size offset) -> bool {
+        if (depth > 3)
             return false;
 
-        for (const RecordMember &member: members) {
+        Size size = 0;
+
+        for (const RecordMember &member: type->members) {
             Span<const char> name = member.name;
             bool safe = IsNameJsSafe(name);
 
             char path[2048];
 
             if (safe) [[likely]] {
-                Fmt(&decoder, "%1%2: ", FmtRepeat("    ", depth + 1), name);
-                Fmt(&encoder, "\n        v = %1.%2;\n", prefix, name);
+                Fmt(path, "%1.%2", prefix, name);
+                Fmt(&decoder, "    %1%2: ", FmtRepeat("    ", depth + 2), name);
+                Fmt(&encoder, "\n            v = %1;\n", path);
             } else {
-                Fmt(&decoder, "%1[\'%2\']: ", FmtRepeat("    ", depth + 1), FmtEscape(name, '\''));
-                Fmt(&encoder, "\n        v = %1['%2'];\n", prefix, FmtEscape(name, '\''));
+                Fmt(path, "%1['%2']", prefix, FmtEscape(name, '\''));
+                Fmt(&decoder, "    %1[\'%2\']: ", FmtRepeat("    ", depth + 2), FmtEscape(name, '\''));
+                Fmt(&encoder, "\n            v = %1;\n", path);
             }
 
-            Fmt(&encoder, "        if (typeof v === 'number') {\n");
+#define NUMBER(MethodSuffix, MemberSize, EndianArg) \
+                do { \
+                    Fmt(&decoder, "view.get%1(%2, %3),\n", (MethodSuffix), offset + member.offset, (EndianArg)); \
+                    Fmt(&encoder, "            if (typeof v === 'number') {\n" \
+                                  "                view.set%1(offset + %2, v, %4);\n" \
+                                  "            } else if (v === undefined) {\n" \
+                                  "                if (size == null)\n" \
+                                  "                    u8.fill(fill, offset + %2, offset + %2 + %3);\n" \
+                                  "            } else {\n" \
+                                  "                fallback(obj, offset);\n" \
+                                  "                return;\n" \
+                                  "            }\n", \
+                        (MethodSuffix), offset + member.offset, (MemberSize), (EndianArg)); \
+                } while (false);
 
             switch (member.type->primitive) {
-                case PrimitiveKind::Int8: {
-                    Fmt(&decoder, "view.getInt8(%1),\n", offset + member.offset);
-                    Fmt(&encoder, "            view.setInt8(%1, v);\n", offset + member.offset);
-                } break;
-                case PrimitiveKind::UInt8: {
-                    Fmt(&decoder, "view.getUint8(%1),\n", offset + member.offset);
-                    Fmt(&encoder, "            view.setUint8(%1, v);\n", offset + member.offset);
-                } break;
-                case PrimitiveKind::Int16: {
-                    Fmt(&decoder, "view.getInt16(%1, %2),\n", offset + member.offset, DirectLeArg);
-                    Fmt(&encoder, "            view.setInt16(%1, v, %2);\n", offset + member.offset, DirectLeArg);
-                } break;
-                case PrimitiveKind::Int16S: {
-                    Fmt(&decoder, "view.getInt16(%1, %2),\n", offset + member.offset, SwapLeArg);
-                    Fmt(&encoder, "            view.setInt16(%1, v, %2);\n", offset + member.offset, SwapLeArg);
-                } break;
-                case PrimitiveKind::UInt16: {
-                    Fmt(&decoder, "view.getUint16(%1, %2),\n", offset + member.offset, DirectLeArg);
-                    Fmt(&encoder, "            view.setUint16(%1, v, %2);\n", offset + member.offset, DirectLeArg);
-                } break;
-                case PrimitiveKind::UInt16S: {
-                    Fmt(&decoder, "view.getUint16(%1, %2),\n", offset + member.offset, SwapLeArg);
-                    Fmt(&encoder, "            view.setUint16(%1, v, %2);\n", offset + member.offset, SwapLeArg);
-                } break;
-                case PrimitiveKind::Int32: {
-                    Fmt(&decoder, "view.getInt32(%1, %2),\n", offset + member.offset, DirectLeArg);
-                    Fmt(&encoder, "            view.setInt32(%1, v, %2);\n", offset + member.offset, DirectLeArg);
-                } break;
-                case PrimitiveKind::Int32S: {
-                    Fmt(&decoder, "view.getInt32(%1, %2),\n", offset + member.offset, SwapLeArg);
-                    Fmt(&encoder, "            view.setInt32(%1, v, %2);\n", offset + member.offset, SwapLeArg);
-                } break;
-                case PrimitiveKind::UInt32: {
-                    Fmt(&decoder, "view.getUint32(%1, %2),\n", offset + member.offset, DirectLeArg);
-                    Fmt(&encoder, "            view.setUint32(%1, v, %2);\n", offset + member.offset, DirectLeArg);
-                } break;
-                case PrimitiveKind::UInt32S: {
-                    Fmt(&decoder, "view.getUint32(%1, %2),\n", offset + member.offset, SwapLeArg);
-                    Fmt(&encoder, "            view.setUint32(%1, v, %2);\n", offset + member.offset, SwapLeArg);
-                } break;
-
-                case PrimitiveKind::Float32: {
-                    Fmt(&decoder, "view.getFloat32(%1, %2),\n", offset + member.offset, DirectLeArg);
-                    Fmt(&encoder, "            view.setFloat32(%1, v ?? 0, %2);\n", offset + member.offset, DirectLeArg);
-                } break;
-                case PrimitiveKind::Float64: {
-                    Fmt(&decoder, "view.getFloat64(%1, %2),\n", offset + member.offset, DirectLeArg);
-                    Fmt(&encoder, "            view.setFloat64(%1, v ?? 0, %2);\n", offset + member.offset, DirectLeArg);
-                } break;
+                case PrimitiveKind::Int8: { NUMBER("Int8", 1, ""); } break;
+                case PrimitiveKind::UInt8: { NUMBER("Uint8", 1, ""); } break;
+                case PrimitiveKind::Int16: { NUMBER("Int16", 2, DirectLeArg); } break;
+                case PrimitiveKind::Int16S: { NUMBER("Int16", 2, SwapLeArg); } break;
+                case PrimitiveKind::UInt16: { NUMBER("Uint16", 2, DirectLeArg); } break;
+                case PrimitiveKind::UInt16S: { NUMBER("Uint16", 2, SwapLeArg); } break;
+                case PrimitiveKind::Int32: { NUMBER("Int32", 4, DirectLeArg); } break;
+                case PrimitiveKind::Int32S: { NUMBER("Int32", 4, SwapLeArg); } break;
+                case PrimitiveKind::UInt32: { NUMBER("Uint32", 4, DirectLeArg); } break;
+                case PrimitiveKind::UInt32S: { NUMBER("Uint32", 4, SwapLeArg); } break;
+                case PrimitiveKind::Float32: { NUMBER("Float32", 4, DirectLeArg); } break;
+                case PrimitiveKind::Float64: { NUMBER("Float64", 8, DirectLeArg); } break;
 
                 case PrimitiveKind::Record: {
                     Fmt(&decoder, "{\n");
-                    if (!recurse(recurse, path, depth + 1, member.type->members, offset + member.offset))
+                    Fmt(&encoder, "            if (v === null || typeof v !== 'object') {\n"
+                                  "                let msg = `Unexpected ${variety(v)} value, expected object`;\n"
+                                  "                throw new TypeError(msg);\n"
+                                  "            }\n");
+
+                    if (!recurse(recurse, path, depth + 1, member.type, offset + member.offset))
                         return false;
-                    Fmt(&decoder, "%1},\n", FmtRepeat("    ", depth + 1));
+
+                    Fmt(&decoder, "    %1},\n", FmtRepeat("    ", depth + 2));
                 } break;
 
                 case PrimitiveKind::Void:
@@ -718,27 +756,32 @@ static void InitConverters(Napi::Env env, const TypeInfo *type)
                 case PrimitiveKind::Prototype: return false;
             }
 
-            Fmt(&encoder, "        } else if (v !== undefined) {\n"
-                          "            throw 0;\n"
-                          "        }\n");
+            gaps |= (member.offset > size);
+            size += member.type->size;
         }
+
+        gaps |= (type->size > size);
 
         return true;
     };
 
     decoder.Append(DecodeIntro);
     encoder.Append(EncodeIntro);
-    if (!recurse(recurse, "obj", 1, type->members, 0))
+    if (!recurse(recurse, "obj", 0, type, 0))
         return;
     decoder.Append(DecodeOutro);
     encoder.Append(EncodeOutro);
 
-    napi_value view;
-    void *buf;
+    napi_value buffer;
+    Span<uint8_t> scratch;
     {
-        napi_value ab;
-        NAPI_OK(napi_create_arraybuffer(env, (size_t)type->size, &buf, &ab));
-        NAPI_OK(napi_create_dataview(env, (size_t)type->size, ab, 0, &view));
+        // Make sure each scratch user (including last one) gets extra room
+        Size size = 2 * type->size + AlignLen(type->size, 16);
+
+        void *ptr;
+        NAPI_OK(napi_create_arraybuffer(env, size, &ptr, &buffer));
+
+        scratch = MakeSpan((uint8_t *)ptr, size);
     }
 
     napi_value decode;
@@ -758,7 +801,7 @@ static void InitConverters(Napi::Env env, const TypeInfo *type)
                 env.GetAndClearPendingException();
                 return;
             }
-            if (napi_call_function(env, undefined, build, 1, &view, &decode) != napi_ok) {
+            if (napi_call_function(env, undefined, build, 1, &buffer, &decode) != napi_ok) {
                 env.GetAndClearPendingException();
                 return;
             }
@@ -776,7 +819,14 @@ static void InitConverters(Napi::Env env, const TypeInfo *type)
                 return;
             }
 
-            if (napi_call_function(env, undefined, build, 1, &view, &encode) != napi_ok) {
+            napi_value fallback;
+            napi_value variety;
+            NAPI_OK(napi_create_function(env, nullptr, 0, EncodeFallback, (void *)type, &fallback));
+            NAPI_OK(napi_create_function(env, nullptr, 0, GetValueVariety, (void *)instance, &variety));
+
+            napi_value args[] = { buffer, gaps ? NewNumber(env, type->size) : undefined, NewNumber(env, type->fill), fallback, variety };
+
+            if (napi_call_function(env, undefined, build, K_LEN(args), args, &encode) != napi_ok) {
                 env.GetAndClearPendingException();
                 return;
             }
@@ -785,7 +835,7 @@ static void InitConverters(Napi::Env env, const TypeInfo *type)
 
     NAPI_OK(napi_create_reference(env, decode, 1, &type->decode));
     NAPI_OK(napi_create_reference(env, encode, 1, &type->encode));
-    type->convert_buf = (uint8_t *)buf;
+    type->scratch = scratch;
 }
 
 static napi_value InitTypeDefinition(InstanceData *instance, const TypeInfo *type, bool temporary)
@@ -866,7 +916,7 @@ static napi_value InitTypeDefinition(InstanceData *instance, const TypeInfo *typ
             members.Freeze();
             defn.Set("members", members);
 
-            InitConverters(env, type);
+            InitConverters(instance, type);
         } break;
 
         case PrimitiveKind::Prototype:
@@ -967,7 +1017,7 @@ const TypeInfo *ReshapeAggregate(InstanceData *instance, const TypeInfo *type, c
                 reshaped->fill = (uint8_t)config.fill;
                 reshaped->decode = nullptr;
                 reshaped->encode = nullptr;
-                reshaped->convert_buf = nullptr;
+                reshaped->scratch = {};
                 NAPI_OK(napi_create_reference(env, defn, 1, &reshaped->defn));
 
                 for (RecordMember member: type->members) {
@@ -986,7 +1036,7 @@ const TypeInfo *ReshapeAggregate(InstanceData *instance, const TypeInfo *type, c
                     member.key = nullptr;
                 }
 
-                InitConverters(env, reshaped);
+                InitConverters(instance, reshaped);
             } break;
 
             case PrimitiveKind::Union: {

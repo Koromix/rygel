@@ -1241,3 +1241,19 @@ EXPORT bool GreaterThanInt32Max(uint32_t x)
 {
     return x > INT32_MAX;
 }
+
+EXPORT Float2 AddFloat2Multi(Float2 a, float mult, Float2 b)
+{
+    a.a = a.a * mult + b.a;
+    a.b = a.b * mult + b.b;
+
+    return a;
+}
+
+EXPORT Double2 AddDouble2Multi(Double2 a, double mult, Double2 b)
+{
+    a.a = a.a * mult + b.a;
+    a.b = a.b * mult + b.b;
+
+    return a;
+}

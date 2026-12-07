@@ -97,7 +97,8 @@ struct alignas(8) CallData {
     INLINE_UNITY Size PushString16Value(napi_value value, const char16_t **out_str16);
     INLINE_UNITY Size PushString32Value(napi_value value, const char32_t **out_str32);
 
-    bool PushObject(napi_value value, const TypeInfo *type, uint8_t *origin);
+    bool PushAggregate(napi_value value, const TypeInfo *type, uint8_t *origin);
+    bool PushRecordSlow(napi_value obj, const TypeInfo *type, uint8_t *origin);
 
     bool PushNormalArray(napi_value array, const TypeInfo *type, Size size, uint8_t *origin);
     INLINE_UNITY void PushBuffer(Span<const uint8_t> buffer, const TypeInfo *type, uint8_t *origin);

@@ -339,6 +339,8 @@ async function test() {
     const UInt32ToDouble = lib.func('double UInt32ToDouble(uint32_t v);');
     const IsMaxUInt32 = lib.func('bool IsMaxUInt32(uint32_t x)');
     const GreaterThanInt32Max = lib.func('bool GreaterThanInt32Max(uint32_t x)');
+    const AddFloat2Multi = lib.func('Float2 AddFloat2Multi(Float2 a, float mult, Float2 b)');
+    const AddDouble2Multi = lib.func('Double2 AddDouble2Multi(Double2 a, double mult, Double2 b)');
 
     free_ptr = CallFree;
 
@@ -1342,6 +1344,11 @@ async function test() {
 
         // Test encode fallback path
         assert.deepEqual(ThroughFloat2({ a: 1.5, b: 3n }), { a: 1.5, b: 3.0 });
+        assert.throws(() => ThroughFloat2({ a: 1.5, b: "foo" }), /Unexpected String value/);
+
+        // Test call that takes repeated struct type
+        assert.deepEqual(AddFloat2Multi({ a: 42, b: 21 }, 2, { a: 1, b: 3 }), { a: 85, b: 45 });
+        assert.deepEqual(AddFloat2Multi({ a: 7, b: 15 }, 3, { a: 6, b: 11 }), { a: 27, b: 56 });
 
         if (global.gc != null) {
             await new Promise(resolve => setTimeout(resolve, 0));
