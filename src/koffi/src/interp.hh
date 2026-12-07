@@ -59,8 +59,13 @@ struct OpData {
             };
         };
         struct {
-            uint8_t x;
+#if K_SIZE_MAX == INT64_MAX
             uint64_t p : 56;
+            uint64_t x : 8;
+#else
+            uintptr_t p;
+            uint8_t x;
+#endif
         };
     };
 };
