@@ -1269,3 +1269,6 @@ EXPORT const char *ConcatenateIJK4(int32_t a, int32_t b, int32_t c, IJK4 ijk)
     snprintf(buf, sizeof(buf), "%d%d%d%d%d%d", a, b, c, ijk.i, ijk.j, ijk.k);
     return buf;
 }
+
+// Exists to test that JS keywords don't break when auto-generated JS is involved
+EXPORT Float2 delete(Float2 a) { return a; }

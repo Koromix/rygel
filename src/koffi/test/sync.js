@@ -343,6 +343,7 @@ async function test() {
     const AddFloat2Multi = lib.func('Float2 AddFloat2Multi(Float2 a, float mult, Float2 b)');
     const AddDouble2Multi = lib.func('Double2 AddDouble2Multi(Double2 a, double mult, Double2 b)');
     const ConcatenateIJK4 = lib.func('ConcatenateIJK4', 'str', ['int32_t', 'int32_t', 'int32_t', koffi.resolve('IJK4')]);
+    const Delete = lib.func('Float2 delete(Float2 f2)');
 
     free_ptr = CallFree;
 
@@ -1347,6 +1348,7 @@ async function test() {
         // Test encode fallback path
         assert.deepEqual(ThroughFloat2({ a: 1.5, b: 3n }), { a: 1.5, b: 3.0 });
         assert.throws(() => ThroughFloat2({ a: 1.5, b: "foo" }), /Unexpected String value/);
+        assert.deepEqual(Delete({ a: 1.5, b: 3.0 }), { a: 1.5, b: 3.0 });
 
         // Test call that takes repeated struct type
         assert.deepEqual(AddFloat2Multi({ a: 42, b: 21 }, 2, { a: 1, b: 3 }), { a: 85, b: 45 });
@@ -1365,6 +1367,42 @@ async function test() {
 
         // Specific test to test split struct in AAPCS32 ABI
         assert.equal(ConcatenateIJK4(5, 6, 1, { i: 2, j: 3, k: 4 }), '561234');
+
+        // Test reported function names and arity
+        assert.equal(Int32ToDouble.name, 'Int32ToDouble');
+        assert.equal(ConcatenateToInt4.name, 'ConcatenateToInt4');
+        assert.equal(MakePolymorphBFG.name, 'MakePolymorphBFG');
+        assert.equal(ThroughFloat2.name, 'ThroughFloat2');
+        assert.equal(ThroughDouble3.name, 'ThroughDouble3');
+        assert.equal(AddFloat2Multi.name, 'AddFloat2Multi');
+        assert.equal(Delete.name, 'delete');
+        assert.equal(PrintFmt.name, 'PrintFmt');
+        assert.equal(Int32ToDouble.async.name, 'Int32ToDouble');
+        assert.equal(ConcatenateToInt4.async.name, 'ConcatenateToInt4');
+        assert.equal(MakePolymorphBFG.async.name, 'MakePolymorphBFG');
+        assert.equal(ThroughFloat2.async.name, 'ThroughFloat2');
+        assert.equal(ThroughDouble3.async.name, 'ThroughDouble3');
+        assert.equal(AddFloat2Multi.async.name, 'AddFloat2Multi');
+        assert.equal(Delete.async.name, 'delete');
+        assert.equal(Int32ToDouble.length, 1);
+        assert.equal(ConcatenateToInt4.length, 12);
+        assert.equal(MakePolymorphBFG.length, 5);
+        assert.equal(PackFloat2.length, 3);
+        assert.equal(ThroughFloat2.length, 1);
+        assert.equal(ThroughDouble3.length, 1);
+        assert.equal(AddFloat2Multi.length, 3);
+        assert.equal(PackDouble3.length, 4);
+        assert.equal(PrintFmt.length, 1);
+        assert.equal(Delete.length, 1);
+        assert.equal(Int32ToDouble.async.length, 1 + 1);
+        assert.equal(ConcatenateToInt4.async.length, 12 + 1);
+        assert.equal(MakePolymorphBFG.async.length, 5 + 1);
+        assert.equal(PackFloat2.async.length, 3 + 1);
+        assert.equal(ThroughFloat2.async.length, 1 + 1);
+        assert.equal(ThroughDouble3.async.length, 1 + 1);
+        assert.equal(AddFloat2Multi.async.length, 3 + 1);
+        assert.equal(PackDouble3.async.length, 4 + 1);
+        assert.equal(Delete.async.length, 1 + 1);
 
         if (global.gc != null) {
             await new Promise(resolve => setTimeout(resolve, 0));

@@ -2994,7 +2994,7 @@ static Napi::Object InitModule(Napi::Env env, Napi::Object exports)
                         run = build(func, ...encodes, ...offsets, decode);
                     }
 
-                    Object.defineProperty(run, 'name', { value: name });
+                    Object.defineProperty(run, 'name', { value: name, configurable: true });
 
                     return run;
                 } else {
@@ -3015,7 +3015,7 @@ static Napi::Object InitModule(Napi::Env env, Napi::Object exports)
                         run = build(func, decode);
                     }
 
-                    Object.defineProperty(run, 'name', { value: name });
+                    Object.defineProperty(run, 'name', { value: name, configurable: true });
 
                     return run;
                 }
@@ -3034,6 +3034,7 @@ static Napi::Object InitModule(Napi::Env env, Napi::Object exports)
         napi_value wrap_variadic = env.RunScript(R"(
             (function (name, info, specialize) {
                 let required = info.arguments.length;
+                let fixed = map(required, idx => `f${idx}`);
 
                 let cache_types = [Symbol()];
                 let cache_func = fallback;
@@ -3060,9 +3061,9 @@ static Napi::Object InitModule(Napi::Env env, Napi::Object exports)
                 }
 
                 function guard(specialized, types) {
-                    let parameters = [...map(required, idx => `f${idx}`), ...map(types.length, idx => `t${idx}, a${idx}`)];
+                    let parameters = [...fixed, ...map(types.length, idx => `t${idx}, a${idx}`)];
                     let checks = [`arguments.length === ${required + types.length * 2}`, ...map(types.length, idx => `t${idx} === T${idx}`)];
-                    let args = [...map(required, idx => `f${idx}`), ...map(types.length, idx => `a${idx}`)];
+                    let args = [...fixed, ...map(types.length, idx => `a${idx}`)];
 
                     let body = `
                         return function (${parameters.join(', ')}) {
@@ -3088,10 +3089,10 @@ static Napi::Object InitModule(Napi::Env env, Napi::Object exports)
                 let run = null;
 
                 try {
-                    run = eval(`(function ${name}(...args) { return cache_func(...args); })`);
+                    run = eval(`(function ${name}(${fixed.join(', ')}, ...args) { return cache_func(${fixed.join(', ')}, ...args); })`);
                 } catch {
-                    run = function (...args) { return cache_func(...args); };
-                    Object.defineProperty(run, 'name', { value: name });
+                    run = eval(`(function (${fixed.join(', ')}, ...args) { return cache_func(${fixed.join(', ')}, ...args); })`);
+                    Object.defineProperty(run, 'name', { value: name, configurable: true });
                 }
 
                 run.info = info;

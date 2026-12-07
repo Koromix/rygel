@@ -172,6 +172,12 @@ static napi_value CreateNullArray(Napi::Env env, Size parameters)
     return array;
 }
 
+static void SetFunctionArity(Napi::Env env, napi_value func, Size arity)
+{
+    napi_property_descriptor desc = { .utf8name = "length", .value = NewNumber(env, (int)arity), .attributes = napi_configurable };
+    NAPI_OK(napi_define_properties(env, func, 1, &desc));
+}
+
 napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned int flags)
 {
     K_ASSERT(!func->plan.sync.len);
@@ -703,6 +709,8 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
 
                 napi_value args[] = { NewString(env, func->name), wrapper, NewNumber(env, func->parameters.len), encodes, offsets, decode };
                 wrapper = instance->wrap_sync.Call(undefined, K_LEN(args), args);
+            } else {
+                SetFunctionArity(env, wrapper, func->parameters.len);
             }
 
             napi_value meta = DescribeFunction(instance, func);
@@ -712,6 +720,8 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
             NAPI_OK(napi_set_named_property(env, wrapper, "info", meta));
             NAPI_OK(napi_add_finalizer(env, wrapper, (void *)func->Ref(), [](node_api_basic_env, void *data, void *) { ((FunctionInfo *)data)->Unref(); }, nullptr, nullptr));
             NAPI_OK(napi_add_finalizer(env, async, (void *)func->Ref(), [](node_api_basic_env, void *data, void *) { ((FunctionInfo *)data)->Unref(); }, nullptr, nullptr));
+
+            SetFunctionArity(env, async, func->parameters.len + 1);
         }
     }
 
