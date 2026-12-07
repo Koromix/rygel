@@ -525,7 +525,7 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
         napi_value meta = DescribeFunction(instance, func);
         napi_value specialize = CreateSpecializeWrapper(instance, func);
 
-        napi_value args[] = { meta, specialize };
+        napi_value args[] = { NewString(env, func->name), meta, specialize };
         wrapper = instance->wrap_variadic.Call(env.Undefined(), K_LEN(args), args);
 
         if (!raw) {

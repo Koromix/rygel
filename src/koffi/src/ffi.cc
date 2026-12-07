@@ -2963,13 +2963,13 @@ static Napi::Object InitModule(Napi::Env env, Napi::Object exports)
     // Init internal JS functions
     {
         napi_value wrap_variadic = env.RunScript(R"(
-            (function (info, specialize) {
+            (function (name, info, specialize) {
                 let required = info.arguments.length;
 
                 let cache_types = [Symbol()];
-                let cache_func = null;
+                let cache_func = fallback;
 
-                function fallback (...args) {
+                function fallback(...args) {
                     let count = args.length;
 
                     if ((count - required) % 2)
@@ -3003,7 +3003,7 @@ static Napi::Object InitModule(Napi::Env env, Napi::Object exports)
                         };
                     `;
 
-                    let builder = new Function(["specialized", "fallback", ...map(types.length, idx => `T${idx}`)], body);
+                    let builder = new Function(['specialized', 'fallback', ...map(types.length, idx => `T${idx}`)], body);
                     return builder(specialized, fallback, ...types);
                 }
 
@@ -3016,9 +3016,15 @@ static Napi::Object InitModule(Napi::Env env, Napi::Object exports)
                     return array;
                 }
 
-                cache_func = fallback;
+                let run = null;
 
-                function run(...args) { return cache_func(...args); }
+                try {
+                    run = eval(`(function ${name}(...args) { return cache_func(...args); })`);
+                } catch {
+                    run = function (...args) { return cache_func(...args); };
+                    Object.defineProperty(run, 'name', { value: name });
+                }
+
                 run.info = info;
 
                 return run;
