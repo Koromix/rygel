@@ -266,7 +266,7 @@ const TypeInfo *ResolveType(InstanceData *instance, napi_value value, bool perma
         }
         return type;
     } else {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value as type specifier, expected string or type", GetValueType(instance, value));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value as type specifier, expected string or type", GetValueVariety(instance, value));
         return nullptr;
     }
 }
@@ -1104,7 +1104,7 @@ bool CanStoreType(const TypeInfo *type)
     return true;
 }
 
-const char *GetValueType(const InstanceData *instance, napi_value value)
+const char *GetValueVariety(const InstanceData *instance, napi_value value)
 {
     Napi::Env env = instance->env;
     napi_valuetype kind = GetKindOf(env, value);

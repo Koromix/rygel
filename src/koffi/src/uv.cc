@@ -81,7 +81,7 @@ void PollHandle::Start(const Napi::CallbackInfo &info)
         return;
     }
     if (!info[0u + has_opts].IsFunction()) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for callback, expected function", GetValueType(instance, info[0u + has_opts]));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for callback, expected function", GetValueVariety(instance, info[0u + has_opts]));
         return;
     }
 
@@ -203,11 +203,11 @@ napi_value Poll(napi_env env, napi_callback_info info)
     napi_value func = args[1 + has_opts];
 
     if (!TryNumber(env, args[0], &fd)) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for descriptor, expected number", GetValueType(instance, args[0]));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for descriptor, expected number", GetValueVariety(instance, args[0]));
         return GetNull(env);
     }
     if (GetKindOf(env, func) != napi_function) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for callback, expected function", GetValueType(instance, args[1 + has_opts]));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for callback, expected function", GetValueVariety(instance, args[1 + has_opts]));
         return GetNull(env);
     }
 

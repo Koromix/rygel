@@ -204,7 +204,7 @@ int K_CONCAT(RunRelay, INTERP_SUFFIX)(CallData *call, uint8_t *base, napi_value 
              \
             CType v; \
             if (!TryNumber(call->env, value, &v)) [[unlikely]] { \
-                ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueType(call->instance, value)); \
+                ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueVariety(call->instance, value)); \
                 return -1; \
             } \
              \
@@ -219,7 +219,7 @@ int K_CONCAT(RunRelay, INTERP_SUFFIX)(CallData *call, uint8_t *base, napi_value 
              \
             CType v; \
             if (!TryNumber(call->env, value, &v)) [[unlikely]] { \
-                ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueType(call->instance, value)); \
+                ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueVariety(call->instance, value)); \
                 return -1; \
             } \
              \
@@ -234,7 +234,7 @@ int K_CONCAT(RunRelay, INTERP_SUFFIX)(CallData *call, uint8_t *base, napi_value 
              \
             CType v; \
             if (!TryNumber(call->env, value, &v)) [[unlikely]] { \
-                ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueType(call->instance, value)); \
+                ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueVariety(call->instance, value)); \
                 return -1; \
             } \
              \
@@ -249,7 +249,7 @@ int K_CONCAT(RunRelay, INTERP_SUFFIX)(CallData *call, uint8_t *base, napi_value 
              \
             CType v; \
             if (!TryNumber(call->env, value, &v)) [[unlikely]] { \
-                ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueType(call->instance, value)); \
+                ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueVariety(call->instance, value)); \
                 return -1; \
             } \
              \
@@ -266,7 +266,7 @@ int K_CONCAT(RunRelay, INTERP_SUFFIX)(CallData *call, uint8_t *base, napi_value 
         bool b;
 
         if (napi_get_value_bool(call->env, value, &b) == napi_boolean_expected) [[unlikely]] {
-            ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected boolean", GetValueType(call->instance, value));
+            ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected boolean", GetValueVariety(call->instance, value));
             return -1;
         }
 
@@ -361,7 +361,7 @@ int K_CONCAT(RunRelay, INTERP_SUFFIX)(CallData *call, uint8_t *base, napi_value 
         if (!value) [[unlikely]]
             return -1;
         if (!TryNumber(call->env, value, &f)) [[unlikely]] {
-            ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueType(call->instance, value));
+            ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueVariety(call->instance, value));
             return -1;
         }
 
@@ -379,7 +379,7 @@ int K_CONCAT(RunRelay, INTERP_SUFFIX)(CallData *call, uint8_t *base, napi_value 
         if (!value) [[unlikely]]
             return -1;
         if (!TryNumber(call->env, value, &d)) [[unlikely]] {
-            ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueType(call->instance, value));
+            ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueVariety(call->instance, value));
             return -1;
         }
 

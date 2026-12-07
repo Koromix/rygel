@@ -55,7 +55,7 @@ static bool ChangeSize(InstanceData *instance, const char *name, Napi::Value val
     Napi::Env env = instance->env;
 
     if (!value.IsNumber()) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for '%2', expected number", GetValueType(instance, value), name);
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for '%2', expected number", GetValueVariety(instance, value), name);
         return false;
     }
 
@@ -75,7 +75,7 @@ static bool ChangeAsyncLimit(InstanceData *instance, const char *name, Napi::Val
     Napi::Env env = value.Env();
 
     if (!value.IsNumber()) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for '%2', expected number", GetValueType(instance, value), name);
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for '%2', expected number", GetValueVariety(instance, value), name);
         return false;
     }
 
@@ -105,7 +105,7 @@ static napi_value GetSetConfig(napi_env env, napi_callback_info info)
         }
 
         if (!IsObject(env, arg)) {
-            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for config, expected object", GetValueType(instance, arg));
+            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for config, expected object", GetValueVariety(instance, arg));
             return nullptr;
         }
 
@@ -264,11 +264,11 @@ static Napi::Value CreateStructType(const Napi::CallbackInfo &info, bool pad)
     bool redefine = named && info[0].IsObject() && CheckValueTag(env, info[0], &TypeObjectMarker);
 
     if (named && !info[0].IsString() && !redefine) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for name, expected string", GetValueType(instance, info[0]));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for name, expected string", GetValueVariety(instance, info[0]));
         return env.Null();
     }
     if (!IsObject(env, info[skip])) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for members, expected object", GetValueType(instance, info[1]));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for members, expected object", GetValueVariety(instance, info[1]));
         return env.Null();
     }
 
@@ -457,11 +457,11 @@ static Napi::Value CreateUnionType(const Napi::CallbackInfo &info)
     bool redefine = named && info[0].IsObject() && CheckValueTag(env, info[0], &TypeObjectMarker);
 
     if (named && !info[0].IsString() && !redefine) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for name, expected string", GetValueType(instance, info[0]));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for name, expected string", GetValueVariety(instance, info[0]));
         return env.Null();
     }
     if (!IsObject(env, info[skip])) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for members, expected object", GetValueType(instance, info[1]));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for members, expected object", GetValueVariety(instance, info[1]));
         return env.Null();
     }
 
@@ -642,7 +642,7 @@ static Napi::Value CreateOpaqueType(const Napi::CallbackInfo &info)
     bool named = (info.Length() >= 1) && !IsNullOrUndefined(env, info[0]);
 
     if (named && !info[0].IsString()) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for name, expected string", GetValueType(instance, info[0]));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for name, expected string", GetValueVariety(instance, info[0]));
         return env.Null();
     }
 
@@ -682,7 +682,7 @@ static Napi::Value CreatePointerType(const Napi::CallbackInfo &info)
     bool named = skip && !IsNullOrUndefined(env, info[0]);
 
     if (named && !info[0].IsString()) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for name, expected string", GetValueType(instance, info[0]));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for name, expected string", GetValueVariety(instance, info[0]));
         return env.Null();
     }
 
@@ -706,7 +706,7 @@ static Napi::Value CreatePointerType(const Napi::CallbackInfo &info)
                 return env.Null();
             }
         } else {
-            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for count, expected number", GetValueType(instance, info[1 + skip]));
+            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for count, expected number", GetValueVariety(instance, info[1 + skip]));
             return env.Null();
         }
     }
@@ -792,7 +792,7 @@ static Napi::Value CreateDisposableType(const Napi::CallbackInfo &info)
     bool named = skip && !IsNullOrUndefined(env, info[0]);
 
     if (named && !info[0].IsString()) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for name, expected string", GetValueType(instance, info[0]));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for name, expected string", GetValueVariety(instance, info[0]));
         return env.Null();
     }
 
@@ -819,7 +819,7 @@ static Napi::Value CreateDisposableType(const Napi::CallbackInfo &info)
         Napi::Function func = info[1 + skip].As<Napi::Function>();
 
         if (!func.IsFunction()) {
-            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for func, expected function", GetValueType(instance, func));
+            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for func, expected function", GetValueVariety(instance, func));
             return env.Null();
         }
 
@@ -898,7 +898,7 @@ static napi_value CallAlloc(napi_env env, napi_callback_info info)
 
     Size len;
     if (!TryNumber(env, args[1], &len)) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for length, expected number", GetValueType(instance, args[1]));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for length, expected number", GetValueVariety(instance, args[1]));
         return nullptr;
     }
     if (len <= 0) [[unlikely]] {
@@ -938,7 +938,7 @@ static napi_value CallFree(napi_env env, napi_callback_info info)
 
     void *ptr = nullptr;
     if (!TryPointer(env, arg, &ptr)) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for ptr, expected pointer", GetValueType(instance, arg));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for ptr, expected pointer", GetValueVariety(instance, arg));
         return nullptr;
     }
 
@@ -959,7 +959,7 @@ static napi_value GetOrSetErrno(napi_env env, napi_callback_info info)
 
     if (count >= 1) {
         if (!TryNumber(env, arg, &value)) {
-            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for errno, expected integer", GetValueType(instance, arg));
+            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for errno, expected integer", GetValueVariety(instance, arg));
             return nullptr;
         }
         errno = value;
@@ -1031,9 +1031,9 @@ static napi_value CreateArrayType(napi_env env, napi_callback_info info)
         if (count == 2 && dynamic) {
             ThrowError<Napi::TypeError>(env, "Missing maxLen argument");
         } else if (dynamic) {
-            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for maxLen, expected integer", GetValueType(instance, args[1 + dynamic]));
+            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for maxLen, expected integer", GetValueVariety(instance, args[1 + dynamic]));
         } else {
-            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for len, expected integer", GetValueType(instance, args[1 + dynamic]));
+            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for len, expected integer", GetValueVariety(instance, args[1 + dynamic]));
         }
         return nullptr;
     }
@@ -1088,7 +1088,7 @@ static napi_value CreateArrayType(napi_env env, napi_callback_info info)
                 return nullptr;
             }
         } else if (!IsNullOrUndefined(env, args[2 + dynamic])) {
-            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for hint, expected string", GetValueType(instance, args[2 + dynamic]));
+            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for hint, expected string", GetValueVariety(instance, args[2 + dynamic]));
             return nullptr;
         }
     }
@@ -1135,7 +1135,7 @@ static bool ParseClassicFunction(const Napi::CallbackInfo &info, bool concrete, 
             if (!concrete && IsNullOrUndefined(env, name)) {
                 named = false;
             } else {
-                ThrowError<Napi::TypeError>(env, "Unexpected %1 value for name, expected string or integer", GetValueType(instance, name));
+                ThrowError<Napi::TypeError>(env, "Unexpected %1 value for name, expected string or integer", GetValueVariety(instance, name));
                 return false;
             }
         }
@@ -1156,7 +1156,7 @@ static bool ParseClassicFunction(const Napi::CallbackInfo &info, bool concrete, 
     }
 
     if (!parameters.IsArray()) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for parameters of '%2', expected an array", GetValueType(instance, parameters), out_func->name);
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for parameters of '%2', expected an array", GetValueVariety(instance, parameters), out_func->name);
         return false;
     }
 
@@ -1215,7 +1215,7 @@ static Napi::Value CreateFunctionType(const Napi::CallbackInfo &info)
             return env.Null();
     } else if (info.Length() >= 1) {
         if (!info[0].IsString()) {
-            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for prototype, expected string", GetValueType(instance, info[0]));
+            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for prototype, expected string", GetValueVariety(instance, info[0]));
             return env.Null();
         }
 
@@ -1273,11 +1273,11 @@ static Napi::Value CreateEnumType(const Napi::CallbackInfo &info)
     bool typed = (info.Length() >= 2u + named && !IsNullOrUndefined(env, info[1 + named]));
 
     if (named && !info[0].IsString()) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for name, expected string", GetValueType(instance, info[0]));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for name, expected string", GetValueVariety(instance, info[0]));
         return env.Null();
     }
     if (!IsObject(env, info[named])) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for values, expected object", GetValueType(instance, info[1]));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for values, expected object", GetValueVariety(instance, info[1]));
         return env.Null();
     }
 
@@ -1328,7 +1328,7 @@ static Napi::Value CreateEnumType(const Napi::CallbackInfo &info)
                 Napi::BigInt big = value.As<Napi::BigInt>();
                 i64 = big.Int64Value(&lossless);
             } else {
-                ThrowError<Napi::TypeError>(env, "Unexpected %1 value for enumeration value, expected number", GetValueType(instance, info[0]));
+                ThrowError<Napi::TypeError>(env, "Unexpected %1 value for enumeration value, expected number", GetValueVariety(instance, info[0]));
                 return env.Null();
             }
 
@@ -1377,7 +1377,7 @@ static Napi::Value CreateEnumType(const Napi::CallbackInfo &info)
                     max = std::max(max, u);
                 }
             } else {
-                ThrowError<Napi::TypeError>(env, "Unexpected %1 value for enumeration value, expected number",  GetValueType(instance, info[0]));
+                ThrowError<Napi::TypeError>(env, "Unexpected %1 value for enumeration value, expected number",  GetValueVariety(instance, info[0]));
                 return env.Null();
             }
 
@@ -1437,7 +1437,7 @@ static napi_value CreateTypeAlias(napi_env env, napi_callback_info info)
 
     char name[512];
     if (napi_get_value_string_utf8(env, args[0], name, K_SIZE(name), nullptr) != napi_ok) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for name, expected string", GetValueType(instance, args[0]));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for name, expected string", GetValueVariety(instance, args[0]));
         return nullptr;
     }
 
@@ -1537,7 +1537,7 @@ static napi_value GetMemberOffset(napi_env env, napi_callback_info info)
 
     char name[512];
     if (napi_get_value_string_utf8(env, args[1], name, K_SIZE(name), nullptr) != napi_ok) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for member, expected string", GetValueType(instance, args[1]));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for member, expected string", GetValueVariety(instance, args[1]));
         return nullptr;
     }
 
@@ -1660,7 +1660,7 @@ Napi::Value LibraryHandle::Func(const Napi::CallbackInfo &info)
             return env.Null();
     } else if (info.Length() >= 1) {
         if (!info[0].IsString()) {
-            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for prototype, expected string", GetValueType(instance, info[0]));
+            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for prototype, expected string", GetValueVariety(instance, info[0]));
             return env.Null();
         }
 
@@ -1722,7 +1722,7 @@ Napi::Value LibraryHandle::Symbol(const Napi::CallbackInfo &info)
         return env.Null();
     }
     if (!info[0].IsString()) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for name, expected string", GetValueType(instance, info[0]));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for name, expected string", GetValueVariety(instance, info[0]));
         return env.Null();
     }
 
@@ -1771,14 +1771,14 @@ static napi_value LoadSharedLibrary(napi_env env, napi_callback_info info)
         if (ret == napi_string_expected && IsNullOrUndefined(env, args[0])) {
             filename[0] = 0;
         } else {
-            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for filename, expected string or null", GetValueType(instance, args[0]));
+            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for filename, expected string or null", GetValueVariety(instance, args[0]));
             return nullptr;
         }
     }
 
     if (count >= 2) {
         if (!IsObject(env, args[1])) {
-            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for options, expected object", GetValueType(instance, args[1]));
+            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for options, expected object", GetValueVariety(instance, args[1]));
             return nullptr;
         }
 
@@ -1862,7 +1862,7 @@ static napi_value RegisterCallback(napi_env env, napi_callback_info info)
     napi_value func = args[0];
 
     if (GetKindOf(env, func) != napi_function) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for func, expected function", GetValueType(instance, args[0]));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for func, expected function", GetValueVariety(instance, args[0]));
         return nullptr;
     }
 
@@ -1915,7 +1915,7 @@ static napi_value UnregisterCallback(napi_env env, napi_callback_info info)
 
     void *ptr;
     if (!TryPointer(env, arg, &ptr)) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for id, expected registered callback", GetValueType(instance, arg));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for id, expected registered callback", GetValueVariety(instance, arg));
         return nullptr;
     }
 
@@ -2021,7 +2021,7 @@ static napi_value DecodeValue(napi_env env, napi_callback_info info)
     }
 
     if (!TryPointer(env, args[0], (void **)&src, &src_len)) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for reference, expected pointer", GetValueType(instance, args[0]));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for reference, expected pointer", GetValueVariety(instance, args[0]));
         return nullptr;
     }
     if (!src) [[unlikely]] {
@@ -2096,7 +2096,7 @@ static K_FORCE_INLINE napi_value DecodeInteger(napi_env env, napi_callback_info 
 
     void *ptr = nullptr;
     if (!TryPointer(env, arg, &ptr)) [[unlikely]] {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for ptr, expected pointer", GetValueType(instance, arg));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for ptr, expected pointer", GetValueVariety(instance, arg));
         return nullptr;
     }
 
@@ -2122,7 +2122,7 @@ static K_FORCE_INLINE napi_value DecodeIntegerSwap(napi_env env, napi_callback_i
 
     void *ptr = nullptr;
     if (!TryPointer(env, arg, &ptr)) [[unlikely]] {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for ptr, expected pointer", GetValueType(instance, arg));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for ptr, expected pointer", GetValueVariety(instance, arg));
         return nullptr;
     }
 
@@ -2163,7 +2163,7 @@ static napi_value DecodeFloat(napi_env env, napi_callback_info info)
 
     void *ptr = nullptr;
     if (!TryPointer(env, arg, &ptr)) [[unlikely]] {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for ptr, expected pointer", GetValueType(instance, arg));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for ptr, expected pointer", GetValueVariety(instance, arg));
         return nullptr;
     }
 
@@ -2188,7 +2188,7 @@ static napi_value DecodeDouble(napi_env env, napi_callback_info info)
 
     void *ptr = nullptr;
     if (!TryPointer(env, arg, &ptr)) [[unlikely]] {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for ptr, expected pointer", GetValueType(instance, arg));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for ptr, expected pointer", GetValueVariety(instance, arg));
         return nullptr;
     }
 
@@ -2213,14 +2213,14 @@ static napi_value DecodeString(napi_env env, napi_callback_info info)
 
     void *ptr = nullptr;
     if (!TryPointer(env, args[0], &ptr)) [[unlikely]] {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for ptr, expected pointer", GetValueType(instance, args[0]));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for ptr, expected pointer", GetValueVariety(instance, args[0]));
         return nullptr;
     }
 
     if (count >= 2) {
         Size len;
         if (!TryNumber(env, args[1], &len)) [[unlikely]] {
-            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for length, expected number", GetValueType(instance, args[1]));
+            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for length, expected number", GetValueVariety(instance, args[1]));
             return nullptr;
         }
 
@@ -2245,14 +2245,14 @@ static napi_value DecodeString16(napi_env env, napi_callback_info info)
 
     void *ptr = nullptr;
     if (!TryPointer(env, args[0], &ptr)) [[unlikely]] {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for ptr, expected pointer", GetValueType(instance, args[0]));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for ptr, expected pointer", GetValueVariety(instance, args[0]));
         return nullptr;
     }
 
     if (count >= 2) {
         Size len;
         if (!TryNumber(env, args[1], &len)) [[unlikely]] {
-            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for length, expected number", GetValueType(instance, args[1]));
+            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for length, expected number", GetValueVariety(instance, args[1]));
             return nullptr;
         }
 
@@ -2277,14 +2277,14 @@ static napi_value DecodeString32(napi_env env, napi_callback_info info)
 
     void *ptr = nullptr;
     if (!TryPointer(env, args[0], &ptr)) [[unlikely]] {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for ptr, expected pointer", GetValueType(instance, args[0]));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for ptr, expected pointer", GetValueVariety(instance, args[0]));
         return nullptr;
     }
 
     if (count >= 2) {
         Size len;
         if (!TryNumber(env, args[1], &len)) [[unlikely]] {
-            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for length, expected number", GetValueType(instance, args[1]));
+            ThrowError<Napi::TypeError>(env, "Unexpected %1 value for length, expected number", GetValueVariety(instance, args[1]));
             return nullptr;
         }
 
@@ -2309,7 +2309,7 @@ static napi_value GetPointerAddress(napi_env env, napi_callback_info info)
 
     void *ptr = nullptr;
     if (!TryPointer(env, arg, &ptr)) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for ptr, expected pointer", GetValueType(instance, arg));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for ptr, expected pointer", GetValueVariety(instance, arg));
         return nullptr;
     }
 
@@ -2342,7 +2342,7 @@ static napi_value CallPointerSync(napi_env env, napi_callback_info info)
 
     void *ptr = nullptr;
     if (!TryPointer(env, args[0], &ptr)) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for ptr, expected pointer", GetValueType(instance, args[0]));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for ptr, expected pointer", GetValueVariety(instance, args[0]));
         return nullptr;
     }
 
@@ -2350,7 +2350,7 @@ static napi_value CallPointerSync(napi_env env, napi_callback_info info)
     if (!type) [[unlikely]]
         return nullptr;
     if (type->primitive != PrimitiveKind::Prototype) [[unlikely]] {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for type, expected function type", GetValueType(instance, args[1]));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for type, expected function type", GetValueVariety(instance, args[1]));
         return nullptr;
     }
 
@@ -2383,7 +2383,7 @@ static napi_value EncodeValue(napi_env env, napi_callback_info info)
         return nullptr;
 
     if (!TryPointer(env, args[0], &dest, &dest_len)) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for reference, expected pointer", GetValueType(instance, args[0]));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for reference, expected pointer", GetValueVariety(instance, args[0]));
         return nullptr;
     }
     if (!dest) [[unlikely]] {
@@ -2440,11 +2440,11 @@ static napi_value CreateView(napi_env env, napi_callback_info info)
     Size len = 0;
 
     if (!TryPointer(env, args[0], &ptr)) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for ptr, expected pointer", GetValueType(instance, args[0]));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for ptr, expected pointer", GetValueVariety(instance, args[0]));
         return nullptr;
     }
     if (!TryNumber(env, args[1], &len)) {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for length, expected integer", GetValueType(instance, args[1]));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value for length, expected integer", GetValueVariety(instance, args[1]));
         return nullptr;
     }
 

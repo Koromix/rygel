@@ -279,7 +279,7 @@ bool CallData::PushString(napi_value value, int directions, const char **out_str
     // Fast path
     if (PushStringValue(value, out_str) >= 0) [[likely]] {
         if (directions & 2) [[unlikely]] {
-            ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected [string]", GetValueType(instance, value));
+            ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected [string]", GetValueVariety(instance, value));
             return false;
         }
 
@@ -294,7 +294,7 @@ bool CallData::PushString16(napi_value value, int directions, const char16_t **o
     // Fast path
     if (PushString16Value(value, out_str16) >= 0) [[likely]] {
         if (directions & 2) [[unlikely]] {
-            ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected [string]", GetValueType(instance, value));
+            ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected [string]", GetValueVariety(instance, value));
             return false;
         }
 
@@ -309,7 +309,7 @@ bool CallData::PushString32(napi_value value, int directions, const char32_t **o
     // Fast path
     if (PushString32Value(value, out_str32) >= 0) [[likely]] {
         if (directions & 2) [[unlikely]] {
-            ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected [string]", GetValueType(instance, value));
+            ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected [string]", GetValueVariety(instance, value));
             return false;
         }
 
@@ -458,7 +458,7 @@ bool CallData::PushObject(napi_value obj, const TypeInfo *type, uint8_t *origin)
     K_ASSERT(IsAggregate(type));
 
     if (GetKindOf(env, obj) != napi_object) [[unlikely]] {
-        ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected object", GetValueType(instance, obj));
+        ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected object", GetValueVariety(instance, obj));
         return false;
     }
 
@@ -546,7 +546,7 @@ bool CallData::PushObject(napi_value obj, const TypeInfo *type, uint8_t *origin)
             CType v; \
             if (!TryNumber(env, value, &v)) [[unlikely]] { \
                 abort(); \
-                ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueType(instance, value)); \
+                ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueVariety(instance, value)); \
                 return false; \
             } \
              \
@@ -556,7 +556,7 @@ bool CallData::PushObject(napi_value obj, const TypeInfo *type, uint8_t *origin)
         do { \
             CType v; \
             if (!TryNumber(env, value, &v)) [[unlikely]] { \
-                ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueType(instance, value)); \
+                ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueVariety(instance, value)); \
                 return false; \
             } \
              \
@@ -587,7 +587,7 @@ bool CallData::PushObject(napi_value obj, const TypeInfo *type, uint8_t *origin)
                 napi_status status = napi_get_value_bool(env, value, &b);
 
                 if (status != napi_ok) [[unlikely]] {
-                    ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected boolean", GetValueType(instance, value));
+                    ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected boolean", GetValueVariety(instance, value));
                     return false;
                 }
 
@@ -650,14 +650,14 @@ bool CallData::PushObject(napi_value obj, const TypeInfo *type, uint8_t *origin)
                     if (!PushStringArray(value, member.type, dest))
                         return false;
                 } else {
-                    ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected array", GetValueType(instance, value));
+                    ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected array", GetValueVariety(instance, value));
                     return false;
                 }
             } break;
             case PrimitiveKind::Float32: {
                 float f;
                 if (!TryNumber(env, value, &f)) [[unlikely]] {
-                    ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueType(instance, value));
+                    ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueVariety(instance, value));
                     return false;
                 }
 
@@ -666,7 +666,7 @@ bool CallData::PushObject(napi_value obj, const TypeInfo *type, uint8_t *origin)
             case PrimitiveKind::Float64: {
                 double d;
                 if (!TryNumber(env, value, &d)) [[unlikely]] {
-                    ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueType(instance, value));
+                    ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueVariety(instance, value));
                     return false;
                 }
 
@@ -731,7 +731,7 @@ bool CallData::PushNormalArray(napi_value array, const TypeInfo *type, Size size
             CType v; \
              \
             if (!TryNumber(env, value, &v)) [[unlikely]] { \
-                ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueType(instance, value)); \
+                ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueVariety(instance, value)); \
                 return false; \
             } \
              \
@@ -742,7 +742,7 @@ bool CallData::PushNormalArray(napi_value array, const TypeInfo *type, Size size
             CType v; \
              \
             if (!TryNumber(env, value, &v)) [[unlikely]] { \
-                ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueType(instance, value)); \
+                ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueVariety(instance, value)); \
                 return false; \
             } \
              \
@@ -761,7 +761,7 @@ bool CallData::PushNormalArray(napi_value array, const TypeInfo *type, Size size
                 napi_status status = napi_get_value_bool(env, value, &b);
 
                 if (status != napi_ok) [[unlikely]] {
-                    ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected boolean", GetValueType(instance, value));
+                    ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected boolean", GetValueVariety(instance, value));
                     return false;
                 }
 
@@ -841,7 +841,7 @@ bool CallData::PushNormalArray(napi_value array, const TypeInfo *type, Size size
                     if (!PushStringArray(value, ref, dest))
                         return false;
                 } else {
-                    ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected array", GetValueType(instance, value));
+                    ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected array", GetValueVariety(instance, value));
                     return false;
                 }
 
@@ -852,7 +852,7 @@ bool CallData::PushNormalArray(napi_value array, const TypeInfo *type, Size size
             PUSH_ARRAY({
                 float f;
                 if (!TryNumber(env, value, &f)) [[unlikely]] {
-                    ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueType(instance, value));
+                    ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueVariety(instance, value));
                     return false;
                 }
 
@@ -863,7 +863,7 @@ bool CallData::PushNormalArray(napi_value array, const TypeInfo *type, Size size
             PUSH_ARRAY({
                 double d;
                 if (!TryNumber(env, value, &d)) [[unlikely]] {
-                    ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueType(instance, value));
+                    ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueVariety(instance, value));
                     return false;
                 }
 
@@ -1096,7 +1096,7 @@ bool CallData::PushPointerFallback(napi_value value, napi_valuetype kind, const 
 
         if (ref->primitive == PrimitiveKind::Union &&
                 (directions & 2) && !CheckValueTag(env, value, &UnionValueMarker)) [[unlikely]] {
-            ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected union value", GetValueType(instance, value));
+            ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected union value", GetValueVariety(instance, value));
             return false;
         }
 
@@ -1139,7 +1139,7 @@ bool CallData::PushPointerFallback(napi_value value, napi_valuetype kind, const 
     }
 
 unexpected:
-    ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected %2", GetValueType(instance, value), type->name);
+    ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected %2", GetValueVariety(instance, value), type->name);
     return false;
 }
 
@@ -1177,7 +1177,7 @@ restart:
         goto restart;
     }
 
-    ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected %2", GetValueType(instance, value), type->name);
+    ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected %2", GetValueVariety(instance, value), type->name);
     return false;
 }
 
@@ -1285,7 +1285,7 @@ bool CallData::CheckDynamicLength(napi_value obj, Size element, const char *coun
         napi_status status = napi_get_named_property(env, obj, countedby, &by);
 
         if (status != napi_ok || !TryNumber(env, by, &expected)) [[unlikely]] {
-            ThrowError<Napi::Error>(env, "Unexpected %1 value for dynamic length, expected number", GetValueType(instance, by));
+            ThrowError<Napi::Error>(env, "Unexpected %1 value for dynamic length, expected number", GetValueVariety(instance, by));
             return false;
         }
 
@@ -1927,7 +1927,7 @@ static napi_value TranslateAsyncCall(napi_env env, napi_callback_info info)
     napi_value callback = args[func->required_parameters];
 
     if (GetKindOf(env, callback) != napi_function) {
-        ThrowError<Napi::TypeError>(env, "Expected callback function as last argument, got %1", GetValueType(instance, callback));
+        ThrowError<Napi::TypeError>(env, "Expected callback function as last argument, got %1", GetValueVariety(instance, callback));
         return nullptr;
     }
 
@@ -2517,7 +2517,7 @@ bool Encode(InstanceData *instance, uint8_t *origin, napi_value value, const Typ
         do { \
             CType v; \
             if (!TryNumber(env, value, &v)) [[unlikely]] { \
-                ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueType(instance, value)); \
+                ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueVariety(instance, value)); \
                 return false; \
             } \
              \
@@ -2527,7 +2527,7 @@ bool Encode(InstanceData *instance, uint8_t *origin, napi_value value, const Typ
         do { \
             CType v; \
             if (!TryNumber(env, value, &v)) [[unlikely]] { \
-                ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueType(instance, value)); \
+                ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueVariety(instance, value)); \
                 return false; \
             } \
              \
@@ -2542,7 +2542,7 @@ bool Encode(InstanceData *instance, uint8_t *origin, napi_value value, const Typ
             napi_status status = napi_get_value_bool(env, value, &b);
 
             if (status != napi_ok) [[unlikely]] {
-                ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected boolean", GetValueType(instance, value));
+                ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected boolean", GetValueVariety(instance, value));
                 return false;
             }
 
@@ -2601,14 +2601,14 @@ bool Encode(InstanceData *instance, uint8_t *origin, napi_value value, const Typ
                 if (!call.PushStringArray(value, type, origin))
                     return false;
             } else {
-                ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected array", GetValueType(instance, value));
+                ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected array", GetValueVariety(instance, value));
                 return false;
             }
         } break;
         case PrimitiveKind::Float32: {
             float f;
             if (!TryNumber(env, value, &f)) [[unlikely]] {
-                ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueType(instance, value));
+                ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueVariety(instance, value));
                 return false;
             }
 
@@ -2617,7 +2617,7 @@ bool Encode(InstanceData *instance, uint8_t *origin, napi_value value, const Typ
         case PrimitiveKind::Float64: {
             double d;
             if (!TryNumber(env, value, &d)) [[unlikely]] {
-                ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueType(instance, value));
+                ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueVariety(instance, value));
                 return false;
             }
 
@@ -2629,7 +2629,7 @@ bool Encode(InstanceData *instance, uint8_t *origin, napi_value value, const Typ
                 if (GetKindOf(env, value) == napi_function) {
                     ThrowError<Napi::Error>(env, "Cannot encode non-registered callback");
                 } else {
-                    ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected %2", GetValueType(instance, value), type->name);
+                    ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected %2", GetValueVariety(instance, value), type->name);
                 }
                 return false;
             }

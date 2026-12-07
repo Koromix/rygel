@@ -82,6 +82,6 @@ bool CanReturnType(const TypeInfo *type);
 bool CanStoreType(const TypeInfo *type);
 
 // Can be slow, only use for error messages
-const char *GetValueType(const InstanceData *instance, napi_value value);
+const char *GetValueVariety(const InstanceData *instance, napi_value value);
 
 }
