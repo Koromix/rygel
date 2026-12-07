@@ -213,6 +213,7 @@ async function test() {
     const ThroughFloat2C = lib.func('Float2C ThroughFloat2B(Float2C f2)');
     const PackDouble2 = lib.func('Double2 PackDouble2(double a, double b, _Out_ Double2 *out)');
     const PackDouble3 = lib.func('Double3 PackDouble3(double a, double b, double c, _Out_ Double3 *out)');
+    const ThroughDouble3 = lib.func('Double3 ThroughDouble3(Double3 d3)');
     const ReverseFloatInt = lib.func('IntFloat ReverseFloatInt(FloatInt sfi)');
     const ReverseIntFloat = lib.func('FloatInt ReverseIntFloat(IntFloat sif)');
     const ConcatenateToInt1 = lib.func('ConcatenateToInt1', 'int64_t', Array(12).fill('int8_t'));
@@ -341,6 +342,7 @@ async function test() {
     const GreaterThanInt32Max = lib.func('bool GreaterThanInt32Max(uint32_t x)');
     const AddFloat2Multi = lib.func('Float2 AddFloat2Multi(Float2 a, float mult, Float2 b)');
     const AddDouble2Multi = lib.func('Double2 AddDouble2Multi(Double2 a, double mult, Double2 b)');
+    const ConcatenateIJK4 = lib.func('ConcatenateIJK4', 'str', ['int32_t', 'int32_t', 'int32_t', koffi.resolve('IJK4')]);
 
     free_ptr = CallFree;
 
@@ -1349,6 +1351,20 @@ async function test() {
         // Test call that takes repeated struct type
         assert.deepEqual(AddFloat2Multi({ a: 42, b: 21 }, 2, { a: 1, b: 3 }), { a: 85, b: 45 });
         assert.deepEqual(AddFloat2Multi({ a: 7, b: 15 }, 3, { a: 6, b: 11 }), { a: 27, b: 56 });
+
+        // Test encode with missing scalar members (they should be replace with 0)
+        assert.deepEqual(AddFloat2Multi({ a: 42 }, 2, { a: 1 }), { a: 85, b: 0 });
+        assert.deepEqual(AddFloat2Multi({ a: 7, b: 15 }, 3, { a: 6, b: 11 }), { a: 27, b: 56 });
+        assert.deepEqual(AddFloat2Multi({ a: 42 }, 2, { a: 1 }), { a: 85, b: 0 });
+
+        // Test nested record behavior on the fast path
+        assert.deepEqual(ThroughDouble3({ a: 1.0, s: { b: 2.0, c: 3.0 } }), { a: 1.0, s: { b: 2.0, c: 3.0 } });
+        assert.deepEqual(ThroughDouble3({ s: { b: 2.0, c: 3.0 } }), { a: 0.0, s: { b: 2.0, c: 3.0 } });
+        assert.throws(() => ThroughDouble3({ a: 1.0, s: 5 }), /Unexpected Number value/);
+        assert.throws(() => ThroughDouble3({ a: 1.0 }), /Unexpected Undefined value/);
+
+        // Specific test to test split struct in AAPCS32 ABI
+        assert.equal(ConcatenateIJK4(5, 6, 1, { i: 2, j: 3, k: 4 }), '561234');
 
         if (global.gc != null) {
             await new Promise(resolve => setTimeout(resolve, 0));

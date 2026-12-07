@@ -401,6 +401,11 @@ EXPORT Double3 PackDouble3(double a, double b, double c, Double3 *out)
     return ret;
 }
 
+EXPORT Double3 ThroughDouble3(Double3 d3)
+{
+    return d3;
+}
+
 EXPORT IntFloat ReverseFloatInt(FloatInt sfi)
 {
     IntFloat sif;
@@ -1256,4 +1261,11 @@ EXPORT Double2 AddDouble2Multi(Double2 a, double mult, Double2 b)
     a.b = a.b * mult + b.b;
 
     return a;
+}
+
+EXPORT const char *ConcatenateIJK4(int32_t a, int32_t b, int32_t c, IJK4 ijk)
+{
+    static char buf[128];
+    snprintf(buf, sizeof(buf), "%d%d%d%d%d%d", a, b, c, ijk.i, ijk.j, ijk.k);
+    return buf;
 }
