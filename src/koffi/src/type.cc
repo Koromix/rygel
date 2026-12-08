@@ -717,6 +717,23 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
                 } while (false);
 
             switch (member.type->primitive) {
+                case PrimitiveKind::Bool: {
+                    if (K_SIZE(bool) != 1)
+                        return false;
+
+                    Fmt(&decoder, "!!view.getInt8(%1),\n", offset + member.offset);
+                    Fmt(&encoder, "            if (typeof v === 'boolean') {\n"
+                                  "                view.setInt8(offset + %1, 0 + v);\n"
+                                  "            } else if (v === undefined) {\n"
+                                  "                if (size == null)\n"
+                                  "                    view.setInt8(offset + %1, 0);\n"
+                                  "            } else {\n"
+                                  "                fallback(obj, offset);\n"
+                                  "                return;\n"
+                                  "            }\n",
+                        offset + member.offset);
+                } break;
+
                 case PrimitiveKind::Int8: { NUMBER("Int8", 1, ""); } break;
                 case PrimitiveKind::UInt8: { NUMBER("Uint8", 1, ""); } break;
                 case PrimitiveKind::Int16: { NUMBER("Int16", 2, DirectLeArg); } break;
@@ -772,7 +789,6 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
                 } break;
 
                 case PrimitiveKind::Void:
-                case PrimitiveKind::Bool:
                 case PrimitiveKind::Int64:
                 case PrimitiveKind::Int64S:
                 case PrimitiveKind::UInt64:
