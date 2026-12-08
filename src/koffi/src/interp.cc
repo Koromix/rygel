@@ -537,9 +537,61 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
 #undef FUSE
         }
 
-        // Optimize struct arguments
+        // Optimize struct conversions
         if (!raw) {
             HashMap<const void *, Size> used;
+
+#define DECODE(A, B, Set) \
+                do { \
+                    if (Op2Code(op.o) == Opcode::A) { \
+                        const TypeInfo *type = GetType(instance, op.b); \
+                         \
+                        if (type->primitive == PrimitiveKind::Record && type->decode) { \
+                            op.o = Code2Op(Opcode::B); \
+                            Set; \
+                            op.p = (uintptr_t)type->scratch.ptr; \
+                             \
+                            NAPI_OK(napi_get_reference_value(env, type->decode, &decode)); \
+                        } \
+                    } \
+                } while (false)
+
+            // Return value
+            {
+                OpData &op = func->plan.sync[func->plan.sync.len - 1];
+
+                DECODE(RunAggregateG, RunBufferG, { op.x = 0; });
+                DECODE(RunAggregateF, RunBufferF, { op.x = 0; });
+                DECODE(RunAggregateD, RunBufferD, { op.x = 0; });
+                DECODE(RunAggregateGG, RunBufferGG, { op.x = 0; });
+                DECODE(RunAggregateDD, RunBufferDD, { op.x = 0; });
+                DECODE(RunAggregateGD, RunBufferGD, { op.x = 0; });
+                DECODE(RunAggregateDG, RunBufferDG, { op.x = 0; });
+                DECODE(RunAggregateHfa, RunBufferHfa, { op.x = (uint8_t)type->size; });
+                DECODE(RunAggregateMem, RunBufferMem, {
+                    const TypeInfo *type = GetType(instance, op.b);
+                    used.Set(type, type->size);
+
+                    op.x = op.a1l;
+                });
+
+                DECODE(RunAggregateGX, RunBufferGX, { op.x = 0; });
+                DECODE(RunAggregateFX, RunBufferFX, { op.x = 0; });
+                DECODE(RunAggregateDX, RunBufferDX, { op.x = 0; });
+                DECODE(RunAggregateGGX, RunBufferGGX, { op.x = 0; });
+                DECODE(RunAggregateDDX, RunBufferDDX, { op.x = 0; });
+                DECODE(RunAggregateGDX, RunBufferGDX, { op.x = 0; });
+                DECODE(RunAggregateDGX, RunBufferDGX, { op.x = 0; });
+                DECODE(RunAggregateHfaX, RunBufferHfaX, { op.x = (uint8_t)type->size; });
+                DECODE(RunAggregateMemX, RunBufferMemX, {
+                    const TypeInfo *type = GetType(instance, op.b);
+                    used.Set(type, type->size);
+
+                    op.x = op.a1l;
+                });
+            }
+
+#undef DECODE
 
 #define ENCODE(A, Replace) \
                 do { \
@@ -569,6 +621,7 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
                     } \
                 } while (false)
 
+            // Struct parameters
             for (Size i = 0; i < func->plan.sync.len - 1; i++) {
                 OpData &op = func->plan.sync[i];
 
@@ -606,47 +659,6 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
             }
 
 #undef ENCODE
-        }
-
-        // Optimize struct returns
-        if (!raw) {
-            OpData &op = func->plan.sync[func->plan.sync.len - 1];
-
-#define DECODE(A, B, X) \
-                do { \
-                    if (Op2Code(op.o) == Opcode::A) { \
-                        const TypeInfo *type = GetType(instance, op.b); \
-                         \
-                        if (type->primitive == PrimitiveKind::Record && type->decode) { \
-                            op.o = Code2Op(Opcode::B); \
-                            op.x = (X); \
-                            op.p = (uintptr_t)type->scratch.ptr; \
-                             \
-                            NAPI_OK(napi_get_reference_value(env, type->decode, &decode)); \
-                        } \
-                    } \
-                } while (false)
-
-            DECODE(RunAggregateG, RunBufferG, 0);
-            DECODE(RunAggregateF, RunBufferF, 0);
-            DECODE(RunAggregateD, RunBufferD, 0);
-            DECODE(RunAggregateGG, RunBufferGG, 0);
-            DECODE(RunAggregateDD, RunBufferDD, 0);
-            DECODE(RunAggregateGD, RunBufferGD, 0);
-            DECODE(RunAggregateDG, RunBufferDG, 0);
-            DECODE(RunAggregateHfa, RunBufferHfa, (uint8_t)type->size);
-            DECODE(RunAggregateMem, RunBufferMem, op.a1l);
-            DECODE(RunAggregateGX, RunBufferGX, 0);
-            DECODE(RunAggregateFX, RunBufferFX, 0);
-            DECODE(RunAggregateDX, RunBufferDX, 0);
-            DECODE(RunAggregateGGX, RunBufferGGX, 0);
-            DECODE(RunAggregateDDX, RunBufferDDX, 0);
-            DECODE(RunAggregateGDX, RunBufferGDX, 0);
-            DECODE(RunAggregateDGX, RunBufferDGX, 0);
-            DECODE(RunAggregateHfaX, RunBufferHfaX, (uint8_t)type->size);
-            DECODE(RunAggregateMemX, RunBufferMemX, op.a1l);
-
-#undef DECODE
         }
 
         // Convert opcodes to function pointers (if needed)
