@@ -207,8 +207,9 @@ Size AnalyseFunction(InstanceData *instance, const FunctionInfo *func, HeapArray
                         offset = 4 * 4 + 4 * fpr0;
                         fpr_index = fpr0 + 2;
                     } else {
+                        stack_offset = AlignLen(stack_offset, 8);
                         offset = 24 * 4 + stack_offset;
-                        stack_offset += 4;
+                        stack_offset += 8;
                     }
                 } else {
                     int gpr0 = AlignLen(gpr_index, 2);
