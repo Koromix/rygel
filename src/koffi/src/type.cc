@@ -756,6 +756,8 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
                 case PrimitiveKind::Prototype: return false;
             }
 
+#undef NUMBER
+
             gaps |= (member.offset > size);
             size += member.type->size;
         }
