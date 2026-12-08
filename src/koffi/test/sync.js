@@ -364,6 +364,8 @@ async function test() {
     const EchoFloat = lib.func('float EchoFloat(float x)');
     const ThroughFloat2Far = lib.func('Float2 ThroughFloat2Far(float a, float b, float c, float d, float e, float f, float g, float h, float i, ' +
                                       'float j, float k, float l, float m, float n, Float2 f2, int z)');
+    const SumVariadicFloats = lib.func('SumVariadicFloats', 'double', ['int', '...']);
+    const SumVariadicInts = lib.func('SumVariadicInts', 'int64_t', ['int', '...']);
 
     free_ptr = CallFree;
 
@@ -1439,6 +1441,16 @@ async function test() {
         assert.equal(EchoFloat(2.5), 2.5);
         assert.deepEqual(ThroughFloat1({ f: 0.1 }), { f: Math.fround(0.1) });
         assert.deepEqual(PackFloat2(0.1, 0.2, {}), { a: Math.fround(0.1), b: Math.fround(0.2) });
+
+        // Test variadic promotion rules
+        assert.equal(SumVariadicFloats(3, 'float', 0.5, 'float', 1.5, 'float', 2.0), 4.0);
+        assert.equal(SumVariadicFloats(2, 'float', 0.1, 'float', 0.1), Math.fround(0.1) * 2);
+        assert.equal(SumVariadicFloats(0), 0.0);
+        assert.equal(SumVariadicInts(3, 'int8_t', 200, 'uint8_t', 200, 'int16_t', 40000), -25392);
+        assert.equal(SumVariadicInts(2, 'bool', true, 'bool', false), 1);
+        assert.equal(SumVariadicInts(1, 'uint16_t', 65535), 65535);
+        assert.equal(SumVariadicInts(1, 'int32_t', -1000000), -1000000);
+        assert.equal(SumVariadicInts(0), 0);
 
         // Specific test to test split struct in AAPCS32 ABI
         assert.equal(ConcatenateIJK4(5, 6, 1, { i: 2, j: 3, k: 4 }), '561234');
