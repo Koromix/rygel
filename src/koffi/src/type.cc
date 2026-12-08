@@ -760,9 +760,14 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
 
                 case PrimitiveKind::Record: {
                     Fmt(&decoder, "{\n");
-                    Fmt(&encoder, "            if (v === null || typeof v !== 'object') {\n"
-                                  "                let msg = `Unexpected ${variety(v)} value, expected object`;\n"
-                                  "                throw new TypeError(msg);\n"
+                    Fmt(&encoder, "            if (v == null || typeof v !== 'object') {\n"
+                                  "                if (v !== undefined) {\n"
+                                  "                    let msg = `Unexpected ${variety(v)} value, expected object`;\n"
+                                  "                    throw new TypeError(msg);\n"
+                                  "                } else {\n"
+                                  "                    fallback(obj, offset);\n"
+                                  "                    return;\n"
+                                  "                }\n"
                                   "            }\n");
 
                     if (!recurse(recurse, path, depth + 1, member.type, offset + member.offset))

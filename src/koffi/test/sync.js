@@ -1384,8 +1384,8 @@ async function test() {
         // Test nested record behavior on the fast path
         assert.deepEqual(ThroughDouble3({ a: 1.0, s: { b: 2.0, c: 3.0 } }), { a: 1.0, s: { b: 2.0, c: 3.0 } });
         assert.deepEqual(ThroughDouble3({ s: { b: 2.0, c: 3.0 } }), { a: 0.0, s: { b: 2.0, c: 3.0 } });
+        assert.deepEqual(ThroughDouble3({ a: 1.0 }), { a: 1.0, s: { b: 0.0, c: 0.0 } });
         assert.throws(() => ThroughDouble3({ a: 1.0, s: 5 }), /Unexpected Number value/);
-        assert.throws(() => ThroughDouble3({ a: 1.0 }), /Unexpected Undefined value/);
 
         // Missing float members must decode as 0.0, not NaN or garbage
         assert.deepEqual(ThroughFloat1({}), { f: 0.0 });
