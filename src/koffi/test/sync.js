@@ -83,6 +83,15 @@ const MixedFloat = koffi.struct('MixedFloat', {
     f: 'float',
     ff: 'float[2]'
 });
+const BoolInt = koffi.struct('BoolInt', {
+    b: 'bool',
+    i: 'int'
+});
+const MixedInts = koffi.struct('MixedInts', {
+    b: 'bool',
+    i: 'int64_t',
+    u: 'uint64_t'
+});
 
 const BFG = koffi.struct('BFG', {
     a: 'int8_t',
@@ -359,6 +368,8 @@ async function test() {
     const ThroughFloat4B = lib.func('Float4B ThroughFloat4B(Float4B f4)');
     const ThroughFloat4C = lib.func('Float4C ThroughFloat4B(Float4C f4)');
     const ThroughMixedFloat = lib.func('MixedFloat ThroughMixedFloat(MixedFloat s)');
+    const ThroughBoolInt = lib.func('BoolInt ThroughBoolInt(BoolInt s)');
+    const ThroughMixedInts = lib.func('MixedInts ThroughMixedInts(MixedInts s)');
     const MulFloatScalar = lib.func('double MulFloatScalar(float x)');
     const MulFloat1Member = lib.func('double MulFloat1Member(Float1 f1)');
     const EchoFloat = lib.func('float EchoFloat(float x)');
@@ -1454,6 +1465,19 @@ async function test() {
 
         // Specific test to test split struct in AAPCS32 ABI
         assert.equal(ConcatenateIJK4(5, 6, 1, { i: 2, j: 3, k: 4 }), '561234');
+
+        // Test bool and 64-bit integer members to avoid regressions with JS conversion
+        assert.deepEqual(ThroughBoolInt({ b: true, i: 5 }), { b: true, i: 5 });
+        assert.deepEqual(ThroughBoolInt({ b: false, i: -3 }), { b: false, i: -3 });
+        assert.deepEqual(ThroughBoolInt({ i: 7 }), { b: false, i: 7 });
+        assert.deepEqual(ThroughBoolInt({}), { b: false, i: 0 });
+        assert.throws(() => ThroughBoolInt({ b: 'foo', i: 5 }), TypeError);
+        assert.deepEqual(ThroughMixedInts({ b: true, i: -9007199254740992, u: 18446744073709551598n }), { b: true, i: -9007199254740992, u: 18446744073709551598n });
+        assert.deepEqual(ThroughMixedInts({ b: false, i: 9007199254740993n, u: 9007199254740993n }), { b: false, i: 9007199254740993n, u: 9007199254740993n });
+        assert.deepEqual(ThroughMixedInts({ b: true, i: -4294967296, u: 4294967296 }), { b: true, i: -4294967296, u: 4294967296 });
+        assert.deepEqual(ThroughMixedInts({ b: true, i: -9223372036854775808n, u: 18446744073709551615n }), { b: true, i: -9223372036854775808n, u: 18446744073709551615n });
+        assert.deepEqual(ThroughMixedInts({}), { b: false, i: 0, u: 0 });
+        assert.throws(() => ThroughMixedInts({ i: 'foo' }), /Unexpected String value/);
 
         // Test reported function names and arity
         assert.equal(Int32ToDouble.name, 'Int32ToDouble');

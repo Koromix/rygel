@@ -104,6 +104,15 @@ typedef struct MixedFloat {
     float f;
     float ff[2];
 } MixedFloat;
+typedef struct BoolInt {
+    bool b;
+    int i;
+} BoolInt;
+typedef struct MixedInts {
+    bool b;
+    int64_t i;
+    uint64_t u;
+} MixedInts;
 
 typedef struct IJK1 { int8_t i; int8_t j; int8_t k; } IJK1;
 typedef struct IJK4 { int32_t i; int32_t j; int32_t k; } IJK4;
@@ -1288,6 +1297,16 @@ EXPORT Float4B ThroughFloat4B(Float4B f4)
 }
 
 EXPORT MixedFloat ThroughMixedFloat(MixedFloat s)
+{
+    return s;
+}
+
+EXPORT BoolInt ThroughBoolInt(BoolInt s)
+{
+    return s;
+}
+
+EXPORT MixedInts ThroughMixedInts(MixedInts s)
 {
     return s;
 }
