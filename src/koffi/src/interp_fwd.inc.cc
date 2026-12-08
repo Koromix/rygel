@@ -157,11 +157,21 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
             ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueVariety(call->instance, arg));
             return nullptr;
         }
-
-        if constexpr (AbiQuirks.nan_boxed_float32) {
-            memset(base + op->a, 0xFF, 8);
-        }
         *(float *)(base + op->a) = f;
+
+        NEXT();
+    }
+    FWD(PushFloat32Boxed) {
+        napi_value arg = ARG();
+
+        float f;
+        if (!TryNumber(call->env, arg, &f)) [[unlikely]] {
+            ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueVariety(call->instance, arg));
+            return nullptr;
+        }
+
+        *(float *)(base + op->a) = f;
+        memset(base + op->a + 4, 0xFF, 4);
 
         NEXT();
     }
@@ -174,6 +184,18 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
             return nullptr;
         }
         *(double *)(base + op->a) = d;
+
+        NEXT();
+    }
+    FWD(PushFloat64Rounded) {
+        napi_value arg = ARG();
+
+        double d;
+        if (!TryNumber(call->env, arg, &d)) [[unlikely]] {
+            ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueVariety(call->instance, arg));
+            return nullptr;
+        }
+        *(double *)(base + op->a) = (double)(float)d;
 
         NEXT();
     }
@@ -405,7 +427,15 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
         float f = WRAP(CallF(call->native, base, &call->saved_sp));
         return NewNumber(call->env, f);
     }
+    FWD(RunFloat32Boxed) {
+        float f = WRAP(CallF(call->native, base, &call->saved_sp));
+        return NewNumber(call->env, f);
+    }
     FWD(RunFloat64) {
+        double d = WRAP(CallD(call->native, base, &call->saved_sp));
+        return NewNumber(call->env, d);
+    }
+    FWD(RunFloat64Rounded) {
         double d = WRAP(CallD(call->native, base, &call->saved_sp));
         return NewNumber(call->env, d);
     }
@@ -524,7 +554,15 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
         float f = WRAP(CallFX(call->native, base, &call->saved_sp));
         return NewNumber(call->env, f);
     }
+    FWD(RunFloat32BoxedX) {
+        float f = WRAP(CallFX(call->native, base, &call->saved_sp));
+        return NewNumber(call->env, f);
+    }
     FWD(RunFloat64X) {
+        double d = WRAP(CallDX(call->native, base, &call->saved_sp));
+        return NewNumber(call->env, d);
+    }
+    FWD(RunFloat64RoundedX) {
         double d = WRAP(CallDX(call->native, base, &call->saved_sp));
         return NewNumber(call->env, d);
     }
@@ -626,10 +664,6 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
             if (!TryNumber(call->env, arg, &f)) [[unlikely]] { \
                 ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueVariety(call->instance, arg)); \
                 return nullptr; \
-            } \
-             \
-            if constexpr (AbiQuirks.nan_boxed_float32) { \
-                memset(base + op->a, 0xFF, 8); \
             } \
             *(float *)(base + op->a) = f; \
              \
@@ -960,7 +994,15 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
         float f = *(float *)base;
         return NewNumber(call->env, f);
     }
+    FWD(ReturnFloat32Boxed) {
+        float f = *(float *)base;
+        return NewNumber(call->env, f);
+    }
     FWD(ReturnFloat64) {
+        double d = *(double *)base;
+        return NewNumber(call->env, d);
+    }
+    FWD(ReturnFloat64Rounded) {
         double d = *(double *)base;
         return NewNumber(call->env, d);
     }

@@ -275,7 +275,9 @@ static uint32_t DecodeDynamicLength(const uint8_t *origin, const RecordMember &b
         case PrimitiveKind::Union:
         case PrimitiveKind::Array:
         case PrimitiveKind::Float32:
+        case PrimitiveKind::Float32Boxed:
         case PrimitiveKind::Float64:
+        case PrimitiveKind::Float64Rounded:
         case PrimitiveKind::Prototype: { K_UNREACHABLE(); } break;
     }
 
@@ -444,12 +446,14 @@ static K_FORCE_INLINE void DecodeObject(InstanceData *instance, const uint8_t *o
                     set(i, member, value);
                 }
             } break;
-            case PrimitiveKind::Float32: {
+            case PrimitiveKind::Float32:
+            case PrimitiveKind::Float32Boxed: {
                 float f;
                 memcpy(&f, src, 4);
                 set(i, member, NewNumber(env, f));
             } break;
-            case PrimitiveKind::Float64: {
+            case PrimitiveKind::Float64:
+            case PrimitiveKind::Float64Rounded: {
                 double d;
                 memcpy(&d, src, 8);
                 set(i, member, NewNumber(env, d));
@@ -756,7 +760,8 @@ void DecodeElements(InstanceData *instance, napi_value array, const uint8_t *ori
                 napi_set_element(env, array, i, value);
             });
         } break;
-        case PrimitiveKind::Float32: {
+        case PrimitiveKind::Float32:
+        case PrimitiveKind::Float32Boxed: {
             POP_ARRAY({
                 float f;
                 memcpy(&f, src, 4);
@@ -764,7 +769,8 @@ void DecodeElements(InstanceData *instance, napi_value array, const uint8_t *ori
                 napi_set_element(env, array, i, NewNumber(env, f));
             });
         } break;
-        case PrimitiveKind::Float64: {
+        case PrimitiveKind::Float64:
+        case PrimitiveKind::Float64Rounded: {
             POP_ARRAY({
                 double d;
                 memcpy(&d, src, 8);
@@ -802,7 +808,8 @@ void DecodeBuffer(Span<uint8_t> buffer, const uint8_t *origin, const TypeInfo *t
         } while (false)
 
     switch (type->ref.conversion) {
-        case BufferConversion::None: {
+        case BufferConversion::None:
+        case BufferConversion::BoxFloats: {
             if (stride == ref->size) {
                 // Go fast if possible. Brrrrr!
                 MemCpy(buffer.ptr, origin, (size_t)buffer.len);
@@ -908,13 +915,15 @@ napi_value Decode(InstanceData *instance, const uint8_t *ptr, const TypeInfo *ty
             napi_value array = DecodeArray(instance, ptr, type);
             return array;
         } break;
-        case PrimitiveKind::Float32: {
+        case PrimitiveKind::Float32:
+        case PrimitiveKind::Float32Boxed: {
             float f;
             memcpy(&f, ptr, 4);
 
             return NewNumber(env, f);
         } break;
-        case PrimitiveKind::Float64: {
+        case PrimitiveKind::Float64:
+        case PrimitiveKind::Float64Rounded: {
             double d;
             memcpy(&d, ptr, 8);
 

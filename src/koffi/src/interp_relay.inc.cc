@@ -126,7 +126,19 @@ int K_CONCAT(RunRelay, INTERP_SUFFIX)(CallData *call, uint8_t *base, napi_value 
 
         NEXT();
     }
+    RELAY(PushFloat32Boxed) {
+        const uint8_t *src = base + op->a;
+        *argp++ = NewNumber(call->env, *(float *)src);
+
+        NEXT();
+    }
     RELAY(PushFloat64) {
+        const uint8_t *src = base + op->a;
+        *argp++ = NewNumber(call->env, *(double *)src);
+
+        NEXT();
+    }
+    RELAY(PushFloat64Rounded) {
         const uint8_t *src = base + op->a;
         *argp++ = NewNumber(call->env, *(double *)src);
 
@@ -370,10 +382,22 @@ int K_CONCAT(RunRelay, INTERP_SUFFIX)(CallData *call, uint8_t *base, napi_value 
             return -1;
         }
 
-        if constexpr (AbiQuirks.nan_boxed_float32) {
-            memset(base - op->a1, 0xFF, 8);
-        }
         *(float *)(base - op->a1) = f;
+        return 1;
+    }
+    RELAY(RunFloat32Boxed) {
+        napi_value value = call->CallCallback(argp, op->a2);
+        float f;
+
+        if (!value) [[unlikely]]
+            return -1;
+        if (!TryNumber(call->env, value, &f)) [[unlikely]] {
+            ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueVariety(call->instance, value));
+            return -1;
+        }
+
+        *(float *)(base - op->a1) = f;
+        memset(base - op->a1 + 4, 0xFF, 4);
 
         return 1;
     }
@@ -389,6 +413,20 @@ int K_CONCAT(RunRelay, INTERP_SUFFIX)(CallData *call, uint8_t *base, napi_value 
         }
 
         *(double *)(base - op->a1) = d;
+        return 1;
+    }
+    RELAY(RunFloat64Rounded) {
+        napi_value value = call->CallCallback(argp, op->a2);
+        double d;
+
+        if (!value) [[unlikely]]
+            return -1;
+        if (!TryNumber(call->env, value, &d)) [[unlikely]] {
+            ThrowError<Napi::TypeError>(call->env, "Unexpected %1 value, expected number", GetValueVariety(call->instance, value));
+            return -1;
+        }
+
+        *(double *)(base - op->a1) = (double)(float)d;
         return 1;
     }
     RELAY(RunPrototype) { K_UNREACHABLE(); }
@@ -472,7 +510,9 @@ int K_CONCAT(RunRelay, INTERP_SUFFIX)(CallData *call, uint8_t *base, napi_value 
     ALIAS(RunUnionX, RunUnion)
     ALIAS(RunArrayX, RunArray)
     ALIAS(RunFloat32X, RunFloat32)
+    ALIAS(RunFloat32BoxedX, RunFloat32Boxed)
     ALIAS(RunFloat64X, RunFloat64)
+    ALIAS(RunFloat64RoundedX, RunFloat64Rounded)
     ALIAS(RunPrototypeX, RunPrototype)
     ALIAS(RunAggregateGX, RunAggregateG)
     ALIAS(RunAggregateFX, RunAggregateF)
@@ -572,7 +612,9 @@ int K_CONCAT(RunRelay, INTERP_SUFFIX)(CallData *call, uint8_t *base, napi_value 
     RELAY(ReturnUnion) { K_UNREACHABLE(); }
     RELAY(ReturnArray) { K_UNREACHABLE(); }
     RELAY(ReturnFloat32) { K_UNREACHABLE(); }
+    RELAY(ReturnFloat32Boxed) { K_UNREACHABLE(); }
     RELAY(ReturnFloat64) { K_UNREACHABLE(); }
+    RELAY(ReturnFloat64Rounded) { K_UNREACHABLE(); }
     RELAY(ReturnPrototype) { K_UNREACHABLE(); }
     RELAY(ReturnAggregateReg) { K_UNREACHABLE(); }
     RELAY(ReturnAggregateMem) { K_UNREACHABLE(); }

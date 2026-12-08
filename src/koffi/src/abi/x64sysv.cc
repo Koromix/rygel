@@ -195,6 +195,8 @@ Size ClassAnalyser::Classify(Span<RegisterClass> classes, const TypeInfo *type, 
             return 1;
         } break;
 
+        case PrimitiveKind::Float32Boxed:
+        case PrimitiveKind::Float64Rounded:
         case PrimitiveKind::Prototype: { K_UNREACHABLE(); } break;
     }
 
@@ -372,6 +374,8 @@ Size AnalyseFunction(InstanceData *instance, const FunctionInfo *func, HeapArray
             out_sync->Append({ .o = Code2Op(run), .a1 = 32 - 16, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
         } break;
 
+        case PrimitiveKind::Float32Boxed:
+        case PrimitiveKind::Float64Rounded:
         case PrimitiveKind::Prototype: { K_UNREACHABLE(); } break;
     }
 

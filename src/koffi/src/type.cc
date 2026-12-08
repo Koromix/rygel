@@ -135,7 +135,9 @@ static BufferConversion SelectBufferConversion(const TypeInfo *ref)
         case PrimitiveKind::String16:
         case PrimitiveKind::String32:
         case PrimitiveKind::Float32:
+        case PrimitiveKind::Float32Boxed:
         case PrimitiveKind::Float64:
+        case PrimitiveKind::Float64Rounded:
         case PrimitiveKind::Array:
         case PrimitiveKind::Pointer:
         case PrimitiveKind::Record:
@@ -602,7 +604,8 @@ static napi_value EncodeFallback(napi_env env, napi_callback_info info)
     int32_t offset;
     NAPI_OK(napi_get_value_int32(env, args[1], &offset));
 
-    call.PushAggregateSlow(args[0], type->members, true, type->scratch.ptr + offset);
+    MemSet(type->scratch.ptr + offset, 0, type->size);
+    call.PushMembers(args[0], type->members, type->scratch.ptr + offset);
 
     return nullptr;
 }
@@ -640,7 +643,7 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
 )";
 
     static const Span<const char> EncodeIntro = R"(
-    (function (buffer, size, fill, fallback, variety) {
+    (function (buffer, size, fallback, variety) {
         let u8 = new Uint8Array(buffer);
         let view = new DataView(buffer);
 
@@ -651,7 +654,7 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
             }
 
             if (size != null) {
-                u8.fill(fill, offset, offset + size);
+                u8.fill(0, offset, offset + size);
             }
 
             let v;
@@ -702,15 +705,15 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
                 do { \
                     Fmt(&decoder, "view.get%1(%2, %3),\n", (MethodSuffix), offset + member.offset, (EndianArg)); \
                     Fmt(&encoder, "            if (typeof v === 'number') {\n" \
-                                  "                view.set%1(offset + %2, v, %4);\n" \
+                                  "                view.set%1(offset + %2, v, %3);\n" \
                                   "            } else if (v === undefined) {\n" \
-                                  "                if (fill != 0)\n" \
-                                  "                    view.set%1(offset + %2, 0, %4);\n" \
+                                  "                if (size == null)\n" \
+                                  "                    view.set%1(offset + %2, 0, %3);\n" \
                                   "            } else {\n" \
                                   "                fallback(obj, offset);\n" \
                                   "                return;\n" \
                                   "            }\n", \
-                        (MethodSuffix), offset + member.offset, (MemberSize), (EndianArg)); \
+                        (MethodSuffix), offset + member.offset, (EndianArg)); \
                 } while (false);
 
             switch (member.type->primitive) {
@@ -725,7 +728,35 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
                 case PrimitiveKind::UInt32: { NUMBER("Uint32", 4, DirectLeArg); } break;
                 case PrimitiveKind::UInt32S: { NUMBER("Uint32", 4, SwapLeArg); } break;
                 case PrimitiveKind::Float32: { NUMBER("Float32", 4, DirectLeArg); } break;
+                case PrimitiveKind::Float32Boxed: {
+                    Fmt(&decoder, "view.get%1(%2, %3),\n", "Float32", offset + member.offset, DirectLeArg);
+                    Fmt(&encoder, "            if (typeof v === 'number') {\n"
+                                  "                view.set%1(offset + %2, v, %3);\n"
+                                  "                view.setInt32(offset + %2 + 4, -1, %3);\n"
+                                  "            } else if (v === undefined) {\n"
+                                  "                if (size == null)\n"
+                                  "                    view.set%1(offset + %2, 0, %3);\n"
+                                  "                view.setInt32(offset + %2 + 4, -1, %3);\n"
+                                  "            } else {\n"
+                                  "                fallback(obj, offset);\n"
+                                  "                return;\n"
+                                  "            }\n",
+                        "Float32", offset + member.offset, DirectLeArg);
+                } break;
                 case PrimitiveKind::Float64: { NUMBER("Float64", 8, DirectLeArg); } break;
+                case PrimitiveKind::Float64Rounded: {
+                    Fmt(&decoder, "view.get%1(%2, %3),\n", "Float64", offset + member.offset, DirectLeArg);
+                    Fmt(&encoder, "            if (typeof v === 'number') {\n"
+                                  "                view.set%1(offset + %2, Math.fround(v), %3);\n"
+                                  "            } else if (v === undefined) {\n"
+                                  "                if (size == null)\n"
+                                  "                    view.set%1(offset + %2, 0, %3);\n"
+                                  "            } else {\n"
+                                  "                fallback(obj, offset);\n"
+                                  "                return;\n"
+                                  "            }\n",
+                        "Float64", offset + member.offset, DirectLeArg);
+                } break;
 
                 case PrimitiveKind::Record: {
                     Fmt(&decoder, "{\n");
@@ -826,9 +857,7 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
             NAPI_OK(napi_create_function(env, nullptr, 0, EncodeFallback, (void *)type, &fallback));
             NAPI_OK(napi_create_function(env, nullptr, 0, GetValueVariety, (void *)instance, &variety));
 
-            // For structs with no gaps, use fill = 1 to force reset for missing scalars
-            napi_value args[] = { buffer, gaps ? NewNumber(env, type->size) : undefined,
-                                  NewNumber(env, gaps ? type->fill : 1), fallback, variety };
+            napi_value args[] = { buffer, gaps ? NewNumber(env, type->size) : undefined, fallback, variety };
 
             if (napi_call_function(env, undefined, build, K_LEN(args), args, &encode) != napi_ok) {
                 env.GetAndClearPendingException();
@@ -889,7 +918,9 @@ static napi_value InitTypeDefinition(InstanceData *instance, const TypeInfo *typ
         case PrimitiveKind::String16:
         case PrimitiveKind::String32:
         case PrimitiveKind::Float32:
-        case PrimitiveKind::Float64: {} break;
+        case PrimitiveKind::Float32Boxed:
+        case PrimitiveKind::Float64:
+        case PrimitiveKind::Float64Rounded: {} break;
 
         case PrimitiveKind::Array: {
             uint32_t len = type->size / type->ref.type->size;
@@ -1018,7 +1049,6 @@ const TypeInfo *ReshapeAggregate(InstanceData *instance, const TypeInfo *type, c
                 reshaped->type_idx = 0;
                 reshaped->members.Reserve(type->members.len);
                 reshaped->size = 0;
-                reshaped->fill = (uint8_t)config.fill;
                 reshaped->decode = nullptr;
                 reshaped->encode = nullptr;
                 reshaped->scratch = {};
@@ -1054,7 +1084,6 @@ const TypeInfo *ReshapeAggregate(InstanceData *instance, const TypeInfo *type, c
                 reshaped->type_idx = 0;
                 reshaped->members.Reserve(type->members.len);
                 reshaped->size = 0;
-                reshaped->fill = (uint8_t)config.fill;
                 NAPI_OK(napi_create_reference(env, defn, 1, &reshaped->defn));
 
                 for (RecordMember member: type->members) {
@@ -1086,13 +1115,15 @@ const TypeInfo *ReshapeAggregate(InstanceData *instance, const TypeInfo *type, c
                 reshaped->type_idx = 0;
                 reshaped->ref.type = ReshapeAggregate(instance, reshaped->ref.type, config);
                 reshaped->ref.stride = config.stride;
-                reshaped->ref.conversion = config.f2d ? BufferConversion::FloatToDouble : reshaped->ref.conversion;
+                reshaped->ref.conversion = config.conversion;
                 reshaped->size = (type->size / type->ref.stride) * config.stride;
-                reshaped->fill = (uint8_t)config.fill;
                 NAPI_OK(napi_create_reference(env, defn, 1, &reshaped->defn));
             } break;
 
-            default: { reshaped = (TypeInfo *)(config.f2d ? instance->double_type : type); } break;
+            case PrimitiveKind::Float32: return config.float32 ? config.float32 : type;
+            case PrimitiveKind::Float64: return config.float64 ? config.float64 : type;
+
+            default: return type;
         }
 
         type->reshaped = reshaped;

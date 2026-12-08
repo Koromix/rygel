@@ -989,8 +989,10 @@ static ArrayHint SelectTypedHint(const TypeInfo *ref)
         case PrimitiveKind::Int64S: return ArrayHint::BigInt64Array;
         case PrimitiveKind::UInt64:
         case PrimitiveKind::UInt64S: return ArrayHint::BigUint64Array;
-        case PrimitiveKind::Float32: return ArrayHint::Float32Array;
-        case PrimitiveKind::Float64: return ArrayHint::Float64Array;
+        case PrimitiveKind::Float32:
+        case PrimitiveKind::Float32Boxed: return ArrayHint::Float32Array;
+        case PrimitiveKind::Float64:
+        case PrimitiveKind::Float64Rounded: return ArrayHint::Float64Array;
 
         case PrimitiveKind::Void:
         case PrimitiveKind::Bool:
@@ -2628,11 +2630,10 @@ void TransientAllocator::Reclaim()
     }
 }
 
-static void RegisterPrimitiveType(InstanceData *instance, Napi::Object map, std::initializer_list<const char *> names,
-                                  PrimitiveKind primitive, int32_t size, int16_t align, const char *ref = nullptr)
+static const TypeInfo *RegisterPrimitiveType(InstanceData *instance, napi_value map, std::initializer_list<const char *> names,
+                                             PrimitiveKind primitive, int32_t size, int16_t align, const char *ref = nullptr)
 {
     K_ASSERT(names.size() > 0);
-    K_ASSERT(align <= size);
 
     TypeInfo *type = instance->types.AppendDefault();
 
@@ -2667,15 +2668,21 @@ static void RegisterPrimitiveType(InstanceData *instance, Napi::Object map, std:
 
     napi_value wrapper = WrapType(instance, type);
 
-    for (const char *name: names) {
-        bool inserted;
-        instance->types_map.InsertOrGet(name, type, &inserted);
-        K_ASSERT(inserted);
+    if (map) {
+        Napi::Env env = instance->env;
 
-        if (!EndsWith(name, "*")) {
-            map.Set(name, wrapper);
+        for (const char *name: names) {
+            bool inserted;
+            instance->types_map.InsertOrGet(name, type, &inserted);
+            K_ASSERT(inserted);
+
+            if (!EndsWith(name, "*")) {
+                NAPI_OK(napi_set_named_property(env, map, name, wrapper));
+            }
         }
     }
+
+    return type;
 }
 
 static inline PrimitiveKind GetSignPrimitive(Size len, bool sign)
@@ -3171,7 +3178,10 @@ static Napi::Object InitModule(Napi::Env env, Napi::Object exports)
         instance->str_type = instance->types_map.FindValue("char *", nullptr);
         instance->str16_type = instance->types_map.FindValue("char16_t *", nullptr);
         instance->str32_type = instance->types_map.FindValue("char32_t *", nullptr);
-        instance->double_type = instance->types_map.FindValue("double", nullptr);
+
+        // Special types for sensitive ABIs, handle with care
+        instance->float32boxed_type = RegisterPrimitiveType(instance, nullptr, {"float"}, PrimitiveKind::Float32Boxed, 4, 8);
+        instance->float64rounded_type = RegisterPrimitiveType(instance, nullptr, {"double"}, PrimitiveKind::Float64Rounded, 8, 8);
 
         instance->base_types_count = instance->types.Count();
     }

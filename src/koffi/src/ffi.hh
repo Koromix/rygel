@@ -73,10 +73,11 @@ enum class BufferConversion: int8_t {
     Swap16,
     Swap32,
     Swap64,
+    BoxFloats,
     FloatToDouble
 };
 
-enum class ArrayHint: int8_t {
+enum class ArrayHint: int16_t {
     Array,
     Int8Array,
     Uint8Array,
@@ -117,7 +118,6 @@ struct TypeInfo {
     alignas(8) PrimitiveKind primitive = PrimitiveKind::Void;
     int32_t size = 0;
     int16_t align = 0;
-    uint8_t fill = 0; // Aggregates
     ArrayHint hint = ArrayHint::Array;
 
     DisposeFunc *dispose = nullptr;
@@ -319,7 +319,9 @@ struct InstanceData {
     const TypeInfo *str_type;
     const TypeInfo *str16_type;
     const TypeInfo *str32_type;
-    const TypeInfo *double_type;
+
+    const TypeInfo *float32boxed_type;
+    const TypeInfo *float64rounded_type;
 
     Napi::ObjectReference object_constructor;
     Napi::FunctionReference construct_lib;

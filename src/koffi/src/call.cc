@@ -138,6 +138,17 @@ static K_FORCE_INLINE void ConvertBuffer(BufferConversion conversion, void *ptr,
         case BufferConversion::Swap32: { SWAP(uint32_t); } break;
         case BufferConversion::Swap64: { SWAP(uint64_t); } break;
 
+        case BufferConversion::BoxFloats: {
+            K_ASSERT(stride == 8);
+
+            len /= K_SIZE(double);
+
+            for (Size i = 0; i < len; i++) {
+                uint8_t *dest = (uint8_t *)ptr + i * 8;
+                memset(dest + 4, 0xFF, 4);
+            }
+        } break;
+
         case BufferConversion::FloatToDouble: {
             K_ASSERT(stride == 8);
 
@@ -464,7 +475,7 @@ bool CallData::PushAggregate(napi_value obj, const TypeInfo *type, uint8_t *orig
         NAPI_OK(napi_get_undefined(env, &undefined));
         NAPI_OK(napi_get_reference_value(env, type->encode, &encode));
 
-        MemSet(type->scratch.ptr, type->fill, type->size);
+        MemSet(type->scratch.ptr, 0, type->size);
 
         if (napi_call_function(env, undefined, encode, 1, &obj, nullptr) != napi_ok) [[unlikely]]
             return false;
@@ -537,17 +548,20 @@ bool CallData::PushAggregate(napi_value obj, const TypeInfo *type, uint8_t *orig
         }
     }
 
-    MemSet(origin, type->fill, type->size);
+    MemSet(origin, 0, type->size);
 
-    return PushAggregateSlow(obj, members, type->fill != 0, origin);
+    return PushMembers(obj, members, origin);
 }
 
-bool CallData::PushAggregateSlow(napi_value obj, Span<const RecordMember> members, bool dirty, uint8_t *origin)
+bool CallData::PushMembers(napi_value obj, Span<const RecordMember> members, uint8_t *origin)
 {
     K_ASSERT(GetKindOf(env, obj) == napi_object);
 
 #define PUSH_INTEGER(CType) \
         do { \
+            if (!defined) \
+                continue; \
+             \
             CType v; \
             if (!TryNumber(env, value, &v)) [[unlikely]] { \
                 ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueVariety(instance, value)); \
@@ -558,6 +572,9 @@ bool CallData::PushAggregateSlow(napi_value obj, Span<const RecordMember> member
         } while (false)
 #define PUSH_INTEGER_SWAP(CType) \
         do { \
+            if (!defined) \
+                continue; \
+             \
             CType v; \
             if (!TryNumber(env, value, &v)) [[unlikely]] { \
                 ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueVariety(instance, value)); \
@@ -571,26 +588,25 @@ bool CallData::PushAggregateSlow(napi_value obj, Span<const RecordMember> member
         const RecordMember &member = members[i];
         napi_value value = GetMemberValue(env, obj, member);
 
-        uint8_t *dest = origin + member.offset;
+        napi_valuetype kind = GetKindOf(env, value);
+        bool defined = (kind != napi_undefined);
 
-        if (GetKindOf(env, value) == napi_undefined) {
-            if (dirty) {
-                memset(dest, 0, member.type->size);
-            }
-            continue;
-        }
-
-        if (member.countedby >= 0) {
+        if (member.countedby >= 0 && defined) {
             const char *countedby = members[member.countedby].name;
 
             if (!CheckDynamicLength(obj, member.type->ref.type->size, countedby, value)) [[unlikely]]
                 return false;
         }
 
+        uint8_t *dest = origin + member.offset;
+
         switch (member.type->primitive) {
             case PrimitiveKind::Void: { K_UNREACHABLE(); } break;
 
             case PrimitiveKind::Bool: {
+                if (!defined)
+                    continue;
+
                 bool b;
                 napi_status status = napi_get_value_bool(env, value, &b);
 
@@ -616,6 +632,9 @@ bool CallData::PushAggregateSlow(napi_value obj, Span<const RecordMember> member
             case PrimitiveKind::UInt64: { PUSH_INTEGER(uint64_t); } break;
             case PrimitiveKind::UInt64S: { PUSH_INTEGER_SWAP(uint64_t); } break;
             case PrimitiveKind::String: {
+                if (!defined)
+                    continue;
+
                 const char *str;
                 if (!PushString(value, 1, &str)) [[unlikely]]
                     return false;
@@ -623,6 +642,9 @@ bool CallData::PushAggregateSlow(napi_value obj, Span<const RecordMember> member
                 *(const char **)dest = str;
             } break;
             case PrimitiveKind::String16: {
+                if (!defined)
+                    continue;
+
                 const char16_t *str16;
                 if (!PushString16(value, 1, &str16)) [[unlikely]]
                     return false;
@@ -630,6 +652,9 @@ bool CallData::PushAggregateSlow(napi_value obj, Span<const RecordMember> member
                 *(const char16_t **)dest = str16;
             } break;
             case PrimitiveKind::String32: {
+                if (!defined)
+                    continue;
+
                 const char32_t *str32;
                 if (!PushString32(value, 1, &str32)) [[unlikely]]
                     return false;
@@ -637,6 +662,9 @@ bool CallData::PushAggregateSlow(napi_value obj, Span<const RecordMember> member
                 *(const char32_t **)dest = str32;
             } break;
             case PrimitiveKind::Pointer: {
+                if (!defined)
+                    continue;
+
                 void *ptr;
                 if (!PushPointer(value, member.type, 1, &ptr)) [[unlikely]]
                     return false;
@@ -644,20 +672,29 @@ bool CallData::PushAggregateSlow(napi_value obj, Span<const RecordMember> member
                 *(void **)dest = ptr;
             } break;
             case PrimitiveKind::Record: {
-                if (!PushAggregateSlow(value, member.type->members, dirty, dest)) [[unlikely]]
+                if (!defined)
+                    continue;
+
+                if (!PushAggregate(value, member.type, dest)) [[unlikely]]
                     return false;
             } break;
             case PrimitiveKind::Union: {
+                if (!defined)
+                    continue;
+
                 if (!PushAggregate(value, member.type, dest)) [[unlikely]]
                     return false;
             } break;
             case PrimitiveKind::Array: {
+                if (!defined)
+                    continue;
+
                 if (IsArray(env, value)) {
                     if (!PushNormalArray(value, member.type, member.type->size, dest))
                         return false;
                 } else if (Span<uint8_t> buffer = {}; TryBuffer(env, value, &buffer)) {
                     PushBuffer(buffer, member.type, dest);
-                } else if (GetKindOf(env, value) == napi_string) {
+                } else if (kind == napi_string) {
                     if (!PushStringArray(value, member.type, dest))
                         return false;
                 } else {
@@ -666,6 +703,9 @@ bool CallData::PushAggregateSlow(napi_value obj, Span<const RecordMember> member
                 }
             } break;
             case PrimitiveKind::Float32: {
+                if (!defined)
+                    continue;
+
                 float f;
                 if (!TryNumber(env, value, &f)) [[unlikely]] {
                     ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueVariety(instance, value));
@@ -674,7 +714,25 @@ bool CallData::PushAggregateSlow(napi_value obj, Span<const RecordMember> member
 
                 memcpy(dest, &f, 4);
             } break;
+            case PrimitiveKind::Float32Boxed: {
+                if (!defined) {
+                    memset(dest + 4, 0xFF, 4);
+                    continue;
+                }
+
+                float f;
+                if (!TryNumber(env, value, &f)) [[unlikely]] {
+                    ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueVariety(instance, value));
+                    return false;
+                }
+
+                memcpy(dest, &f, 4);
+                memset(dest + 4, 0xFF, 4);
+            } break;
             case PrimitiveKind::Float64: {
+                if (!defined)
+                    continue;
+
                 double d;
                 if (!TryNumber(env, value, &d)) [[unlikely]] {
                     ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueVariety(instance, value));
@@ -683,7 +741,23 @@ bool CallData::PushAggregateSlow(napi_value obj, Span<const RecordMember> member
 
                 memcpy(dest, &d, 8);
             } break;
+            case PrimitiveKind::Float64Rounded: {
+                if (!defined)
+                    continue;
+
+                double d;
+                if (!TryNumber(env, value, &d)) [[unlikely]] {
+                    ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueVariety(instance, value));
+                    return false;
+                }
+
+                d = (double)(float)d;
+                memcpy(dest, &d, 8);
+            } break;
             case PrimitiveKind::Callback: {
+                if (!defined)
+                    continue;
+
                 void *ptr;
                 if (!PushCallback(value, member.type, &ptr))
                     return false;
@@ -716,12 +790,12 @@ bool CallData::PushNormalArray(napi_value array, const TypeInfo *type, Size size
         len = size / stride;
 
         if (stride != ref->size) {
-            MemSet(origin, type->fill, size);
+            MemSet(origin, 0, size);
         }
     } else if (stride == ref->size) {
-        MemSet(origin + available, type->fill, size - available);
+        MemSet(origin + available, 0, size - available);
     } else {
-        MemSet(origin, type->fill, size);
+        MemSet(origin, 0, size);
     }
 
     Size offset = 0;
@@ -870,6 +944,24 @@ bool CallData::PushNormalArray(napi_value array, const TypeInfo *type, Size size
                 memcpy(dest, &f, 4);
             });
         } break;
+        case PrimitiveKind::Float32Boxed: {
+            K_ASSERT(stride == 8);
+
+            PUSH_ARRAY({
+                float f;
+                if (!TryNumber(env, value, &f)) [[unlikely]] {
+                    ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueVariety(instance, value));
+                    return false;
+                }
+
+                memcpy(dest, &f, 4);
+                memset(dest + 4, 0xFF, 4);
+            });
+
+            for (Size offset = available + 4; offset < size; offset += 8) {
+                MemSet(origin + offset, 0xFF, 4);
+            }
+        } break;
         case PrimitiveKind::Float64: {
             PUSH_ARRAY({
                 double d;
@@ -878,6 +970,18 @@ bool CallData::PushNormalArray(napi_value array, const TypeInfo *type, Size size
                     return false;
                 }
 
+                memcpy(dest, &d, 8);
+            });
+        } break;
+        case PrimitiveKind::Float64Rounded: {
+            PUSH_ARRAY({
+                double d;
+                if (!TryNumber(env, value, &d)) [[unlikely]] {
+                    ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueVariety(instance, value));
+                    return false;
+                }
+
+                d = (double)(float)d;
                 memcpy(dest, &d, 8);
             });
         } break;
@@ -913,7 +1017,7 @@ void CallData::PushBuffer(Span<const uint8_t> buffer, const TypeInfo *type, uint
         MemCpy(origin, buffer.ptr, buffer.len);
         MemSet(origin + buffer.len, 0, (Size)type->size - buffer.len);
 
-        ConvertBuffer(type->ref.conversion, origin, buffer.len, stride);
+        ConvertBuffer(type->ref.conversion, origin, type->size, stride);
     } else {
         Size len = buffer.len / ref->size;
 
@@ -924,7 +1028,7 @@ void CallData::PushBuffer(Span<const uint8_t> buffer, const TypeInfo *type, uint
             memcpy(dest, src, ref->size);
         }
 
-        ConvertBuffer(type->ref.conversion, origin, len * stride, stride);
+        ConvertBuffer(type->ref.conversion, origin, type->size, stride);
     }
 }
 
@@ -2625,6 +2729,16 @@ bool Encode(InstanceData *instance, uint8_t *origin, napi_value value, const Typ
 
             memcpy(origin, &f, 4);
         } break;
+        case PrimitiveKind::Float32Boxed: {
+            float f;
+            if (!TryNumber(env, value, &f)) [[unlikely]] {
+                ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueVariety(instance, value));
+                return false;
+            }
+
+            memcpy(origin, &f, 4);
+            memset(origin + 4, 0xFF, 4);
+        } break;
         case PrimitiveKind::Float64: {
             double d;
             if (!TryNumber(env, value, &d)) [[unlikely]] {
@@ -2632,6 +2746,16 @@ bool Encode(InstanceData *instance, uint8_t *origin, napi_value value, const Typ
                 return false;
             }
 
+            memcpy(origin, &d, 8);
+        } break;
+        case PrimitiveKind::Float64Rounded: {
+            double d;
+            if (!TryNumber(env, value, &d)) [[unlikely]] {
+                ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueVariety(instance, value));
+                return false;
+            }
+
+            d = (double)(float)d;
             memcpy(origin, &d, 8);
         } break;
         case PrimitiveKind::Callback: {

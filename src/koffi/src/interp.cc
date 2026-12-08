@@ -247,7 +247,9 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
                     case Opcode::PushUnion:
                     case Opcode::PushArray:
                     case Opcode::PushFloat32:
+                    case Opcode::PushFloat32Boxed:
                     case Opcode::PushFloat64:
+                    case Opcode::PushFloat64Rounded:
                     case Opcode::PushCallback:
                     case Opcode::PushPrototype:
                     case Opcode::PushAggregateReg:
@@ -300,10 +302,20 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
                         func->plan.async.Append({ .o = Code2Op(Opcode::CallF) });
                         func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat32), .b = op.b });
                     } break;
+                    case Opcode::RunFloat32Boxed: {
+                        func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                        func->plan.async.Append({ .o = Code2Op(Opcode::CallF) });
+                        func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat32Boxed), .b = op.b });
+                    } break;
                     case Opcode::RunFloat64: {
                         func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
                         func->plan.async.Append({ .o = Code2Op(Opcode::CallD) });
                         func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat64), .b = op.b });
+                    } break;
+                    case Opcode::RunFloat64Rounded: {
+                        func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                        func->plan.async.Append({ .o = Code2Op(Opcode::CallD) });
+                        func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat64Rounded), .b = op.b });
                     } break;
                     case Opcode::RunPrototype: { K_UNREACHABLE(); } break;
                     case Opcode::RunAggregateG:
@@ -364,10 +376,20 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
                         func->plan.async.Append({ .o = Code2Op(Opcode::CallFX) });
                         func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat32), .b = op.b });
                     } break;
+                    case Opcode::RunFloat32BoxedX: {
+                        func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                        func->plan.async.Append({ .o = Code2Op(Opcode::CallFX) });
+                        func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat32Boxed), .b = op.b });
+                    } break;
                     case Opcode::RunFloat64X: {
                         func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
                         func->plan.async.Append({ .o = Code2Op(Opcode::CallDX) });
                         func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat64), .b = op.b });
+                    } break;
+                    case Opcode::RunFloat64RoundedX: {
+                        func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                        func->plan.async.Append({ .o = Code2Op(Opcode::CallDX) });
+                        func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat64Rounded), .b = op.b });
                     } break;
                     case Opcode::RunPrototypeX: { K_UNREACHABLE(); } break;
                     case Opcode::RunAggregateGX:
@@ -481,7 +503,9 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
                     case Opcode::ReturnUnion:
                     case Opcode::ReturnArray:
                     case Opcode::ReturnFloat32:
+                    case Opcode::ReturnFloat32Boxed:
                     case Opcode::ReturnFloat64:
+                    case Opcode::ReturnFloat64Rounded:
                     case Opcode::ReturnPrototype:
                     case Opcode::ReturnAggregateReg:
                     case Opcode::ReturnAggregateMem: { K_UNREACHABLE(); } break;

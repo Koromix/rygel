@@ -73,7 +73,7 @@ Size AnalyseFunction(InstanceData *instance, const FunctionInfo *func, HeapArray
     for (const ParameterInfo &param: func->parameters) {
         if (IsAggregate(param.type)) {
             HfaInfo hfa = IsHFA(param.type);
-            const TypeInfo *type = hfa.float32 ? ReshapeAggregate(instance, param.type, { .stride = 8, .f2d = true }) : param.type;
+            const TypeInfo *type = hfa.float32 ? ReshapeAggregate(instance, param.type, { .stride = 8, .float32 = instance->float64rounded_type, .conversion = BufferConversion::FloatToDouble }) : param.type;
             int gprs = AlignLen(param.type->size, 8) / 8;
 
             if (hfa.count && vec_index < vec_max) {
@@ -125,7 +125,7 @@ Size AnalyseFunction(InstanceData *instance, const FunctionInfo *func, HeapArray
             int offset = 0;
 
             if (IsFloat(param.type) && !param.variadic && vec_index < vec_max) {
-                code = Opcode::PushFloat64;
+                code = Opcode::PushFloat64Rounded;
 
                 offset = 8 * 8 + 8 * vec_index;
                 vec_index++;
@@ -188,7 +188,7 @@ Size AnalyseFunction(InstanceData *instance, const FunctionInfo *func, HeapArray
                 } break;
                 case AbiMethod::Hfa32: {
                     Opcode run = vec_index ? Opcode::RunAggregateHfaX : Opcode::RunAggregateHfa;
-                    const TypeInfo *type = ReshapeAggregate(instance, func->ret, { .stride = 8, .f2d = true });
+                    const TypeInfo *type = ReshapeAggregate(instance, func->ret, { .stride = 8, .float32 = instance->float64rounded_type, .conversion = BufferConversion::FloatToDouble });
 
                     out_sync->Append({ .o = Code2Op(run), .a1 = 80 - 8, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, type) });
                 } break;
@@ -206,6 +206,8 @@ Size AnalyseFunction(InstanceData *instance, const FunctionInfo *func, HeapArray
             out_sync->Append({ .o = Code2Op(run), .a1 = 80 - 8, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
         } break;
 
+        case PrimitiveKind::Float32Boxed:
+        case PrimitiveKind::Float64Rounded:
         case PrimitiveKind::Prototype: { K_UNREACHABLE(); } break;
     }
 

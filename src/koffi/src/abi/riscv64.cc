@@ -185,21 +185,21 @@ Size AnalyseFunction(InstanceData *instance, const FunctionInfo *func, HeapArray
                     split = true;
                 } break;
                 case AbiMethod::VecVec: {
-                    type = ReshapeAggregate(instance, type, { .stride = 8, .fill = 0xFF });
+                    type = ReshapeAggregate(instance, type, { .stride = 8, .float32 = instance->float32boxed_type, .conversion = BufferConversion::BoxFloats });
 
                     offsets[0] = 8 * (8 + ret.fpr_index);
                     offsets[1] = 8 * (9 + ret.fpr_index);
                     split = true;
                 } break;
                 case AbiMethod::GprVec: {
-                    type = ReshapeAggregate(instance, type, { .stride = 8, .fill = 0xFF });
+                    type = ReshapeAggregate(instance, type, { .stride = 8, .float32 = instance->float32boxed_type, .conversion = BufferConversion::BoxFloats });
 
                     offsets[0] = 8 * (0 + ret.gpr_index);
                     offsets[1] = 8 * (8 + ret.fpr_index);
                     split = true;
                 } break;
                 case AbiMethod::VecGpr: {
-                    type = ReshapeAggregate(instance, type, { .stride = 8, .fill = 0xFF });
+                    type = ReshapeAggregate(instance, type, { .stride = 8, .float32 = instance->float32boxed_type, .conversion = BufferConversion::BoxFloats });
 
                     offsets[0] = 8 * (8 + ret.fpr_index);
                     offsets[1] = 8 * (0 + ret.gpr_index);
@@ -219,6 +219,9 @@ Size AnalyseFunction(InstanceData *instance, const FunctionInfo *func, HeapArray
                     Opcode code = (ret.method != AbiMethod::Memory) ? Opcode::PushAggregateReg : Opcode::PushAggregateMem;
                     out_sync->Append({ .o = Code2Op(code), .a = offsets[0], .b = PackType(instance, type, param.directions) });
                 }
+            } else if (type->primitive == PrimitiveKind::Float32) {
+                K_ASSERT(!split);
+                out_sync->Append({ .o = Code2Op(Opcode::PushFloat32Boxed), .a = offsets[0], .b = PackType(instance, type, param.directions) });
             } else {
                 K_ASSERT(!split);
 
@@ -287,19 +290,19 @@ Size AnalyseFunction(InstanceData *instance, const FunctionInfo *func, HeapArray
                     out_sync->Append({ .o = Code2Op(run), .a1 = 40 - 16, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
                 } break;
                 case AbiMethod::VecVec: {
-                    const TypeInfo *type = ReshapeAggregate(instance, func->ret, { .stride = 8, .fill = 0xFF });
+                    const TypeInfo *type = ReshapeAggregate(instance, func->ret, { .stride = 8, .float32 = instance->float32boxed_type, .conversion = BufferConversion::BoxFloats });
                     Opcode run = forward_fp ? Opcode::RunAggregateDDX : Opcode::RunAggregateDD;
 
                     out_sync->Append({ .o = Code2Op(run), .a1 = 40 - 16, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, type) });
                 } break;
                 case AbiMethod::GprVec: {
-                    const TypeInfo *type = ReshapeAggregate(instance, func->ret, { .stride = 8, .fill = 0xFF });
+                    const TypeInfo *type = ReshapeAggregate(instance, func->ret, { .stride = 8, .float32 = instance->float32boxed_type, .conversion = BufferConversion::BoxFloats });
                     Opcode run = forward_fp ? Opcode::RunAggregateGDX : Opcode::RunAggregateGD;
 
                     out_sync->Append({ .o = Code2Op(run), .a1l = 40, .a1h = 40 - 16, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, type) });
                 } break;
                 case AbiMethod::VecGpr: {
-                    const TypeInfo *type = ReshapeAggregate(instance, func->ret, { .stride = 8, .fill = 0xFF });
+                    const TypeInfo *type = ReshapeAggregate(instance, func->ret, { .stride = 8, .float32 = instance->float32boxed_type, .conversion = BufferConversion::BoxFloats });
                     Opcode run = forward_fp ? Opcode::RunAggregateDGX : Opcode::RunAggregateDG;
 
                     out_sync->Append({ .o = Code2Op(run), .a1l = 40 - 16, .a1h = 40, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, type) });
@@ -309,7 +312,7 @@ Size AnalyseFunction(InstanceData *instance, const FunctionInfo *func, HeapArray
         case PrimitiveKind::Array: { K_UNREACHABLE(); } break;
 
         case PrimitiveKind::Float32: {
-            Opcode run = forward_fp ? Opcode::RunFloat32X : Opcode::RunFloat32;
+            Opcode run = forward_fp ? Opcode::RunFloat32BoxedX : Opcode::RunFloat32Boxed;
             out_sync->Append({ .o = Code2Op(run), .a1 = 40 - 16, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
         } break;
         case PrimitiveKind::Float64: {
@@ -317,6 +320,8 @@ Size AnalyseFunction(InstanceData *instance, const FunctionInfo *func, HeapArray
             out_sync->Append({ .o = Code2Op(run), .a1 = 40 - 16, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
         } break;
 
+        case PrimitiveKind::Float32Boxed:
+        case PrimitiveKind::Float64Rounded:
         case PrimitiveKind::Prototype: { K_UNREACHABLE(); } break;
     }
 

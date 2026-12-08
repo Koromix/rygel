@@ -223,6 +223,8 @@ Size AnalyseFunction(InstanceData *instance, const FunctionInfo *func, HeapArray
                 out_sync->Append({ .o = Code2Op(Opcode::PushFloat64), .a = offset, .b = PackType(instance, param) });
             } break;
 
+            case PrimitiveKind::Float32Boxed:
+            case PrimitiveKind::Float64Rounded:
             case PrimitiveKind::Prototype: { K_UNREACHABLE(); } break;
         }
     }
@@ -290,6 +292,8 @@ Size AnalyseFunction(InstanceData *instance, const FunctionInfo *func, HeapArray
             out_sync->Append({ .o = Code2Op(run), .a1 = 40 - 8, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
         } break;
 
+        case PrimitiveKind::Float32Boxed:
+        case PrimitiveKind::Float64Rounded:
         case PrimitiveKind::Prototype: { K_UNREACHABLE(); } break;
     }
 
