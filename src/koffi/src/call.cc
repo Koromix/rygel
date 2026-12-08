@@ -550,7 +550,6 @@ bool CallData::PushAggregateSlow(napi_value obj, Span<const RecordMember> member
         do { \
             CType v; \
             if (!TryNumber(env, value, &v)) [[unlikely]] { \
-                abort(); \
                 ThrowError<Napi::TypeError>(env, "Unexpected %1 value, expected number", GetValueVariety(instance, value)); \
                 return false; \
             } \
