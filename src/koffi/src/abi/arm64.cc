@@ -252,8 +252,12 @@ Size AnalyseFunction(InstanceData *instance, const FunctionInfo *func, HeapArray
 
                 out_sync->Append({ .o = Code2Op(Opcode::PushFloat32), .a = offset, .b = PackType(instance, param) });
             } break;
-            case PrimitiveKind::Float64: {
+            case PrimitiveKind::Float64:
+            case PrimitiveKind::Float64Rounded: {
                 int offset = 0;
+
+                int delta = (int)Opcode::PushVoid - (int)PrimitiveKind::Void;
+                Opcode code = (Opcode)((int)param.type->primitive + delta);
 
 #if defined(_WIN32)
                 if (param.variadic) {
@@ -265,7 +269,7 @@ Size AnalyseFunction(InstanceData *instance, const FunctionInfo *func, HeapArray
                         stack_offset += 8;
                     }
 
-                    out_sync->Append({ .o = Code2Op(Opcode::PushFloat64), .a = offset, .b = PackType(instance, param) });
+                    out_sync->Append({ .o = Code2Op(code), .a = offset, .b = PackType(instance, param) });
 
                     break;
                 }
@@ -282,11 +286,10 @@ Size AnalyseFunction(InstanceData *instance, const FunctionInfo *func, HeapArray
                     stack_offset += 8;
                 }
 
-                out_sync->Append({ .o = Code2Op(Opcode::PushFloat64), .a = offset, .b = PackType(instance, param) });
+                out_sync->Append({ .o = Code2Op(code), .a = offset, .b = PackType(instance, param) });
             } break;
 
             case PrimitiveKind::Float32Boxed:
-            case PrimitiveKind::Float64Rounded:
             case PrimitiveKind::Prototype: { K_UNREACHABLE(); } break;
         }
     }

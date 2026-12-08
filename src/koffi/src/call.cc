@@ -2341,6 +2341,11 @@ static napi_value SpecializeVariadicFunction(napi_env env, const FunctionInfo *f
             return nullptr;
         }
 
+        // Float to double promotion; integer rules are handled by ABI code
+        if (param.type->primitive == PrimitiveKind::Float32) {
+            param.type = instance->float64rounded_type;
+        }
+
         param.variadic = true;
 
         out_variadic->parameters.Append(param);

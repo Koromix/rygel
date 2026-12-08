@@ -190,13 +190,13 @@ Size ClassAnalyser::Classify(Span<RegisterClass> classes, const TypeInfo *type, 
             return (offset + 7) / 8;
         } break;
         case PrimitiveKind::Float32:
-        case PrimitiveKind::Float64: {
+        case PrimitiveKind::Float64:
+        case PrimitiveKind::Float64Rounded: {
             classes[0] = MergeClasses(classes[0], RegisterClass::SSE);
             return 1;
         } break;
 
         case PrimitiveKind::Float32Boxed:
-        case PrimitiveKind::Float64Rounded:
         case PrimitiveKind::Prototype: { K_UNREACHABLE(); } break;
     }
 

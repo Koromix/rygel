@@ -187,7 +187,8 @@ Size AnalyseFunction(InstanceData *instance, const FunctionInfo *func, HeapArray
 
                 out_sync->Append({ .o = Code2Op(Opcode::PushFloat32), .a = offset, .b = PackType(instance, param) });
             } break;
-            case PrimitiveKind::Float64: {
+            case PrimitiveKind::Float64:
+            case PrimitiveKind::Float64Rounded: {
 #if defined(__ARM_PCS_VFP)
                 bool vfp = !param.variadic;
                 int offset = 0;
@@ -195,6 +196,9 @@ Size AnalyseFunction(InstanceData *instance, const FunctionInfo *func, HeapArray
                 bool vfp = false;
                 int offset = 0;
 #endif
+
+                int delta = (int)Opcode::PushVoid - (int)PrimitiveKind::Void;
+                Opcode code = (Opcode)((int)param.type->primitive + delta);
 
                 if (vfp) {
                     int fpr0 = AlignLen(fpr_index, 2);
@@ -220,11 +224,10 @@ Size AnalyseFunction(InstanceData *instance, const FunctionInfo *func, HeapArray
                     }
                 }
 
-                out_sync->Append({ .o = Code2Op(Opcode::PushFloat64), .a = offset, .b = PackType(instance, param) });
+                out_sync->Append({ .o = Code2Op(code), .a = offset, .b = PackType(instance, param) });
             } break;
 
             case PrimitiveKind::Float32Boxed:
-            case PrimitiveKind::Float64Rounded:
             case PrimitiveKind::Prototype: { K_UNREACHABLE(); } break;
         }
     }

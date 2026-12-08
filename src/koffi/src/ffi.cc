@@ -3181,7 +3181,7 @@ static Napi::Object InitModule(Napi::Env env, Napi::Object exports)
 
         // Special types for sensitive ABIs, handle with care
         instance->float32boxed_type = RegisterPrimitiveType(instance, nullptr, {"float"}, PrimitiveKind::Float32Boxed, 4, 8);
-        instance->float64rounded_type = RegisterPrimitiveType(instance, nullptr, {"double"}, PrimitiveKind::Float64Rounded, 8, 8);
+        instance->float64rounded_type = RegisterPrimitiveType(instance, nullptr, {"float"}, PrimitiveKind::Float64Rounded, 8, 8);
 
         instance->base_types_count = instance->types.Count();
     }
