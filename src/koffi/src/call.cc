@@ -539,10 +539,10 @@ bool CallData::PushAggregate(napi_value obj, const TypeInfo *type, uint8_t *orig
 
     MemSet(origin, type->fill, type->size);
 
-    return PushAggregateSlow(obj, members, origin);
+    return PushAggregateSlow(obj, members, type->fill != 0, origin);
 }
 
-bool CallData::PushAggregateSlow(napi_value obj, Span<const RecordMember> members, uint8_t *origin)
+bool CallData::PushAggregateSlow(napi_value obj, Span<const RecordMember> members, bool dirty, uint8_t *origin)
 {
     K_ASSERT(GetKindOf(env, obj) == napi_object);
 
@@ -572,8 +572,14 @@ bool CallData::PushAggregateSlow(napi_value obj, Span<const RecordMember> member
         const RecordMember &member = members[i];
         napi_value value = GetMemberValue(env, obj, member);
 
-        if (GetKindOf(env, value) == napi_undefined)
+        uint8_t *dest = origin + member.offset;
+
+        if (GetKindOf(env, value) == napi_undefined) {
+            if (dirty) {
+                memset(dest, 0, member.type->size);
+            }
             continue;
+        }
 
         if (member.countedby >= 0) {
             const char *countedby = members[member.countedby].name;
@@ -581,8 +587,6 @@ bool CallData::PushAggregateSlow(napi_value obj, Span<const RecordMember> member
             if (!CheckDynamicLength(obj, member.type->ref.type->size, countedby, value)) [[unlikely]]
                 return false;
         }
-
-        uint8_t *dest = origin + member.offset;
 
         switch (member.type->primitive) {
             case PrimitiveKind::Void: { K_UNREACHABLE(); } break;
@@ -640,7 +644,10 @@ bool CallData::PushAggregateSlow(napi_value obj, Span<const RecordMember> member
 
                 *(void **)dest = ptr;
             } break;
-            case PrimitiveKind::Record:
+            case PrimitiveKind::Record: {
+                if (!PushAggregateSlow(value, member.type->members, dirty, dest)) [[unlikely]]
+                    return false;
+            } break;
             case PrimitiveKind::Union: {
                 if (!PushAggregate(value, member.type, dest)) [[unlikely]]
                     return false;

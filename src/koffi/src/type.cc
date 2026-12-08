@@ -602,7 +602,7 @@ static napi_value EncodeFallback(napi_env env, napi_callback_info info)
     int32_t offset;
     NAPI_OK(napi_get_value_int32(env, args[1], &offset));
 
-    call.PushAggregateSlow(args[0], type->members, type->scratch.ptr + offset);
+    call.PushAggregateSlow(args[0], type->members, true, type->scratch.ptr + offset);
 
     return nullptr;
 }
@@ -704,8 +704,8 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
                     Fmt(&encoder, "            if (typeof v === 'number') {\n" \
                                   "                view.set%1(offset + %2, v, %4);\n" \
                                   "            } else if (v === undefined) {\n" \
-                                  "                if (size == null)\n" \
-                                  "                    u8.fill(fill, offset + %2, offset + %2 + %3);\n" \
+                                  "                if (fill != 0)\n" \
+                                  "                    view.set%1(offset + %2, 0, %4);\n" \
                                   "            } else {\n" \
                                   "                fallback(obj, offset);\n" \
                                   "                return;\n" \
@@ -824,7 +824,9 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
             NAPI_OK(napi_create_function(env, nullptr, 0, EncodeFallback, (void *)type, &fallback));
             NAPI_OK(napi_create_function(env, nullptr, 0, GetValueVariety, (void *)instance, &variety));
 
-            napi_value args[] = { buffer, gaps ? NewNumber(env, type->size) : undefined, NewNumber(env, type->fill), fallback, variety };
+            // For structs with no gaps, use fill = 1 to force reset for missing scalars
+            napi_value args[] = { buffer, gaps ? NewNumber(env, type->size) : undefined,
+                                  NewNumber(env, gaps ? type->fill : 1), fallback, variety };
 
             if (napi_call_function(env, undefined, build, K_LEN(args), args, &encode) != napi_ok) {
                 env.GetAndClearPendingException();
