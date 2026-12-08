@@ -74,6 +74,9 @@ typedef struct Float3 {
 typedef struct Float2B {
     float ff[2];
 } Float2B;
+typedef struct Float4B {
+    float ff[4];
+} Float4B;
 
 typedef struct Double2 {
     double a;
@@ -95,6 +98,12 @@ typedef struct IntFloat {
     int i;
     float f;
 } IntFloat;
+
+typedef struct MixedFloat {
+    int i;
+    float f;
+    float ff[2];
+} MixedFloat;
 
 typedef struct IJK1 { int8_t i; int8_t j; int8_t k; } IJK1;
 typedef struct IJK4 { int32_t i; int32_t j; int32_t k; } IJK4;
@@ -1272,3 +1281,59 @@ EXPORT const char *ConcatenateIJK4(int32_t a, int32_t b, int32_t c, IJK4 ijk)
 
 // Exists to test that JS keywords don't break when auto-generated JS is involved
 EXPORT Float2 delete(Float2 a) { return a; }
+
+EXPORT Float4B ThroughFloat4B(Float4B f4)
+{
+    return f4;
+}
+
+EXPORT MixedFloat ThroughMixedFloat(MixedFloat s)
+{
+    return s;
+}
+
+EXPORT double MulFloatScalar(float x)
+{
+    volatile float y = x * x;
+    return (double)y;
+}
+
+EXPORT double MulFloat1Member(Float1 f1)
+{
+    volatile float y = f1.f * f1.f;
+    return (double)y;
+}
+
+EXPORT float EchoFloat(float x)
+{
+    return x;
+}
+
+EXPORT Float2 ThroughFloat2Far(float a, float b, float c, float d, float e, float f, float g, float h, float i,
+                               float j, float k, float l, float m, float n, Float2 f2, int z)
+{
+    (void)a;
+    (void)b;
+    (void)c;
+    (void)d;
+    (void)e;
+    (void)f;
+    (void)g;
+    (void)h;
+    (void)i;
+    (void)j;
+    (void)k;
+    (void)l;
+    (void)m;
+    (void)n;
+    (void)z;
+
+    return f2;
+}
+
+EXPORT double CallJSFloatSquare(float (*func)(void))
+{
+    float f = func();
+
+    return (double)(float)(f * f);
+}

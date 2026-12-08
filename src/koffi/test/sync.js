@@ -50,6 +50,12 @@ const Float2B = koffi.struct('Float2B', {
 const Float2C = koffi.struct('Float2C', {
     ff: koffi.array('float', 2, 'Typed')
 });
+const Float4B = koffi.struct('Float4B', {
+    ff: koffi.array('float', 4, 'Array')
+});
+const Float4C = koffi.struct('Float4C', {
+    ff: koffi.array('float', 4, 'Typed')
+});
 
 const Double2 = koffi.struct('Double2', {
     a: 'double',
@@ -70,6 +76,12 @@ const FloatInt = koffi.struct('FloatInt', {
 const IntFloat = koffi.struct('IntFloat', {
     i: 'int',
     f: 'float'
+});
+
+const MixedFloat = koffi.struct('MixedFloat', {
+    i: 'int',
+    f: 'float',
+    ff: 'float[2]'
 });
 
 const BFG = koffi.struct('BFG', {
@@ -344,6 +356,14 @@ async function test() {
     const AddDouble2Multi = lib.func('Double2 AddDouble2Multi(Double2 a, double mult, Double2 b)');
     const ConcatenateIJK4 = lib.func('ConcatenateIJK4', 'str', ['int32_t', 'int32_t', 'int32_t', koffi.resolve('IJK4')]);
     const Delete = lib.func('Float2 delete(Float2 f2)');
+    const ThroughFloat4B = lib.func('Float4B ThroughFloat4B(Float4B f4)');
+    const ThroughFloat4C = lib.func('Float4C ThroughFloat4B(Float4C f4)');
+    const ThroughMixedFloat = lib.func('MixedFloat ThroughMixedFloat(MixedFloat s)');
+    const MulFloatScalar = lib.func('double MulFloatScalar(float x)');
+    const MulFloat1Member = lib.func('double MulFloat1Member(Float1 f1)');
+    const EchoFloat = lib.func('float EchoFloat(float x)');
+    const ThroughFloat2Far = lib.func('Float2 ThroughFloat2Far(float a, float b, float c, float d, float e, float f, float g, float h, float i, ' +
+                                      'float j, float k, float l, float m, float n, Float2 f2, int z)');
 
     free_ptr = CallFree;
 
@@ -1364,6 +1384,61 @@ async function test() {
         assert.deepEqual(ThroughDouble3({ s: { b: 2.0, c: 3.0 } }), { a: 0.0, s: { b: 2.0, c: 3.0 } });
         assert.throws(() => ThroughDouble3({ a: 1.0, s: 5 }), /Unexpected Number value/);
         assert.throws(() => ThroughDouble3({ a: 1.0 }), /Unexpected Undefined value/);
+
+        // Missing float members must decode as 0.0, not NaN or garbage
+        assert.deepEqual(ThroughFloat1({}), { f: 0.0 });
+        assert.deepEqual(ThroughFloat2({ b: 3.0 }), { a: 0.0, b: 3.0 });
+        assert.deepEqual(ThroughFloat2({}), { a: 0.0, b: 0.0 });
+        assert.deepEqual(ThroughFloat2Odd(1, 2, 3, 4, 5, 6, 7, 8, 9, { a: 1.5 }), { a: 1.5, b: 0.0 });
+        assert.deepEqual(ThroughFloat2Odd(1, 2, 3, 4, 5, 6, 7, 8, 9, { b: 3.0 }), { a: 0.0, b: 3.0 });
+        assert.deepEqual(ThroughFloat2Far(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, { a: 1.5, b: 3.0 }, 42), { a: 1.5, b: 3.0 });
+        assert.deepEqual(ThroughFloat2Far(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, { b: 3.0 }, 42), { a: 0.0, b: 3.0 });
+
+        // Missing and short array members
+        assert.deepEqual(ThroughFloat3({ b: [30.0, 40.0] }), { a: 0.0, b: Float32Array.from([30.0, 40.0]) });
+        assert.deepEqual(ThroughFloat3({ a: 20.0, b: [30.0] }), { a: 20.0, b: Float32Array.from([30.0, 0.0]) });
+        assert.deepEqual(ThroughFloat3({ a: 20.0 }), { a: 20.0, b: Float32Array.from([0.0, 0.0]) });
+        assert.deepEqual(ThroughFloat4B({ ff: [1, 2] }), { ff: [1, 2, 0, 0] });
+        assert.deepEqual(ThroughFloat4B({}), { ff: [0, 0, 0, 0] });
+        assert.deepEqual(ThroughFloat4C({ ff: Float32Array.from([1, 2]) }), { ff: Float32Array.from([1, 2, 0, 0]) });
+        assert.deepEqual(ThroughFloat4C({}), { ff: Float32Array.from([0, 0, 0, 0]) });
+        assert.deepEqual(ThroughFloat4C({ ff: Float32Array.from([1, 2, 3, 4, 5, 6]) }), { ff: Float32Array.from([1, 2, 3, 4]) });
+
+        // Short arrays in reshaped float array members: the second element must decode as 0.0
+        assert.deepEqual(ThroughFloat2B({ ff: [123.25, 456.5] }), { ff: [123.25, 456.5] });
+        assert.deepEqual(ThroughFloat2B({ ff: [7.5] }), { ff: [7.5, 0.0] });
+        assert.deepEqual(ThroughFloat2C({ ff: Float32Array.from([123.25, 456.5]) }), { ff: Float32Array.from([123.25, 456.5]) });
+        assert.deepEqual(ThroughFloat2C({ ff: Float32Array.from([7.5]) }), { ff: Float32Array.from([7.5, 0.0]) });
+
+        // Detect stale scratch bytes: encode with all members present first, then with missing members
+        assert.deepEqual(ThroughFloat4B({ ff: [11, 22, 33, 44] }), { ff: [11, 22, 33, 44] });
+        assert.deepEqual(ThroughFloat4B({}), { ff: [0, 0, 0, 0] });
+        assert.deepEqual(ThroughFloat2({ a: 123.25, b: 3n }), { a: 123.25, b: 3.0 });
+        assert.deepEqual(ThroughFloat2({ b: 2n }), { a: 0.0, b: 2.0 });
+        assert.deepEqual(ConcatenateToStr1(5, 6, 1, 2, 3, 9, 4, 4, { i: 9, j: 6, k: 8 }, 7), '561239449687');
+        assert.deepEqual(ConcatenateToStr1(5, 6, 1, 2, 3, 9, 4, 4, { j: 6, k: 8 }, 7), '561239440687');
+
+        // Mixed scalar/array member struct (always encoded through the C++ fallback path)
+        assert.deepEqual(ThroughMixedFloat({ f: 2.0 }), { i: 0, f: 2.0, ff: Float32Array.from([0, 0]) });
+        assert.deepEqual(ThroughMixedFloat({ i: 3, ff: [1] }), { i: 3, f: 0.0, ff: Float32Array.from([1, 0]) });
+        assert.deepEqual(ThroughMixedFloat({}), { i: 0, f: 0.0, ff: Float32Array.from([0, 0]) });
+
+        // Wrong-typed member values must throw TypeError instead of crashing the process (forgotten abort() bug)
+        assert.throws(() => ConcatenateIJK4(5, 6, 1, { i: 'foo', j: 3, k: 4 }), TypeError);
+        assert.throws(() => ConcatenateIJK4(5, 6, 1, { i: {}, j: 3, k: 4 }), TypeError);
+        assert.throws(() => ThroughMixedFloat({ i: 'foo', f: 2.0, ff: [1, 2] }), TypeError);
+        assert.throws(() => ThroughMixedFloat({ i: 1, f: 'bar', ff: [1, 2] }), TypeError);
+        assert.throws(() => ThroughMixedFloat({ i: 1, f: 2.0, ff: 'baz' }), TypeError);
+
+        // Single-precision (fround) tests to exercise float64(float32(d)) code paths (PPC64)
+        assert.equal(MulFloatScalar(0.1), Math.fround(Math.fround(0.1) * Math.fround(0.1)));
+        assert.equal(MulFloatScalar(3.141592653589793), Math.fround(Math.fround(3.141592653589793) * Math.fround(3.141592653589793)));
+        assert.equal(MulFloat1Member({ f: 0.1 }), Math.fround(Math.fround(0.1) * Math.fround(0.1)));
+        assert.equal(MulFloat1Member({}), 0);
+        assert.equal(EchoFloat(0.1), Math.fround(0.1));
+        assert.equal(EchoFloat(2.5), 2.5);
+        assert.deepEqual(ThroughFloat1({ f: 0.1 }), { f: Math.fround(0.1) });
+        assert.deepEqual(PackFloat2(0.1, 0.2, {}), { a: Math.fround(0.1), b: Math.fround(0.2) });
 
         // Specific test to test split struct in AAPCS32 ABI
         assert.equal(ConcatenateIJK4(5, 6, 1, { i: 2, j: 3, k: 4 }), '561234');
