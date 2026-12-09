@@ -18,11 +18,10 @@ void ThrowError(Napi::Env env, const char *msg, Args... args)
 
 static napi_value RunAtoi(napi_env env, napi_callback_info info)
 {
-    napi_value args[6];
-    size_t count = 6;
+    napi_value arg;
+    size_t count = 1;
 
-    napi_status status = napi_get_cb_info(env, info, &count, args, nullptr, nullptr);
-    K_ASSERT(status == napi_ok);
+    napi_get_cb_info(env, info, &count, &arg, nullptr, nullptr);
 
     if (count < 1) [[unlikely]] {
         ThrowError<Napi::TypeError>(env, "Expected 1 argument, got %1", count);
@@ -31,7 +30,7 @@ static napi_value RunAtoi(napi_env env, napi_callback_info info)
 
     char str[64];
     {
-        napi_status status = napi_get_value_string_utf8(env, args[0], str, K_SIZE(str), nullptr);
+        napi_status status = napi_get_value_string_utf8(env, arg, str, K_SIZE(str), nullptr);
 
         if (status != napi_ok) [[unlikely]] {
             if (status == napi_string_expected) {
@@ -45,7 +44,10 @@ static napi_value RunAtoi(napi_env env, napi_callback_info info)
 
     int value = atoi(str);
 
-    return Napi::Number::New(env, value);
+    napi_value ret;
+    napi_create_int32(env, value, &ret);
+
+    return ret;
 }
 
 static napi_value WrapFunction(napi_env env, const char *name, napi_callback func)

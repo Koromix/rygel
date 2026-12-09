@@ -47,8 +47,8 @@ static bool DecodePointer(napi_env env, napi_value value, void **out_ptr)
 
 static napi_value RunMemset(napi_env env, napi_callback_info info)
 {
-    napi_value args[6];
-    size_t count = 6;
+    napi_value args[3];
+    size_t count = 3;
 
     napi_status status = napi_get_cb_info(env, info, &count, args, nullptr, nullptr);
     K_ASSERT(status == napi_ok);
@@ -73,9 +73,12 @@ static napi_value RunMemset(napi_env env, napi_callback_info info)
         return nullptr;
     }
 
-    void *ret = memset(ptr, value, (size_t)len);
+    void *out = memset(ptr, value, (size_t)len);
 
-    return Napi::BigInt::New(env, (uint64_t)(uintptr_t)ret);
+    napi_value ret;
+    napi_create_bigint_uint64(env, (uint64_t)(uintptr_t)out, &ret);
+
+    return ret;
 }
 
 static napi_value WrapFunction(napi_env env, const char *name, napi_callback func)

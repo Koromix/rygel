@@ -18,22 +18,21 @@ void ThrowError(Napi::Env env, const char *msg, Args... args)
 
 static napi_value RunSrand(napi_env env, napi_callback_info info)
 {
-    napi_value args[6];
-    size_t count = 6;
+    napi_value arg;
+    size_t count = 1;
 
-    napi_status status = napi_get_cb_info(env, info, &count, args, nullptr, nullptr);
-    K_ASSERT(status == napi_ok);
+    napi_get_cb_info(env, info, &count, &arg, nullptr, nullptr);
 
     if (count < 1) [[unlikely]] {
         ThrowError<Napi::TypeError>(env, "Expected 1 argument, got %1", count);
         return Napi::Env(env).Null();
     }
-    if (!Napi::Value(env, args[0]).IsNumber()) [[unlikely]] {
+    if (!Napi::Value(env, arg).IsNumber()) [[unlikely]] {
         ThrowError<Napi::TypeError>(env, "Unexpected type for seed, expected number");
         return Napi::Env(env).Null();
     }
 
-    unsigned int seed = Napi::Number(env, args[0]).Uint32Value();
+    unsigned int seed = Napi::Number(env, arg).Uint32Value();
     srand(seed);
 
     return Napi::Env(env).Null();
@@ -42,7 +41,11 @@ static napi_value RunSrand(napi_env env, napi_callback_info info)
 static napi_value RunRand(napi_env env, napi_callback_info info)
 {
     int rnd = rand();
-    return Napi::Number::New(env, rnd);
+
+    napi_value ret;
+    napi_create_int32(env, rnd, &ret);
+
+    return ret;
 }
 
 static napi_value WrapFunction(napi_env env, const char *name, napi_callback func)
