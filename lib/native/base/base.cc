@@ -11199,6 +11199,7 @@ int32_t ConsolePrompter::ReadChar()
                                 return 0;
                             } else if (surrogate_buf && (uc & 0xFC00) == 0xDC00) {
                                 uc = (surrogate_buf << 10) + uc - 0x35FDC00;
+                                surrogate_buf = 0;
                             } else {
                                 // Yeah something is up. Give up on this character.
                                 surrogate_buf = 0;
