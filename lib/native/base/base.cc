@@ -6306,7 +6306,11 @@ void DenyWriteExecution()
     if (!prctl(PR_SET_MDWE, PR_MDWE_REFUSE_EXEC_GAIN, 0, 0, 0))
         return;
 
-    LogError("Failed to set Memory-Deny-Write-Execute protection: %1", strerror(errno));
+    if (errno == EINVAL) {
+        LogDebug("Failed to set Memory-Deny-Write-Execute protection: kernel is too old");
+    } else {
+        LogError("Failed to set Memory-Deny-Write-Execute protection: %1", strerror(errno));
+    }
 }
 
 #elif defined(_WIN32)
@@ -6316,10 +6320,14 @@ void DenyWriteExecution()
     PROCESS_MITIGATION_DYNAMIC_CODE_POLICY policy = {};
     policy.ProhibitDynamicCode = 1;
 
-    if (!SetProcessMitigationPolicy(ProcessDynamicCodePolicy, &policy, K_SIZE(policy)))
+    if (SetProcessMitigationPolicy(ProcessDynamicCodePolicy, &policy, K_SIZE(policy)))
         return;
 
-    LogError("Failed to set Memory-Deny-Write-Execute protection: %1", GetWin32ErrorString());
+    if (GetLastError() == ERROR_INVALID_PARAMETER) {
+        LogDebug("Failed to set Memory-Deny-Write-Execute protection: OS is too old");
+    } else {
+        LogError("Failed to set Memory-Deny-Write-Execute protection: %1", GetWin32ErrorString());
+    }
 }
 
 #else
