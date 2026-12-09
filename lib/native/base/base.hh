@@ -2334,9 +2334,11 @@ public:
         ptr = other.ptr;
         len = other.len;
         capacity = other.capacity;
+        allocator = other.allocator;
         other.ptr = nullptr;
         other.len = 0;
         other.capacity = 0;
+        other.allocator = nullptr;
 
         return *this;
     }
