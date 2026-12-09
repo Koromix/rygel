@@ -1814,7 +1814,7 @@ static inline void DoFormat(const char *fmt, Span<const FmtArg> args, bool vt100
 {
 #if defined(K_DEBUG)
     bool invalid_marker = false;
-    uint32_t unused_arguments = ((uint32_t)1 << args.len) - 1;
+    uint64_t unused_arguments = (1ull << args.len) - 1;
 #endif
 
     const char *fmt_ptr = fmt;
@@ -1846,7 +1846,7 @@ static inline void DoFormat(const char *fmt, Span<const FmtArg> args, bool vt100
             if ((size_t)idx < (size_t)args.len) {
                 ProcessArg<AppendFunc>(args[idx], append);
 #if defined(K_DEBUG)
-                unused_arguments &= ~((uint32_t)1 << idx);
+                unused_arguments &= ~(1ull << idx);
             } else {
                 invalid_marker = true;
 #endif
