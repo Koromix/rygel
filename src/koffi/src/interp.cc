@@ -737,9 +737,9 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
         wrapper = instance->wrap_variadic.Call(env.Undefined(), K_LEN(args), args);
 
         if (!raw) {
-            NAPI_OK(napi_set_named_property(env, wrapper, "specialize", specialize));
-            NAPI_OK(napi_set_named_property(env, wrapper, "info", meta));
             NAPI_OK(napi_add_finalizer(env, wrapper, (void *)func->Ref(), [](node_api_basic_env, void *data, void *) { ((FunctionInfo *)data)->Unref(); }, nullptr, nullptr));
+            NAPI_OK(napi_set_named_property(env, wrapper, "info", meta));
+            NAPI_OK(napi_set_named_property(env, wrapper, "specialize", specialize));
             NAPI_OK(napi_add_finalizer(env, specialize, (void *)func->Ref(), [](node_api_basic_env, void *data, void *) { ((FunctionInfo *)data)->Unref(); }, nullptr, nullptr));
         }
     } else {
@@ -761,14 +761,19 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
             }
 
             napi_value meta = DescribeFunction(instance, func);
-            napi_value async = CreateAsyncWrapper(instance, func);
 
-            NAPI_OK(napi_set_named_property(env, wrapper, "async", async));
-            NAPI_OK(napi_set_named_property(env, wrapper, "info", meta));
             NAPI_OK(napi_add_finalizer(env, wrapper, (void *)func->Ref(), [](node_api_basic_env, void *data, void *) { ((FunctionInfo *)data)->Unref(); }, nullptr, nullptr));
-            NAPI_OK(napi_add_finalizer(env, async, (void *)func->Ref(), [](node_api_basic_env, void *data, void *) { ((FunctionInfo *)data)->Unref(); }, nullptr, nullptr));
+            NAPI_OK(napi_set_named_property(env, wrapper, "info", meta));
 
-            SetFunctionArity(env, async, func->parameters.len + 1);
+            if (!func->variadic) {
+                napi_value async = CreateAsyncWrapper(instance, func);
+
+                NAPI_OK(napi_set_named_property(env, wrapper, "async", async));
+                NAPI_OK(napi_add_finalizer(env, async, (void *)func->Ref(), [](node_api_basic_env, void *data, void *) { ((FunctionInfo *)data)->Unref(); }, nullptr, nullptr));
+
+                SetFunctionArity(env, async, func->parameters.len + 1);
+            }
+
         }
     }
 
