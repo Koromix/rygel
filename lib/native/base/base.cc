@@ -1843,7 +1843,7 @@ static inline void DoFormat(const char *fmt, Span<const FmtArg> args, bool vt100
         // That was indeed a number
         if (idx_end > 1) {
             idx--;
-            if (idx < args.len) {
+            if ((size_t)idx < (size_t)args.len) {
                 ProcessArg<AppendFunc>(args[idx], append);
 #if defined(K_DEBUG)
                 unused_arguments &= ~((uint32_t)1 << idx);
