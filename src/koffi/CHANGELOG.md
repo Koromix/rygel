@@ -5,6 +5,30 @@
 
 ## Koffi 3
 
+### Koffi 3.5
+
+#### Koffi 3.5.0
+
+*Released on 2026-12-09*
+
+**Main changes:**
+
+- Throw TypeError instead of abort for wrong-typed integer members
+- Optimize conversion of small object argument and return values
+
+**Other fixes:**
+
+- Promote variadic float arguments to rounded doubles
+- Fix wrong variadic float/double return values on ARM32
+- Fix broken double passing on stack in ARM32 platforms
+- Fix missing HFA scalars turning into NaN on RV64/LoongArch64
+- Fix float32 rounding issues on Power64
+
+**Misc changes:**
+
+- Reject variadic functions with no named parameter
+- Expose proper function names and arity on function wrappers
+
 ### Koffi 3.4
 
 #### Koffi 3.4.1
