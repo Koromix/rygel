@@ -11107,7 +11107,7 @@ Vec2<int> ConsolePrompter::GetConsoleSize()
         return { screen.dwSize.X, screen.dwSize.Y };
 #elif !defined(__wasm__)
     struct winsize ws;
-    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) >= 0 && ws.ws_col)
+    if (ioctl(STDERR_FILENO, TIOCGWINSZ, &ws) >= 0 && ws.ws_col)
         return { ws.ws_col, ws.ws_row };
 #endif
 
