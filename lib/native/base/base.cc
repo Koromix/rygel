@@ -6317,6 +6317,14 @@ void DenyWriteExecution()
 
 void DenyWriteExecution()
 {
+    static BOOL (__stdcall *SetProcessMitigationPolicy)(PROCESS_MITIGATION_POLICY MitigationPolicy,
+                                                           PVOID lpBuffer, SIZE_T dwLength) = []() {
+        HMODULE h = GetModuleHandleA("kernel32.dll");
+        return (decltype(SetProcessMitigationPolicy))GetProcAddress(h, "SetProcessMitigationPolicy");
+    }();
+    if (!SetProcessMitigationPolicy)
+        return;
+
     PROCESS_MITIGATION_DYNAMIC_CODE_POLICY policy = {};
     policy.ProhibitDynamicCode = 1;
 
