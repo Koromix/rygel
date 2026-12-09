@@ -4198,7 +4198,7 @@ public:
     template <typename T>
     explicit FmtCustom(const T &obj)
     {
-        static_assert(K_SIZE(*this) <= K_SIZE(raw));
+        static_assert(K_SIZE(Concrete<T>) <= K_SIZE(raw));
         new (raw) Concrete<T>(&obj, &FmtTraits<T>::Format);
     }
 
