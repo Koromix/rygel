@@ -242,7 +242,7 @@ void FmtRfcDate::Format(FunctionRef<void(Span<const char>)> append) const
 
     Fmt(append, "%1 %2:%3:%4 %5%6",
                 spec.year, FmtInt(spec.hour, 2), FmtInt(spec.min, 2),
-                FmtInt(spec.sec, 2), offset >= 0 ? "+" : "", FmtInt(offset, 4));
+                FmtInt(spec.sec, 2), offset >= 0 ? "+" : "-", FmtInt(abs(offset), 4));
 }
 
 bool smtp_Sender::Send(const char *to, const smtp_MailContent &content)

@@ -1547,7 +1547,7 @@ static inline void ProcessArg(const FmtArg &arg, AppendFunc append)
                               FmtInt(spec.year, 2), FmtInt(spec.month, 2),
                               FmtInt(spec.day, 2), FmtInt(spec.hour, 2),
                               FmtInt(spec.min, 2), FmtInt(spec.sec, 2), FmtInt(spec.msec, 3),
-                              offset_h >= 0 ? "+" : "", FmtInt(offset_h, 2), FmtInt(offset_m, 2)).len;
+                              spec.offset >= 0 ? "+" : "-", FmtInt(abs(offset_h), 2), FmtInt(abs(offset_m), 2)).len;
             } else if (spec.offset) {
                 int offset_h = spec.offset / 60;
                 int offset_m = spec.offset % 60;
@@ -1556,7 +1556,7 @@ static inline void ProcessArg(const FmtArg &arg, AppendFunc append)
                               FmtInt(spec.year, 2), FmtInt(spec.month, 2),
                               FmtInt(spec.day, 2), FmtInt(spec.hour, 2),
                               FmtInt(spec.min, 2), FmtInt(spec.sec, 2),
-                              offset_h >= 0 ? "+" : "", FmtInt(offset_h, 2), FmtInt(offset_m, 2)).len;
+                              spec.offset >= 0 ? "+" : "-", FmtInt(abs(offset_h), 2), FmtInt(abs(offset_m), 2)).len;
             } else if (arg.u.time.ms) {
                 buf.len = Fmt(buf.data, "%1%2%3T%4%5%6.%7Z",
                               FmtInt(spec.year, 2), FmtInt(spec.month, 2),
@@ -1584,7 +1584,7 @@ static inline void ProcessArg(const FmtArg &arg, AppendFunc append)
                               FmtInt(spec.year, 2), FmtInt(spec.month, 2),
                               FmtInt(spec.day, 2), FmtInt(spec.hour, 2),
                               FmtInt(spec.min, 2), FmtInt(spec.sec, 2), FmtInt(spec.msec, 3),
-                              offset_h >= 0 ? "+" : "", FmtInt(offset_h, 2), FmtInt(offset_m, 2)).len;
+                              spec.offset >= 0 ? "+" : "-", FmtInt(abs(offset_h), 2), FmtInt(abs(offset_m), 2)).len;
             } else if (spec.offset) {
                 int offset_h = spec.offset / 60;
                 int offset_m = spec.offset % 60;
@@ -1593,7 +1593,7 @@ static inline void ProcessArg(const FmtArg &arg, AppendFunc append)
                               FmtInt(spec.year, 2), FmtInt(spec.month, 2),
                               FmtInt(spec.day, 2), FmtInt(spec.hour, 2),
                               FmtInt(spec.min, 2), FmtInt(spec.sec, 2),
-                              offset_h >= 0 ? "+" : "", FmtInt(offset_h, 2), FmtInt(offset_m, 2)).len;
+                              spec.offset >= 0 ? "+" : "-", FmtInt(abs(offset_h), 2), FmtInt(abs(offset_m), 2)).len;
             } else if (arg.u.time.ms) {
                 buf.len = Fmt(buf.data, "%1-%2-%3T%4:%5:%6.%7Z",
                               FmtInt(spec.year, 2), FmtInt(spec.month, 2),
@@ -1621,7 +1621,7 @@ static inline void ProcessArg(const FmtArg &arg, AppendFunc append)
                               FmtInt(spec.year, 2), FmtInt(spec.month, 2),
                               FmtInt(spec.day, 2), FmtInt(spec.hour, 2),
                               FmtInt(spec.min, 2), FmtInt(spec.sec, 2), FmtInt(spec.msec, 3),
-                              offset_h >= 0 ? "+" : "", FmtInt(offset_h, 2), FmtInt(offset_m, 2)).len;
+                              spec.offset >= 0 ? "+" : "-", FmtInt(abs(offset_h), 2), FmtInt(abs(offset_m), 2)).len;
             } else {
                 int offset_h = spec.offset / 60;
                 int offset_m = spec.offset % 60;
@@ -1630,7 +1630,7 @@ static inline void ProcessArg(const FmtArg &arg, AppendFunc append)
                               FmtInt(spec.year, 2), FmtInt(spec.month, 2),
                               FmtInt(spec.day, 2), FmtInt(spec.hour, 2),
                               FmtInt(spec.min, 2), FmtInt(spec.sec, 2),
-                              offset_h >= 0 ? "+" : "", FmtInt(offset_h, 2), FmtInt(offset_m, 2)).len;
+                              spec.offset >= 0 ? "+" : "-", FmtInt(abs(offset_h), 2), FmtInt(abs(offset_m), 2)).len;
             }
 
             append(buf);
