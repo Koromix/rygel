@@ -497,6 +497,22 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
 
         return DecodeObject(call->instance, ptr, type);
     }
+    FWD(RunFloat32Reg) {
+        uint64_t ret = WRAP(CallG(call->native, base, &call->saved_sp));
+
+        float f;
+        memcpy(&f, &ret, 4);
+
+        return NewNumber(call->env, f);
+    }
+    FWD(RunFloat64Reg) {
+        uint64_t ret = WRAP(CallG(call->native, base, &call->saved_sp));
+
+        double d;
+        memcpy(&d, &ret, 8);
+
+        return NewNumber(call->env, d);
+    }
     FWD(RunVoidX) {
         WRAP(CallGX(call->native, base, &call->saved_sp));
         return nullptr;

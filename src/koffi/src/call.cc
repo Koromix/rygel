@@ -2352,9 +2352,14 @@ static napi_value SpecializeVariadicFunction(napi_env env, const FunctionInfo *f
     }
 
     out_variadic->required_parameters = out_variadic->parameters.len;
+
+    napi_value wrapper = PrepareExecution(instance, out_variadic, flags);
+
+    // Function is not really variadic now that we have specialized it, but the
+    // ABI code (called by PrepareExecution) needs to think it is to follow proper conventions.
     out_variadic->variadic = false;
 
-    return PrepareExecution(instance, out_variadic, flags);
+    return wrapper;
 }
 
 static napi_value SpecializeVariadicFunction(napi_env env, napi_callback_info info)
@@ -2380,8 +2385,6 @@ static napi_value SpecializeVariadicFunction(napi_env env, napi_callback_info in
 
 napi_value CreateSyncWrapper(InstanceData *instance, const FunctionInfo *func)
 {
-    K_ASSERT(!func->variadic);
-
     Napi::Env env = instance->env;
 
     napi_value sync = nullptr;

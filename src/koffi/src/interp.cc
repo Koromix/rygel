@@ -194,12 +194,13 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
 
     bool compat = flags & (int)PrepareFlag::Compat;
     bool raw = flags & (int)PrepareFlag::Raw;
+    bool variadic = (flags & (int)PrepareFlag::Variadic);
 
     napi_value encodes = nullptr;
     napi_value offsets = nullptr;
     napi_value decode = nullptr;
 
-    if (!func->variadic) {
+    if (!variadic) {
         func->plan.stk_size = AnalyseFunction(instance, func, &func->plan.sync, &func->decorated_name);
 
         K_ASSERT(func->plan.sync.len);
@@ -339,6 +340,16 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
                         func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
                         func->plan.async.Append({ .o = Code2Op(Opcode::CallMem), .a1l = op.a1l, .b = (uint32_t)type->size });
                         func->plan.async.Append({ .o = Code2Op(Opcode::ReturnAggregateMem), .b = op.b });
+                    } break;
+                    case Opcode::RunFloat32Reg: {
+                        func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                        func->plan.async.Append({ .o = Code2Op(Opcode::CallG) });
+                        func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat32), .b = op.b });
+                    } break;
+                    case Opcode::RunFloat64Reg: {
+                        func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                        func->plan.async.Append({ .o = Code2Op(Opcode::CallG) });
+                        func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat64), .b = op.b });
                     } break;
                     case Opcode::RunVoidX:
                     case Opcode::RunBoolX:
@@ -715,7 +726,7 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
 
     napi_value wrapper = nullptr;
 
-    if (func->variadic) {
+    if (variadic) {
         K_ASSERT(!encodes);
         K_ASSERT(!decode);
 

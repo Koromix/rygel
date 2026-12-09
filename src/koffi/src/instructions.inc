@@ -35,6 +35,8 @@ INSTRUCTION(RunAggregateGD)
 INSTRUCTION(RunAggregateDG)
 INSTRUCTION(RunAggregateHfa)
 INSTRUCTION(RunAggregateMem)
+INSTRUCTION(RunFloat32Reg)
+INSTRUCTION(RunFloat64Reg)
 #define PRIMITIVE(Name) INSTRUCTION(Run ## Name ## X)
 #include "primitives.inc"
 INSTRUCTION(RunAggregateGX)

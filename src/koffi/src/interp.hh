@@ -86,7 +86,8 @@ uint32_t PackType(InstanceData *instance, const TypeInfo *type, int directions =
 
 enum class PrepareFlag {
     Compat = 1 << 0,
-    Raw = 1 << 1
+    Raw = 1 << 1,
+    Variadic = 1 << 2
 };
 
 napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned int flags);

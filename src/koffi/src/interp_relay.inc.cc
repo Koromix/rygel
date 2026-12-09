@@ -479,6 +479,8 @@ int K_CONCAT(RunRelay, INTERP_SUFFIX)(CallData *call, uint8_t *base, napi_value 
         *(uintptr_t *)(base - op->a1h) = (uintptr_t)ptr;
         return 1;
     }
+    ALIAS(RunFloat32Reg, RunFloat32)
+    ALIAS(RunFloat64Reg, RunFloat64)
 
 #undef INTEGER64_SWAP
 #undef INTEGER64

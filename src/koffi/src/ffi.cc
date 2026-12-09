@@ -1686,7 +1686,7 @@ Napi::Value LibraryHandle::Func(const Napi::CallbackInfo &info)
         func->convention = CallConvention::Cdecl;
     }
 
-    napi_value wrapper = PrepareExecution(instance, func, 0);
+    napi_value wrapper = PrepareExecution(instance, func, func->variadic ? (int)PrepareFlag::Variadic : 0);
     if (!wrapper)
         return env.Null();
 

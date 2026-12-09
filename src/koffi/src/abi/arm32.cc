@@ -288,10 +288,24 @@ Size AnalyseFunction(InstanceData *instance, const FunctionInfo *func, HeapArray
         case PrimitiveKind::Array: { K_UNREACHABLE(); } break;
 
         case PrimitiveKind::Float32: {
+#if defined(__ARM_PCS_VFP)
+            if (func->variadic) {
+                out_sync->Append({ .o = Code2Op(Opcode::RunFloat32Reg), .a1 = 40, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
+                break;
+            }
+#endif
+
             Opcode run = fpr_index ? Opcode::RunFloat32X : Opcode::RunFloat32;
             out_sync->Append({ .o = Code2Op(run), .a1 = 40 - 8, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
         } break;
         case PrimitiveKind::Float64: {
+#if defined(__ARM_PCS_VFP)
+            if (func->variadic) {
+                out_sync->Append({ .o = Code2Op(Opcode::RunFloat64Reg), .a1 = 40, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
+                break;
+            }
+#endif
+
             Opcode run = fpr_index ? Opcode::RunFloat64X : Opcode::RunFloat64;
             out_sync->Append({ .o = Code2Op(run), .a1 = 40 - 8, .a2 = (int16_t)func->parameters.len, .b = PackType(instance, func->ret) });
         } break;
