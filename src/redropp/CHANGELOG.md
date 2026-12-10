@@ -2,6 +2,15 @@
 
 ## Alpha versions
 
+### Redropp 0.10.3
+
+*Released on 2026-12-10*
+
+- Adjust look & feel of SSO-only login page
+- Fix centering of drop table
+- Adjust drop form layout and style
+- Reduce SSL overhead in S3 client
+
 ### Redropp 0.10.2
 
 *Released on 2026-11-25*
