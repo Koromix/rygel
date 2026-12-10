@@ -150,7 +150,7 @@
         "use_age_to_decrypt_the_file": "Decrypt the file with <a href=\"https://age-encryption.org/\" target=\"_blank\">age</a> with the following command:",
         "use_curl_to_download_encrypted_file": "Use curl to download the encrypted file:",
         "use_passphrase_to_decrypt_with_age": "Paste the following passphrase to decrypt when prompted:",
-        "you_can_login_with": "You can also sign in with...",
+        "you_can_login_with": "You can sign in with...",
         "zoom": "Zoom"
     },
     "messages": {}

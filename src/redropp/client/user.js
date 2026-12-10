@@ -153,7 +153,7 @@ async function runLogin() {
 
                     ${ENV.auth.providers.length ? html`
                         <div>
-                            ${ENV.auth.internal ? html`<p class="sub" style="text-align: center;">${T.you_can_login_with}</p>` : ''}
+                            <p class="sub" style="text-align: center;">${T.you_can_login_with}</p>
 
                             <div class="actions">
                                 ${ENV.auth.providers.map(provider =>

@@ -150,7 +150,7 @@
         "use_age_to_decrypt_the_file": "Déchiffrez le fichier avec <a href=\"https://age-encryption.org/\" target=\"_blank\">age</a> en exécutant la commande suivante :",
         "use_curl_to_download_encrypted_file": "Utilisez curl pour télécharger le fichier chiffré :",
         "use_passphrase_to_decrypt_with_age": "Collez la phrase de passe (passphrase) suivante quand la commande vous y invite :",
-        "you_can_login_with": "Vous pouvez aussi vous connecter avec...",
+        "you_can_login_with": "Vous pouvez vous connecter avec...",
         "zoom": "Zoom"
     },
     "messages": {
