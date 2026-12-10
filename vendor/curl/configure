@@ -989,9 +989,9 @@ CURL_CA_BUNDLE
 BUILD_STUB_GSS_FALSE
 BUILD_STUB_GSS_TRUE
 ZLIB_LIBS
-HAVE_LIBZ_FALSE
-HAVE_LIBZ_TRUE
-HAVE_LIBZ
+CURL_HAVE_ZLIB_FALSE
+CURL_HAVE_ZLIB_TRUE
+CURL_HAVE_ZLIB
 PKGCONFIG
 USE_UNITY_FALSE
 USE_UNITY_TRUE
@@ -1280,7 +1280,6 @@ enable_kerberos_auth
 enable_negotiate_auth
 enable_aws
 enable_httpsig
-enable_ntlm
 enable_unix_sockets
 enable_cookies
 enable_socketpair
@@ -2073,8 +2072,6 @@ Optional Features:
                           (experimental)
   --disable-httpsig       Disable HTTP Message Signatures support
                           (experimental) (default)
-  --enable-ntlm           Enable NTLM support
-  --disable-ntlm          Disable NTLM support
   --enable-unix-sockets   Enable Unix domain sockets
   --disable-unix-sockets  Disable Unix domain sockets
   --enable-cookies        Enable cookies support
@@ -18975,7 +18972,7 @@ else $as_nop
 
     tmp_compiler_works="no"
     echo " " >&6
-    sed 's/^/cc-fail: /' conftest.err >&6
+    $SED 's/^/cc-fail: /' conftest.err >&6
     echo " " >&6
 
 fi
@@ -19005,7 +19002,7 @@ else $as_nop
 
       tmp_compiler_works="no"
       echo " " >&6
-      sed 's/^/link-fail: /' conftest.err >&6
+      $SED 's/^/link-fail: /' conftest.err >&6
       echo " " >&6
 
 fi
@@ -19308,7 +19305,7 @@ else $as_nop
 
     tmp_compiler_works="no"
     echo " " >&6
-    sed 's/^/cc-fail: /' conftest.err >&6
+    $SED 's/^/cc-fail: /' conftest.err >&6
     echo " " >&6
 
 fi
@@ -19338,7 +19335,7 @@ else $as_nop
 
       tmp_compiler_works="no"
       echo " " >&6
-      sed 's/^/link-fail: /' conftest.err >&6
+      $SED 's/^/link-fail: /' conftest.err >&6
       echo " " >&6
 
 fi
@@ -22090,7 +22087,7 @@ else $as_nop
 
     tmp_compiler_works="no"
     echo " " >&6
-    sed 's/^/cc-fail: /' conftest.err >&6
+    $SED 's/^/cc-fail: /' conftest.err >&6
     echo " " >&6
 
 fi
@@ -22120,7 +22117,7 @@ else $as_nop
 
       tmp_compiler_works="no"
       echo " " >&6
-      sed 's/^/link-fail: /' conftest.err >&6
+      $SED 's/^/link-fail: /' conftest.err >&6
       echo " " >&6
 
 fi
@@ -22505,8 +22502,8 @@ else $as_nop
 
       supports_symbol_hiding="no"
       echo " " >&6
-      sed 's/^/cc-src: /' conftest.$ac_ext >&6
-      sed 's/^/cc-err: /' conftest.err >&6
+      $SED 's/^/cc-src: /' conftest.$ac_ext >&6
+      $SED 's/^/cc-err: /' conftest.err >&6
       echo " " >&6
 
 fi
@@ -22567,60 +22564,6 @@ else
   CLANG_FALSE=
 fi
 
-
-
-
-
-  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking whether build target supports Win32 crypto API" >&5
-printf %s "checking whether build target supports Win32 crypto API... " >&6; }
-  curl_win32_crypto_api="no"
-  if test "$curl_cv_native_windows" = "yes" && test "$curl_cv_winuwp" != "yes"; then
-    cat confdefs.h - <<_ACEOF >conftest.$ac_ext
-/* end confdefs.h.  */
-
-
-        #undef inline
-        #ifndef WIN32_LEAN_AND_MEAN
-        #define WIN32_LEAN_AND_MEAN
-        #endif
-        #include <windows.h>
-        #include <wincrypt.h>
-
-int main(void)
-{
-
-        HCRYPTPROV hCryptProv;
-        if(CryptAcquireContext(&hCryptProv, NULL, NULL, PROV_RSA_FULL,
-                               CRYPT_VERIFYCONTEXT | CRYPT_SILENT)) {
-          CryptReleaseContext(hCryptProv, 0);
-        }
-
-  return 0;
-}
-
-_ACEOF
-if ac_fn_c_try_compile "$LINENO"
-then :
-
-      curl_win32_crypto_api="yes"
-
-fi
-rm -f core conftest.err conftest.$ac_objext conftest.beam conftest.$ac_ext
-  fi
-  case "$curl_win32_crypto_api" in
-    yes)
-      { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
-printf "%s\n" "yes" >&6; }
-
-printf "%s\n" "#define USE_WIN32_CRYPTO 1" >>confdefs.h
-
-      USE_WIN32_CRYPTO=1
-      ;;
-    *)
-      { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
-printf "%s\n" "no" >&6; }
-      ;;
-  esac
 
 
 curl_cv_android='no'
@@ -24586,10 +24529,10 @@ ${trc}
       LIBS="$ZLIB_LIBS $LIBS"
       CPPFLAGS="$CPPFLAGS `$PKGCONFIG --cflags zlib`"
       OPT_ZLIB=""
-      HAVE_LIBZ="1"
+      CURL_HAVE_ZLIB="1"
     fi
 
-    if test -z "$HAVE_LIBZ"; then
+    if test -z "$CURL_HAVE_ZLIB"; then
 
 
       { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for inflateEnd in -lz" >&5
@@ -24629,7 +24572,7 @@ printf "%s\n" "$ac_cv_lib_z_inflateEnd" >&6; }
 if test "x$ac_cv_lib_z_inflateEnd" = xyes
 then :
 
-          HAVE_LIBZ="1"
+          CURL_HAVE_ZLIB="1"
           ZLIB_LIBS="-lz"
           LIBS="$ZLIB_LIBS $LIBS"
 
@@ -24652,8 +24595,8 @@ fi
 if test "x$ac_cv_header_zlib_h" = xyes
 then :
 
-            HAVE_ZLIB_H="1"
-            if test "$HAVE_LIBZ" != "1"; then
+            CURL_HAVE_ZLIB_H="1"
+            if test "$CURL_HAVE_ZLIB" != "1"; then
         { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for gzread in -lz" >&5
 printf %s "checking for gzread in -lz... " >&6; }
 if test ${ac_cv_lib_z_gzread+y}
@@ -24691,7 +24634,7 @@ printf "%s\n" "$ac_cv_lib_z_gzread" >&6; }
 if test "x$ac_cv_lib_z_gzread" = xyes
 then :
 
-                        HAVE_LIBZ="1"
+                        CURL_HAVE_ZLIB="1"
             ZLIB_LIBS="-lz"
             LIBS="$ZLIB_LIBS $LIBS"
 
@@ -24713,25 +24656,25 @@ else $as_nop
 fi
 
 
-  if test "$HAVE_LIBZ" = "1" && test "$HAVE_ZLIB_H" != "1"; then
+  if test "$CURL_HAVE_ZLIB" = "1" && test "$CURL_HAVE_ZLIB_H" != "1"; then
     { printf "%s\n" "$as_me:${as_lineno-$LINENO}: WARNING: configure found only the libz lib, not the header file!" >&5
 printf "%s\n" "$as_me: WARNING: configure found only the libz lib, not the header file!" >&2;}
-    HAVE_LIBZ=""
+    CURL_HAVE_ZLIB=""
     CPPFLAGS=$clean_CPPFLAGS
     LDFLAGS=$clean_LDFLAGS
     LIBS=$clean_LIBS
     ZLIB_LIBS=""
-  elif test "$HAVE_LIBZ" != "1" && test "$HAVE_ZLIB_H" = "1"; then
+  elif test "$CURL_HAVE_ZLIB" != "1" && test "$CURL_HAVE_ZLIB_H" = "1"; then
     { printf "%s\n" "$as_me:${as_lineno-$LINENO}: WARNING: configure found only the libz header file, not the lib!" >&5
 printf "%s\n" "$as_me: WARNING: configure found only the libz header file, not the lib!" >&2;}
     CPPFLAGS=$clean_CPPFLAGS
     LDFLAGS=$clean_LDFLAGS
     LIBS=$clean_LIBS
     ZLIB_LIBS=""
-  elif test "$HAVE_LIBZ" = "1" && test "$HAVE_ZLIB_H" = "1"; then
+  elif test "$CURL_HAVE_ZLIB" = "1" && test "$CURL_HAVE_ZLIB_H" = "1"; then
 
 
-printf "%s\n" "#define HAVE_LIBZ 1" >>confdefs.h
+printf "%s\n" "#define CURL_HAVE_ZLIB 1" >>confdefs.h
 
     LIBS="$ZLIB_LIBS $clean_LIBS"
 
@@ -24746,11 +24689,11 @@ printf "%s\n" "$as_me: found both libz and libz.h header" >&6;}
 fi
 
  if test "$AMFIXLIB" = "1"; then
-  HAVE_LIBZ_TRUE=
-  HAVE_LIBZ_FALSE='#'
+  CURL_HAVE_ZLIB_TRUE=
+  CURL_HAVE_ZLIB_FALSE='#'
 else
-  HAVE_LIBZ_TRUE='#'
-  HAVE_LIBZ_FALSE=
+  CURL_HAVE_ZLIB_TRUE='#'
+  CURL_HAVE_ZLIB_FALSE=
 fi
 
 
@@ -27735,7 +27678,7 @@ printf "%s\n" "$as_me: pkg-config: SSL_LDFLAGS: \"$SSL_LDFLAGS\"" >&6;}
       { printf "%s\n" "$as_me:${as_lineno-$LINENO}: pkg-config: SSL_CPPFLAGS: \"$SSL_CPPFLAGS\"" >&5
 printf "%s\n" "$as_me: pkg-config: SSL_CPPFLAGS: \"$SSL_CPPFLAGS\"" >&6;}
 
-      LIB_OPENSSL=`echo $SSL_LDFLAGS | sed -e 's/^-L//'`
+      LIB_OPENSSL=`echo $SSL_LDFLAGS | $SED -e 's/^-L//'`
 
                                           LIBS="$SSL_LIBS $LIBS"
     fi
@@ -28117,7 +28060,7 @@ then :
 
 else $as_nop
 
-        as_fn_error $? "OpenSSL 3.0.0 or greater required." "$LINENO" 5
+        as_fn_error $? "OpenSSL 3.0.0 or greater required" "$LINENO" 5
 
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.beam conftest.$ac_ext
@@ -29934,7 +29877,7 @@ fi
 
 done
 
-                ac_fn_c_check_func "$LINENO" "wolfSSL_get_peer_certificate" "ac_cv_func_wolfSSL_get_peer_certificate"
+            ac_fn_c_check_func "$LINENO" "wolfSSL_get_peer_certificate" "ac_cv_func_wolfSSL_get_peer_certificate"
 if test "x$ac_cv_func_wolfSSL_get_peer_certificate" = xyes
 then :
   printf "%s\n" "#define HAVE_WOLFSSL_GET_PEER_CERTIFICATE 1" >>confdefs.h
@@ -29958,17 +29901,7 @@ then :
   printf "%s\n" "#define HAVE_WOLFSSL_BIO_SET_SHUTDOWN 1" >>confdefs.h
 
 fi
-ac_fn_c_check_func "$LINENO" "wc_Des_EcbEncrypt" "ac_cv_func_wc_Des_EcbEncrypt"
-if test "x$ac_cv_func_wc_Des_EcbEncrypt" = xyes
-then :
-  printf "%s\n" "#define HAVE_WC_DES_ECBENCRYPT 1" >>confdefs.h
 
-fi
-
-
-            if test "$ac_cv_func_wc_Des_EcbEncrypt" = "yes"; then
-      HAVE_WC_DES_ECBENCRYPT=1
-    fi
 
         if test "$ac_cv_func_wolfSSL_BIO_new" = "yes"; then
       HAVE_WOLFSSL_BIO_NEW=1
@@ -30345,7 +30278,7 @@ printf "%s\n" "$as_me: pkg-config: SSL_LDFLAGS: \"$SSL_LDFLAGS\"" >&6;}
       { printf "%s\n" "$as_me:${as_lineno-$LINENO}: pkg-config: SSL_CPPFLAGS: \"$SSL_CPPFLAGS\"" >&5
 printf "%s\n" "$as_me: pkg-config: SSL_CPPFLAGS: \"$SSL_CPPFLAGS\"" >&6;}
 
-      LIB_RUSTLS=`echo $SSL_LDFLAGS | sed -e 's/^-L//'`
+      LIB_RUSTLS=`echo $SSL_LDFLAGS | $SED -e 's/^-L//'`
 
                                           LIBS="$SSL_LIBS $LIBS"
       link_pkgconfig=1
@@ -30504,18 +30437,16 @@ printf "%s\n" "no" >&6; }
 fi
 
 
-if test "$USE_WIN32_CRYPTO" = "1" || test "$SCHANNEL_ENABLED" = "1"; then
-  LIBS="-ladvapi32 -lcrypt32 $LIBS"
-fi
-
 if test "$curl_cv_native_windows" = "yes"; then
-    LIBS="-lbcrypt $LIBS"
+    if test "$curl_cv_winuwp" != "yes" || test "$SCHANNEL_ENABLED" = "1"; then
+    LIBS="-lcrypt32 $LIBS"
+  fi
+  LIBS="-lbcrypt $LIBS"
 fi
 
 case "x$SSL_DISABLED$OPENSSL_ENABLED$GNUTLS_ENABLED$MBEDTLS_ENABLED$WOLFSSL_ENABLED$SCHANNEL_ENABLED$RUSTLS_ENABLED" in
   x)
-    as_fn_error $? "TLS not detected, cannot build with HTTPS, FTPS, NTLM and more.
-Use --with-openssl, --with-gnutls, --with-wolfssl, --with-mbedtls, --with-schannel, --with-amissl or --with-rustls to address this." "$LINENO" 5
+    as_fn_error $? "TLS not detected. Use --with-openssl, --with-gnutls, --with-wolfssl, --with-mbedtls, --with-schannel, --with-amissl or --with-rustls to address this." "$LINENO" 5
     ;;
   x1)
         SSL_ENABLED="1"
@@ -30657,7 +30588,8 @@ fi
           cac="$ac_default_prefix/share/curl/curl-ca-bundle.crt"
         fi
 
-        for a in /etc/ssl/certs/ca-certificates.crt \
+                for a in /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
+                 /etc/ssl/certs/ca-certificates.crt \
                  /etc/pki/tls/certs/ca-bundle.crt \
                  /usr/share/ssl/certs/ca-bundle.crt \
                  /usr/local/share/certs/ca-root-nss.crt \
@@ -30802,7 +30734,7 @@ fi
 
 
 
-if test "$curl_cv_native_windows" = "yes"; then
+if test "$curl_cv_native_windows" = "yes" && test "$curl_cv_winuwp" != "yes"; then
   ca_search=1
   { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking whether to enable unsafe CA bundle search in PATH on Windows" >&5
 printf %s "checking whether to enable unsafe CA bundle search in PATH on Windows... " >&6; }
@@ -38857,40 +38789,6 @@ then :
   printf "%s\n" "#define HAVE_SYS_UN_H 1" >>confdefs.h
 
 fi
-ac_fn_c_check_header_compile "$LINENO" "linux/tcp.h" "ac_cv_header_linux_tcp_h" "/* default includes */
-
-#include <stdlib.h>
-#ifdef HAVE_SYS_TYPES_H
-#include <sys/types.h>
-#endif
-#if !defined(_WIN32) || defined(__MINGW32__)
-#include <sys/time.h>
-#endif
-#ifdef HAVE_SYS_SELECT_H
-#include <sys/select.h>
-#elif defined(HAVE_UNISTD_H)
-#include <unistd.h>
-#endif
-#ifndef _WIN32
-#include <sys/socket.h>
-#endif
-#ifdef HAVE_NETINET_IN_H
-#include <netinet/in.h>
-#endif
-#ifdef HAVE_NETINET_IN6_H
-#include <netinet/in6.h>  /* is this really required to detect other headers? */
-#endif
-#ifdef HAVE_SYS_UN_H
-#include <sys/un.h>  /* is this really required to detect other headers? */
-#endif
-
-
-"
-if test "x$ac_cv_header_linux_tcp_h" = xyes
-then :
-  printf "%s\n" "#define HAVE_LINUX_TCP_H 1" >>confdefs.h
-
-fi
 ac_fn_c_check_header_compile "$LINENO" "netinet/tcp.h" "ac_cv_header_netinet_tcp_h" "/* default includes */
 
 #include <stdlib.h>
@@ -46449,7 +46347,7 @@ fi
 
 
 if test "$curl_cv_apple" != "yes"; then
-          ac_fn_c_check_func "$LINENO" "pipe2" "ac_cv_func_pipe2"
+        ac_fn_c_check_func "$LINENO" "pipe2" "ac_cv_func_pipe2"
 if test "x$ac_cv_func_pipe2" = xyes
 then :
   printf "%s\n" "#define HAVE_PIPE2 1" >>confdefs.h
@@ -47089,13 +46987,148 @@ printf "%s\n" "no" >&6; }
   fi
 
   if test "$curl_cv_func_memset_s" = "no"; then
-    ac_fn_c_check_func "$LINENO" "memset_explicit" "ac_cv_func_memset_explicit"
+
+
+  tst_links_explicit_bzero="unknown"
+  tst_proto_explicit_bzero="unknown"
+  tst_compile_explicit_bzero="unknown"
+
+  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking if explicit_bzero can be linked" >&5
+printf %s "checking if explicit_bzero can be linked... " >&6; }
+  cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+
+#define explicit_bzero innocuous_explicit_bzero
+#ifdef __STDC__
+#  include <limits.h>
+#else
+#  include <assert.h>
+#endif
+#undef explicit_bzero
+#ifdef __cplusplus
+extern "C"
+#endif
+char explicit_bzero ();
+#if defined __stub_explicit_bzero || defined __stub___explicit_bzero
+#error force compilation error
+#endif
+
+int main(void)
+{
+return explicit_bzero ();
+  return 0;
+}
+
+_ACEOF
+if ac_fn_c_try_link "$LINENO"
+then :
+
+    { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+printf "%s\n" "yes" >&6; }
+    tst_links_explicit_bzero="yes"
+
+else $as_nop
+
+    { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf "%s\n" "no" >&6; }
+    tst_links_explicit_bzero="no"
+
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.beam \
+    conftest$ac_exeext conftest.$ac_ext
+
+  if test "$tst_links_explicit_bzero" = "yes"; then
+    { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking if explicit_bzero is prototyped" >&5
+printf %s "checking if explicit_bzero is prototyped... " >&6; }
+    cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+      $curl_includes_string
+
+_ACEOF
+if (eval "$ac_cpp conftest.$ac_ext") 2>&5 |
+  $EGREP "explicit_bzero" >/dev/null 2>&1
+then :
+
+      { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+printf "%s\n" "yes" >&6; }
+      tst_proto_explicit_bzero="yes"
+
+else $as_nop
+
+      { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf "%s\n" "no" >&6; }
+      tst_proto_explicit_bzero="no"
+
+fi
+rm -rf conftest*
+
+  fi
+
+  if test "$tst_proto_explicit_bzero" = "yes"; then
+    { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking if explicit_bzero is compilable" >&5
+printf %s "checking if explicit_bzero is compilable... " >&6; }
+    cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+
+        $curl_includes_string
+
+int main(void)
+{
+
+        char buf[2];
+        explicit_bzero(buf, sizeof(buf));
+
+  return 0;
+}
+
+_ACEOF
+if ac_fn_c_try_compile "$LINENO"
+then :
+
+      { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+printf "%s\n" "yes" >&6; }
+      tst_compile_explicit_bzero="yes"
+
+else $as_nop
+
+      { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf "%s\n" "no" >&6; }
+      tst_compile_explicit_bzero="no"
+
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.beam conftest.$ac_ext
+  fi
+
+  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking if explicit_bzero might be used" >&5
+printf %s "checking if explicit_bzero might be used... " >&6; }
+  if test "$tst_links_explicit_bzero" = "yes" &&
+     test "$tst_proto_explicit_bzero" = "yes" &&
+     test "$tst_compile_explicit_bzero" = "yes" &&
+     test "x$curl_disallow_explicit_bzero" != "xyes"; then
+    { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+printf "%s\n" "yes" >&6; }
+
+printf "%s\n" "#define HAVE_EXPLICIT_BZERO 1" >>confdefs.h
+
+    curl_cv_func_explicit_bzero="yes"
+  else
+    { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf "%s\n" "no" >&6; }
+    curl_cv_func_explicit_bzero="no"
+  fi
+
+    if test "$curl_cv_func_explicit_bzero" = "no"; then
+      ac_fn_c_check_func "$LINENO" "memset_explicit" "ac_cv_func_memset_explicit"
 if test "x$ac_cv_func_memset_explicit" = xyes
 then :
   printf "%s\n" "#define HAVE_MEMSET_EXPLICIT 1" >>confdefs.h
 
 fi
 
+    fi
   fi
 fi
 
@@ -48394,32 +48427,6 @@ printf "%s\n" "#define CURL_DISABLE_HTTPSIG 1" >>confdefs.h
 
 fi
 
-{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking whether to support NTLM" >&5
-printf %s "checking whether to support NTLM... " >&6; }
-# Check whether --enable-ntlm was given.
-if test ${enable_ntlm+y}
-then :
-  enableval=$enable_ntlm;  case "$enableval" in
-  yes)
-    { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
-printf "%s\n" "yes" >&6; }
-
-printf "%s\n" "#define CURL_ENABLE_NTLM 1" >>confdefs.h
-
-    CURL_ENABLE_NTLM=1
-    ;;
-  *)
-    { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
-printf "%s\n" "no" >&6; }
-    ;;
-  esac
-else $as_nop
-  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
-printf "%s\n" "no" >&6; }
-
-fi
-
-
 { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking whether to enable Unix domain sockets" >&5
 printf %s "checking whether to enable Unix domain sockets... " >&6; }
 # Check whether --enable-unix-sockets was given.
@@ -49129,7 +49136,9 @@ while test -n "$1"; do
   shift
 done
 LIBCURL_PC_LDFLAGS_PRIVATE="$LIBCURL_PC_LDFLAGS_PRIVATE $LDFLAGSPC"
+LIBCURL_PC_LDFLAGS_PRIVATE=`echo $LIBCURL_PC_LDFLAGS_PRIVATE | tr ' ' '\012' | uniq | tr '\012' ' '`
 LIBCURL_PC_LIBS_PRIVATE="$LIBS$PTHREAD"
+LIBCURL_PC_LIBS_PRIVATE=`echo $LIBCURL_PC_LIBS_PRIVATE | tr ' ' '\012' | uniq | tr '\012' ' '`
 
 
 
@@ -49188,7 +49197,7 @@ fi
 if test "$USE_UNIX_SOCKETS" = "1"; then
   SUPPORT_FEATURES="$SUPPORT_FEATURES UnixSockets"
 fi
-if test "$HAVE_LIBZ" = "1"; then
+if test "$CURL_HAVE_ZLIB" = "1"; then
   SUPPORT_FEATURES="$SUPPORT_FEATURES libz"
 fi
 if test "$HAVE_BROTLI" = "1"; then
@@ -49239,23 +49248,6 @@ fi
 
 if test "$CURL_DISABLE_KERBEROS_AUTH" != "1" && (test "$HAVE_GSSAPI" = "1" || test "$USE_WINDOWS_SSPI" = "1"); then
   SUPPORT_FEATURES="$SUPPORT_FEATURES Kerberos"
-fi
-
-use_curl_ntlm_core=no
-
-if test "$CURL_ENABLE_NTLM" = "1"; then
-  if test "$HAVE_DES_ECB_ENCRYPT" = "1" ||
-     test "$GNUTLS_ENABLED" = "1" ||
-     test "$USE_WIN32_CRYPTO" = "1" ||
-     test "$HAVE_WC_DES_ECBENCRYPT" = "1" ||
-     test "$HAVE_MBEDTLS_DES_CRYPT_ECB" = "1"; then
-    use_curl_ntlm_core=yes
-  fi
-
-  if test "$use_curl_ntlm_core" = "yes" ||
-     test "$USE_WINDOWS_SSPI" = "1"; then
-    SUPPORT_FEATURES="$SUPPORT_FEATURES NTLM"
-  fi
 fi
 
 if test "$USE_NGHTTP2" = "1"; then
@@ -49849,8 +49841,8 @@ if test -z "${DOING_NATIVE_WINDOWS_TRUE}" && test -z "${DOING_NATIVE_WINDOWS_FAL
   as_fn_error $? "conditional \"DOING_NATIVE_WINDOWS\" was never defined.
 Usually this means the macro was only invoked conditionally." "$LINENO" 5
 fi
-if test -z "${HAVE_LIBZ_TRUE}" && test -z "${HAVE_LIBZ_FALSE}"; then
-  as_fn_error $? "conditional \"HAVE_LIBZ\" was never defined.
+if test -z "${CURL_HAVE_ZLIB_TRUE}" && test -z "${CURL_HAVE_ZLIB_FALSE}"; then
+  as_fn_error $? "conditional \"CURL_HAVE_ZLIB\" was never defined.
 Usually this means the macro was only invoked conditionally." "$LINENO" 5
 fi
 if test -z "${BUILD_STUB_GSS_TRUE}" && test -z "${BUILD_STUB_GSS_FALSE}"; then

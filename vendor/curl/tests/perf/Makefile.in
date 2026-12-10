@@ -248,6 +248,7 @@ CURL_CA_BUNDLE = @CURL_CA_BUNDLE@
 CURL_CA_EMBED = @CURL_CA_EMBED@
 CURL_CFLAG_EXTRAS = @CURL_CFLAG_EXTRAS@
 CURL_CPP = @CURL_CPP@
+CURL_HAVE_ZLIB = @CURL_HAVE_ZLIB@
 CURL_LIBCURL_VERSIONED_SYMBOLS_PREFIX = @CURL_LIBCURL_VERSIONED_SYMBOLS_PREFIX@
 CURL_LIBCURL_VERSIONED_SYMBOLS_SONAME = @CURL_LIBCURL_VERSIONED_SYMBOLS_SONAME@
 CURL_NETWORK_AND_TIME_LIBS = @CURL_NETWORK_AND_TIME_LIBS@
@@ -273,7 +274,6 @@ FISH_FUNCTIONS_DIR = @FISH_FUNCTIONS_DIR@
 GCOV = @GCOV@
 GREP = @GREP@
 H2O = @H2O@
-HAVE_LIBZ = @HAVE_LIBZ@
 HTTPD = @HTTPD@
 HTTPD_NGHTTPX = @HTTPD_NGHTTPX@
 INSTALL = @INSTALL@
@@ -437,12 +437,13 @@ FIRST_C = first.c
 FIRST_H = first.h
 
 # Common files used by the performance test programs
-UTILS_C = 
-UTILS_H = 
+UTILS_C = rh.c
+UTILS_H = rh.h
 CURLX_C = \
   ../../lib/curlx/base64.c \
   ../../lib/curlx/win32-fopen.c \
   ../../lib/curlx/multibyte.c \
+  ../../lib/curlx/nonblock.c \
   ../../lib/curlx/strparse.c \
   ../../lib/curlx/timeval.c \
   ../../lib/curlx/warnless.c
@@ -452,14 +453,18 @@ CURLX_C = \
 TESTS_C = \
   base64dec.c \
   base64enc.c \
+  cookierecv.c \
   dateparser.c \
   maprintf.c \
   numparser.c \
+  respheaders.c \
   simpleformat.c \
   snprintf.c \
   urldecode.c \
   urlencode.c \
-  urlparser.c
+  urlparser.c \
+  wsrecv.c \
+  wssend.c
 
 
 # Get BUNDLE, FIRST_C, FIRST_H, UTILS_C, UTILS_H, CURLX_C, TOOLX_C, TESTS_C variables

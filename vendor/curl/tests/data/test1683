@@ -5,10 +5,11 @@
 HTTP
 HTTP GET
 --no-clobber
+--retry
+--retry-all-errors
 </keywords>
 </info>
 
-# Server-side
 <reply>
 <data nocheck="yes">
 HTTP/1.0 200 OK
@@ -20,10 +21,9 @@ foo
 </data>
 </reply>
 
-# Client-side
 <client>
 <name>
-HTTP GET without clobber when 100 files already exist
+Retry when --no-clobber runs out of numbered filenames
 </name>
 <server>
 http
@@ -36,7 +36,7 @@ Debug
 CURL_MAX_CLOBBER=100
 </setenv>
 <command option="no-output">
-http://%HOSTIP:%HTTPPORT/%TESTNUMBER -o %LOGDIR/exist%TESTNUMBER --no-clobber
+http://%HOSTIP:%HTTPPORT/%TESTNUMBER -o %LOGDIR/exist%TESTNUMBER --no-clobber --retry 1 --retry-all-errors -w '%{num_retries} %{filename_effective}\n'
 </command>
 <file name="%LOGDIR/exist%TESTNUMBER">
 to stay the same
@@ -46,11 +46,13 @@ to stay the same
 </precheck>
 </client>
 
-# Verify data after the test has been "shot"
 <verify>
 <errorcode>
 23
 </errorcode>
+<stdout mode="text">
+1 %LOGDIR/exist%TESTNUMBER
+</stdout>
 <file name="%LOGDIR/exist%TESTNUMBER">
 to stay the same
 </file>

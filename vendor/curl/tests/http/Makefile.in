@@ -193,6 +193,7 @@ CURL_CA_BUNDLE = @CURL_CA_BUNDLE@
 CURL_CA_EMBED = @CURL_CA_EMBED@
 CURL_CFLAG_EXTRAS = @CURL_CFLAG_EXTRAS@
 CURL_CPP = @CURL_CPP@
+CURL_HAVE_ZLIB = @CURL_HAVE_ZLIB@
 CURL_LIBCURL_VERSIONED_SYMBOLS_PREFIX = @CURL_LIBCURL_VERSIONED_SYMBOLS_PREFIX@
 CURL_LIBCURL_VERSIONED_SYMBOLS_SONAME = @CURL_LIBCURL_VERSIONED_SYMBOLS_SONAME@
 CURL_NETWORK_AND_TIME_LIBS = @CURL_NETWORK_AND_TIME_LIBS@
@@ -218,7 +219,6 @@ FISH_FUNCTIONS_DIR = @FISH_FUNCTIONS_DIR@
 GCOV = @GCOV@
 GREP = @GREP@
 H2O = @H2O@
-HAVE_LIBZ = @HAVE_LIBZ@
 HTTPD = @HTTPD@
 HTTPD_NGHTTPX = @HTTPD_NGHTTPX@
 INSTALL = @INSTALL@
@@ -345,13 +345,16 @@ TESTENV = \
   testenv/env.py                        \
   testenv/h2o.py                        \
   testenv/httpd.py                      \
+  testenv/mitm.py                       \
   testenv/mod_curltest/mod_curltest.c   \
   testenv/nghttpx.py                    \
   testenv/ports.py                      \
   testenv/sshd.py                       \
   testenv/vsftpd.py                     \
-  testenv/ws_echo_server.py             \
-  testenv/ws_4frames_server.py
+  testenv/wsserver.py                   \
+  testenv/ws_4frames_server.py          \
+  testenv/ws_dl_server.py               \
+  testenv/ws_echo_server.py
 
 EXTRA_DIST = \
   CMakeLists.txt         \
@@ -381,6 +384,7 @@ EXTRA_DIST = \
   test_21_resolve.py     \
   test_22_httpsrr.py     \
   test_23_ech.py         \
+  test_24_ocsp.py        \
   test_30_vsftpd.py      \
   test_31_vsftpds.py     \
   test_32_ftps_vsftpd.py \

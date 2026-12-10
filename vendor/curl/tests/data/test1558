@@ -2,8 +2,10 @@
 <testcase>
 <info>
 <keywords>
+FILE
 curl_easy_getinfo
 CURLINFO_PROTOCOL
+CURLINFO_CONTENT_LENGTH_DOWNLOAD_T
 libtest
 </keywords>
 </info>
@@ -17,10 +19,10 @@ file
 </features>
 
 <name>
-CURLINFO_PROTOCOL for file:// transfer
+file:// protocol info, range length, timeout and premature EOF
 </name>
 <command>
-file://%FILE_PWD/%LOGDIR/data%TESTNUMBER
+file://%FILE_PWD/%LOGDIR/data%TESTNUMBER %LOGDIR/data%TESTNUMBER
 </command>
 <file name="%LOGDIR/data%TESTNUMBER">
 hello
@@ -33,7 +35,9 @@ hello
 0
 </errorcode>
 <stdout>
-hello
+llo
+Range 2-99: 4
+Range 6-99: 0
 Protocol: 400
 </stdout>
 </verify>

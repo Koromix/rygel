@@ -9,16 +9,13 @@ libtest
 </keywords>
 </info>
 
-# Server-side
 <reply>
 </reply>
 
-# Client-side
 <client>
 <features>
 SSL
 local-http
-!wolfssl
 !rustls
 </features>
 <server>
@@ -32,7 +29,6 @@ https://localhost:%HTTPSPORT/%TESTNUMBER
 </command>
 </client>
 
-# Verify data after the test has been "shot"
 <verify>
 <errorcode>
 60

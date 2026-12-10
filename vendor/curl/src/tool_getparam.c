@@ -43,11 +43,11 @@
 
 static ParameterError getstr(char **str, const char *val, bool allowblank)
 {
-  if(*str)
-    curlx_safefree(*str);
   DEBUGASSERT(val);
   if(!allowblank && !val[0])
     return PARAM_BLANK_STRING;
+  if(*str)
+    curlx_free(*str);
 
   *str = curlx_strdup(val);
   if(!*str)
@@ -59,11 +59,11 @@ static ParameterError getstr(char **str, const char *val, bool allowblank)
 static ParameterError getstrn(char **str, const char *val,
                               size_t len, bool allowblank)
 {
-  if(*str)
-    curlx_safefree(*str);
   DEBUGASSERT(val);
   if(!allowblank && !val[0])
     return PARAM_BLANK_STRING;
+  if(*str)
+    curlx_free(*str);
 
   *str = curlx_memdup0(val, len);
   if(!*str)
@@ -219,7 +219,7 @@ static const struct LongShort aliases[] = {
   {"netrc-optional",             ARG_BOOL, ' ', C_NETRC_OPTIONAL},
   {"next",                       ARG_NONE, ':', C_NEXT},
   {"noproxy",                    ARG_STRG, ' ', C_NOPROXY},
-  {"npn",                        ARG_BOOL|ARG_DEPR, ' ', C_NPN},
+  {"npn",                 ARG_BOOL|ARG_NO|ARG_DEPR, ' ', C_NPN},
   {"ntlm",                       ARG_BOOL, ' ', C_NTLM},
   {"ntlm-wb",                    ARG_BOOL|ARG_DEPR, ' ', C_NTLM_WB},
   {"oauth2-bearer",              ARG_STRG|ARG_CLEAR, ' ', C_OAUTH2_BEARER},
@@ -384,7 +384,7 @@ static const struct LongShort aliases[] = {
  * nicknames containing ':'. See <https://sourceforge.net/p/curl/bugs/1196/>
  * for details.
  *
- * Unit test 1394
+ * @unittest 1394
  */
 UNITTEST ParameterError parse_cert_parameter(const char *cert_parameter,
                                              char **certname,
@@ -538,33 +538,28 @@ static ParameterError GetFileAndPassword(const char *nextarg, char **file,
   return err;
 }
 
-struct sizeunit {
-  char unit; /* single lowercase ASCII letter */
-  curl_off_t mul;
-  size_t mlen; /* number of digits in 'mul', when written in decimal */
-};
-
-static const struct sizeunit *getunit(char unit)
+static curl_off_t getunit(char unit)
 {
-  static const struct sizeunit list[] = {
-    { 'p', (curl_off_t)1125899906842624, 16 }, /* Peta */
-    { 't', (curl_off_t)1099511627776,    13 }, /* Tera */
-    { 'g', 1073741824,                   10 }, /* Giga */
-    { 'm', 1048576,                       7 }, /* Mega */
-    { 'k', 1024,                          4 }, /* Kilo */
-  };
-
-  size_t i;
-  for(i = 0; i < CURL_ARRAYSIZE(list); i++)
-    if((unit | 0x20) == list[i].unit)
-      return &list[i];
-  return NULL;
+  switch(unit | 0x20) {
+  case 'k':
+    return (curl_off_t)1 << 10;
+  case 'm':
+    return (curl_off_t)1 << 20;
+  case 'g':
+    return (curl_off_t)1 << 30;
+  case 't':
+    return (curl_off_t)1 << 40;
+  case 'p':
+    return (curl_off_t)1 << 50;
+  default:
+    return 0;
+  }
 }
 
 /* Get a size parameter for '--limit-rate' or '--max-filesize'.
    We support P, T, G, M and K (case insensitive) suffixes.
 
-   Unit test 1623
+   @unittest 1623
  */
 UNITTEST ParameterError GetSizeParameter(const char *arg, curl_off_t *out)
 {
@@ -597,28 +592,15 @@ UNITTEST ParameterError GetSizeParameter(const char *arg, curl_off_t *out)
       return PARAM_BAD_USE;
   }
   else {
-    const struct sizeunit *su = getunit(*unit);
-    if(!su)
+    mul = getunit(*unit);
+    if(!mul)
       return PARAM_BAD_USE;
-    mul = su->mul;
 
-    if(prec) {
-      /* precision was provided */
-      curl_off_t frac = 1;
-
-      /* too many precision digits, trim them */
-      while(su->mlen <= plen) {
-        prec /= 10;
-        plen--;
-      }
-
-      while(plen--)
-        frac *= 10;
-
-      if((CURL_OFF_T_MAX / mul) > prec)
-        add = mul * prec / frac;
-      else
-        add = (mul / frac) * prec;
+    /* Scale the fraction one digit at a time, from right to left.
+       The intermediate sum stays below 10 * mul. */
+    while(plen--) {
+      add = ((prec % 10) * mul + add) / 10;
+      prec /= 10;
     }
   }
   if(value > ((CURL_OFF_T_MAX - add) / mul))
@@ -706,12 +688,18 @@ static ParameterError data_urlencode(const char *nextarg,
   }
 
   if(!postdata) {
-    /* no data from the file, point to a zero byte string to make this
+    /* no data from the file, point to a zero-length string to make this
        get sent as a POST anyway */
     postdata = curlx_strdup("");
     if(!postdata)
       return PARAM_NO_MEM;
     size = 0;
+  }
+  if(size > INT_MAX) {
+    /* curl_easy_escape() takes an int length */
+    errorf("too much data to URL encode");
+    curlx_free(postdata);
+    return PARAM_BAD_USE;
   }
   else {
     char *enc = curl_easy_escape(NULL, postdata, (int)size);
@@ -985,7 +973,7 @@ static ParameterError set_data(cmdline_t cmd,
       return err;
 
     if(!postdata) {
-      /* no data from the file, point to a zero byte string to make this
+      /* no data from the file, point to a zero-length string to make this
          get sent as a POST anyway */
       postdata = curlx_strdup("");
       if(!postdata)
@@ -1036,8 +1024,11 @@ static ParameterError set_rate(const char *nextarg)
   if(denominator < 1)
     return PARAM_BAD_USE;
 
-  if(!curlx_str_single(&p, '/')) {
+  if(*p) {
     curl_off_t numunits;
+
+    if(curlx_str_single(&p, '/'))
+      return PARAM_BAD_NUMERIC;
 
     if(curlx_str_number(&p, &numunits, CURL_OFF_T_MAX))
       numunits = 1;
@@ -1150,7 +1141,7 @@ static ParameterError parse_url(struct OperationConfig *config,
       f = curlx_fopen(&nextarg[1], FOPEN_READTEXT);
     if(f) {
       curlx_dyn_init(&line, 8092);
-      while(my_get_line(f, &line, &error)) {
+      while(my_get_line(f, &line, &error, NULL)) {
         const char *ptr = curlx_dyn_ptr(&line);
         err = add_url(config, ptr, TRUE);
         if(err)
@@ -1309,7 +1300,7 @@ static ParameterError parse_header(struct OperationConfig *config,
       struct dynbuf line;
       bool error = FALSE;
       curlx_dyn_init(&line, 1024 * 100);
-      while(my_get_line(file, &line, &error)) {
+      while(my_get_line(file, &line, &error, NULL)) {
         const char *ptr = curlx_dyn_ptr(&line);
         err = add2list(cmd == C_PROXY_HEADER ? /* --proxy-header? */
                        &config->proxyheaders :
@@ -2708,7 +2699,8 @@ static ParameterError opt_string(struct OperationConfig *config,
     break;
   case C_TLS_MAX: /* --tls-max */
     err = str2tls_max(&config->ssl_version_max, nextarg);
-    if(!err && (config->ssl_version_max < config->ssl_version)) {
+    if(!err && config->ssl_version_max &&
+       (config->ssl_version_max < config->ssl_version)) {
       errorf("--tls-max set lower than minimum accepted version");
       err = PARAM_BAD_USE;
     }

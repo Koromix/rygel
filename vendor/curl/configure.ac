@@ -731,8 +731,6 @@ dnl **********************************************************************
 dnl Compilation based checks should not be done before this point.
 dnl **********************************************************************
 
-CURL_CHECK_WIN32_CRYPTO
-
 curl_cv_android='no'
 curl_cv_apple='no'
 case $host in
@@ -1459,10 +1457,10 @@ else
       LIBS="$ZLIB_LIBS $LIBS"
       CPPFLAGS="$CPPFLAGS `$PKGCONFIG --cflags zlib`"
       OPT_ZLIB=""
-      HAVE_LIBZ="1"
+      CURL_HAVE_ZLIB="1"
     fi
 
-    if test -z "$HAVE_LIBZ"; then
+    if test -z "$CURL_HAVE_ZLIB"; then
 
       dnl Check for the lib without setting any new path, since many
       dnl people have it in the default path
@@ -1470,7 +1468,7 @@ else
       AC_CHECK_LIB(z, inflateEnd,
         dnl libz found, set the variable
         [
-          HAVE_LIBZ="1"
+          CURL_HAVE_ZLIB="1"
           ZLIB_LIBS="-lz"
           LIBS="$ZLIB_LIBS $LIBS"
         ],
@@ -1491,13 +1489,13 @@ else
   AC_CHECK_HEADER(zlib.h,
     [
       dnl zlib.h was found
-      HAVE_ZLIB_H="1"
+      CURL_HAVE_ZLIB_H="1"
       dnl if the lib was not found already, try again with the new paths
-      if test "$HAVE_LIBZ" != "1"; then
+      if test "$CURL_HAVE_ZLIB" != "1"; then
         AC_CHECK_LIB(z, gzread,
           [
             dnl the lib was found!
-            HAVE_LIBZ="1"
+            CURL_HAVE_ZLIB="1"
             ZLIB_LIBS="-lz"
             LIBS="$ZLIB_LIBS $LIBS"
           ],
@@ -1514,26 +1512,26 @@ else
       LDFLAGS=$clean_LDFLAGS]
     )
 
-  if test "$HAVE_LIBZ" = "1" && test "$HAVE_ZLIB_H" != "1"; then
+  if test "$CURL_HAVE_ZLIB" = "1" && test "$CURL_HAVE_ZLIB_H" != "1"; then
     AC_MSG_WARN([configure found only the libz lib, not the header file!])
-    HAVE_LIBZ=""
+    CURL_HAVE_ZLIB=""
     CPPFLAGS=$clean_CPPFLAGS
     LDFLAGS=$clean_LDFLAGS
     LIBS=$clean_LIBS
     ZLIB_LIBS=""
-  elif test "$HAVE_LIBZ" != "1" && test "$HAVE_ZLIB_H" = "1"; then
+  elif test "$CURL_HAVE_ZLIB" != "1" && test "$CURL_HAVE_ZLIB_H" = "1"; then
     AC_MSG_WARN([configure found only the libz header file, not the lib!])
     CPPFLAGS=$clean_CPPFLAGS
     LDFLAGS=$clean_LDFLAGS
     LIBS=$clean_LIBS
     ZLIB_LIBS=""
-  elif test "$HAVE_LIBZ" = "1" && test "$HAVE_ZLIB_H" = "1"; then
+  elif test "$CURL_HAVE_ZLIB" = "1" && test "$CURL_HAVE_ZLIB_H" = "1"; then
     dnl both header and lib were found!
-    AC_SUBST(HAVE_LIBZ)
-    AC_DEFINE(HAVE_LIBZ, 1, [if zlib is available])
+    AC_SUBST(CURL_HAVE_ZLIB)
+    AC_DEFINE(CURL_HAVE_ZLIB, 1, [if zlib is available])
     LIBS="$ZLIB_LIBS $clean_LIBS"
 
-    dnl replace 'HAVE_LIBZ' in the automake makefile.ams
+    dnl replace 'CURL_HAVE_ZLIB' in the automake makefile.ams
     AMFIXLIB="1"
     AC_MSG_NOTICE([found both libz and libz.h header])
     dnl Android does not provide zlib.pc
@@ -1545,7 +1543,7 @@ else
 fi
 
 dnl set variable for use in automakefile(s)
-AM_CONDITIONAL(HAVE_LIBZ, test "$AMFIXLIB" = "1")
+AM_CONDITIONAL(CURL_HAVE_ZLIB, test "$AMFIXLIB" = "1")
 AC_SUBST(ZLIB_LIBS)
 
 dnl **********************************************************************
@@ -2124,20 +2122,17 @@ CURL_WITH_WOLFSSL
 CURL_WITH_RUSTLS
 CURL_WITH_APPLE_SECTRUST
 
-dnl link required libraries for USE_WIN32_CRYPTO or SCHANNEL_ENABLED
-if test "$USE_WIN32_CRYPTO" = "1" || test "$SCHANNEL_ENABLED" = "1"; then
-  LIBS="-ladvapi32 -lcrypt32 $LIBS"
-fi
-
 if test "$curl_cv_native_windows" = "yes"; then
-  dnl for BCryptGenRandom()
+  dnl link required libraries for cert/crypto functions
+  if test "$curl_cv_winuwp" != "yes" || test "$SCHANNEL_ENABLED" = "1"; then
+    LIBS="-lcrypt32 $LIBS"
+  fi
   LIBS="-lbcrypt $LIBS"
 fi
 
 case "x$SSL_DISABLED$OPENSSL_ENABLED$GNUTLS_ENABLED$MBEDTLS_ENABLED$WOLFSSL_ENABLED$SCHANNEL_ENABLED$RUSTLS_ENABLED" in
   x)
-    AC_MSG_ERROR([TLS not detected, cannot build with HTTPS, FTPS, NTLM and more.
-Use --with-openssl, --with-gnutls, --with-wolfssl, --with-mbedtls, --with-schannel, --with-amissl or --with-rustls to address this.])
+    AC_MSG_ERROR([TLS not detected. Use --with-openssl, --with-gnutls, --with-wolfssl, --with-mbedtls, --with-schannel, --with-amissl or --with-rustls to address this.])
     ;;
   x1)
     dnl one SSL backend is enabled
@@ -2212,7 +2207,8 @@ dnl ----------------------
 dnl check unsafe CA search
 dnl ----------------------
 
-if test "$curl_cv_native_windows" = "yes"; then
+dnl Only used when safe CA search is disabled
+if test "$curl_cv_native_windows" = "yes" && test "$curl_cv_winuwp" != "yes"; then
   ca_search=1
   AC_MSG_CHECKING([whether to enable unsafe CA bundle search in PATH on Windows])
   AC_ARG_ENABLE(ca-search,
@@ -4015,7 +4011,6 @@ AC_CHECK_HEADERS(
   netinet/in.h \
   netinet/in6.h \
   sys/un.h \
-  linux/tcp.h \
   netinet/tcp.h \
   netinet/udp.h \
   netinet/ip.h \
@@ -4224,7 +4219,6 @@ if test "$curl_cv_apple" != "yes"; then
   dnl Apple SDK <27 do not offer pipe2(), but the iPhone Simulator-specific
   dnl /usr/lib/system/libsystem_sim_kernel.dylib exports it. To avoid false
   dnl detection, omit this feature check for Apple targets.
-  dnl For 27+, detection is done in-source.
   AC_CHECK_FUNCS([\
     pipe2 \
   ])
@@ -4244,7 +4238,11 @@ if test "$curl_cv_native_windows" != "yes"; then
 
   CURL_CHECK_FUNC_MEMSET_S
   if test "$curl_cv_func_memset_s" = "no"; then
-    AC_CHECK_FUNCS([memset_explicit])
+    dnl Use complex detection to avoid misdetection on old Linux.
+    CURL_CHECK_FUNC_EXPLICIT_BZERO
+    if test "$curl_cv_func_explicit_bzero" = "no"; then
+      AC_CHECK_FUNCS([memset_explicit])
+    fi
   fi
 fi
 
@@ -4602,26 +4600,6 @@ fi
 if test "$want_httpsig" != "yes"; then
   AC_DEFINE(CURL_DISABLE_HTTPSIG, 1, [to disable HTTP Message Signatures support])
 fi
-
-dnl ************************************************************
-dnl disable NTLM support
-dnl
-AC_MSG_CHECKING([whether to support NTLM])
-AC_ARG_ENABLE(ntlm,
-AS_HELP_STRING([--enable-ntlm],[Enable NTLM support])
-AS_HELP_STRING([--disable-ntlm],[Disable NTLM support]),
-[ case "$enableval" in
-  yes)
-    AC_MSG_RESULT(yes)
-    AC_DEFINE(CURL_ENABLE_NTLM, 1, [enable NTLM support])
-    CURL_ENABLE_NTLM=1
-    ;;
-  *)
-    AC_MSG_RESULT(no)
-    ;;
-  esac ],
-    AC_MSG_RESULT(no)
-)
 
 dnl ************************************************************
 dnl disable Unix domain sockets support
@@ -5164,7 +5142,9 @@ while test -n "$1"; do
   shift
 done
 LIBCURL_PC_LDFLAGS_PRIVATE="$LIBCURL_PC_LDFLAGS_PRIVATE $LDFLAGSPC"
+LIBCURL_PC_LDFLAGS_PRIVATE=`echo $LIBCURL_PC_LDFLAGS_PRIVATE | tr ' ' '\012' | uniq | tr '\012' ' '`
 LIBCURL_PC_LIBS_PRIVATE="$LIBS$PTHREAD"
+LIBCURL_PC_LIBS_PRIVATE=`echo $LIBCURL_PC_LIBS_PRIVATE | tr ' ' '\012' | uniq | tr '\012' ' '`
 
 AC_SUBST(LIBCURL_PC_LDFLAGS_PRIVATE)
 AC_SUBST(LIBCURL_PC_LIBS_PRIVATE)
@@ -5227,7 +5207,7 @@ fi
 if test "$USE_UNIX_SOCKETS" = "1"; then
   SUPPORT_FEATURES="$SUPPORT_FEATURES UnixSockets"
 fi
-if test "$HAVE_LIBZ" = "1"; then
+if test "$CURL_HAVE_ZLIB" = "1"; then
   SUPPORT_FEATURES="$SUPPORT_FEATURES libz"
 fi
 if test "$HAVE_BROTLI" = "1"; then
@@ -5278,23 +5258,6 @@ fi
 
 if test "$CURL_DISABLE_KERBEROS_AUTH" != "1" && (test "$HAVE_GSSAPI" = "1" || test "$USE_WINDOWS_SSPI" = "1"); then
   SUPPORT_FEATURES="$SUPPORT_FEATURES Kerberos"
-fi
-
-use_curl_ntlm_core=no
-
-if test "$CURL_ENABLE_NTLM" = "1"; then
-  if test "$HAVE_DES_ECB_ENCRYPT" = "1" ||
-     test "$GNUTLS_ENABLED" = "1" ||
-     test "$USE_WIN32_CRYPTO" = "1" ||
-     test "$HAVE_WC_DES_ECBENCRYPT" = "1" ||
-     test "$HAVE_MBEDTLS_DES_CRYPT_ECB" = "1"; then
-    use_curl_ntlm_core=yes
-  fi
-
-  if test "$use_curl_ntlm_core" = "yes" ||
-     test "$USE_WINDOWS_SSPI" = "1"; then
-    SUPPORT_FEATURES="$SUPPORT_FEATURES NTLM"
-  fi
 fi
 
 if test "$USE_NGHTTP2" = "1"; then

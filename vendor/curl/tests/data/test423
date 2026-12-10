@@ -4,10 +4,10 @@
 <keywords>
 -w
 --write-out
+--path-as-is
 </keywords>
 </info>
 
-# Server-side
 <reply>
 <data crlf="headers" nocheck="yes">
 HTTP/1.1 200 OK
@@ -24,7 +24,6 @@ Funny-head: yesyes
 </data>
 </reply>
 
-# Client-side
 <client>
 <server>
 http
@@ -36,18 +35,20 @@ http
 "http://uuuu:pppp@%HOSTIP:%HTTPPORT/%TESTNUMBER?qqqq#ffff"
 "h55p://hello2000:1/%TESTNUMBER?qqqq#ffff"
 "local host"
-"http://u22u:p22p@%HOSTIP:%HTTPPORT/%TESTNUMBER?qqqq#ffff"
+"http://u22u:p22p@%HOSTIP:%HTTPPORT/one/./two/../%TESTNUMBER?qqqq#ffff"
 -w '%{url.host}+%{url.path}+%{url.scheme}+%{url.user}+%{url.password}+%{url.port}+%{url.query}+%{url.fragment}\n'
+--next --path-as-is "http://%HOSTIP:%HTTPPORT/one/./two/../%TESTNUMBER"
+-w '%{url.path} %{urle.path}\n'
 </command>
 </client>
 
-# Verify data after the test has been "shot"
 <verify>
 <stdout>
 %HOSTIP+/%TESTNUMBER+http+uuuu+pppp+%HTTPPORT+qqqq+ffff
 hello2000+/%TESTNUMBER+h55p+++1+qqqq+ffff
 +++++++
-%HOSTIP+/%TESTNUMBER+http+u22u+p22p+%HTTPPORT+qqqq+ffff
+%HOSTIP+/one/%TESTNUMBER+http+u22u+p22p+%HTTPPORT+qqqq+ffff
+/one/./two/../%TESTNUMBER /one/./two/../%TESTNUMBER
 </stdout>
 </verify>
 </testcase>

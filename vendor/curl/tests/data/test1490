@@ -8,16 +8,15 @@ FILE
 
 # no Server-side
 
-# Client-side
 <client>
 <server>
 file
 </server>
 <name>
-"upload" with file:// overwriting existing
+file:// upload overwrites existing file despite a speed limit
 </name>
 <command option="no-include">
-file://localhost%FILE_PWD/%LOGDIR/result%TESTNUMBER.txt -T %LOGDIR/upload%TESTNUMBER.txt
+file://localhost%FILE_PWD/%LOGDIR/result%TESTNUMBER.txt -T %LOGDIR/upload%TESTNUMBER.txt --limit-rate 1
 </command>
 <file name="%LOGDIR/upload%TESTNUMBER.txt">
 data
@@ -31,7 +30,6 @@ already existing
 </file2>
 </client>
 
-# Verify data after the test has been "shot"
 <verify>
 <file name="%LOGDIR/result%TESTNUMBER.txt">
 data

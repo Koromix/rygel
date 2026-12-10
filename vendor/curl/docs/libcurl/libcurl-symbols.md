@@ -528,7 +528,7 @@ Introduced in 7.10. See curl_version_info(3).
 Introduced in 7.56.0. See curl_version_info(3).
 
 ## CURL_VERSION_NTLM
-Introduced in 7.10.6. See curl_version_info(3).
+Introduced in 7.10.6. Deprecated since 8.23.0.
 
 ## CURL_VERSION_NTLM_WB
 Introduced in 7.22.0. Deprecated since 8.8.0.
@@ -630,7 +630,7 @@ Introduced in 7.38.0. See CURLOPT_HTTPAUTH(3).
 Introduced in 7.10.6. See CURLOPT_HTTPAUTH(3).
 
 ## CURLAUTH_NTLM
-Introduced in 7.10.6. See CURLOPT_HTTPAUTH(3).
+Introduced in 7.10.6. Deprecated since 8.23.0.
 
 ## CURLAUTH_NTLM_WB
 Introduced in 7.22.0. Deprecated since 8.8.0.

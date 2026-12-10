@@ -279,7 +279,7 @@ number and instead returns `<data1>`. If `<data1>` contains keyword
 auth tests and similar.
 
 `sendzero=yes` means that the (FTP) server "sends" the data even if the size
-is zero bytes. Used to verify curl's behavior on zero bytes transfers.
+is zero bytes. Used to verify curl's behavior on zero-length transfers.
 
 `nonewline=yes` means that the last byte (the trailing newline character)
 should be cut off from the data before sending or comparing it.
@@ -303,8 +303,6 @@ Send back this contents instead of the `<data>` one. The `NUM` is set by:
 - The test number in the request line is >10000 and this is the remainder of
   [test case number]%10000.
 - The request was HTTP and included digest details, which adds 1000 to `NUM`
-- If an HTTP request is NTLM type-1, it adds 1001 to `NUM`
-- If an HTTP request is NTLM type-3, it adds 1002 to `NUM`
 - If an HTTP request is Basic and `NUM` is already >=1000, it adds 1 to `NUM`
 - If an HTTP request is Negotiate, `NUM` gets incremented by one for each
   request with Negotiate authorization header on the same test case.
@@ -416,6 +414,11 @@ issue.
 `writedelay: [secs]` delay this amount between reply packets (each packet
   being 512 bytes payload)
 
+`oacktsize: [num]` send an `OACK` with this `tsize` value before the data
+
+`repeatoack: [tsize]` negotiate 8-byte blocks for an upload and return the
+given transfer size. Repeat the `OACK` before sending ACK 1 and ACK 2.
+
 ### `<dns>`
 
 Commands for the test DNS server.
@@ -509,6 +512,7 @@ Features testable here are:
 - `large-size` - size_t is larger than 32-bit
 - `libssh2`
 - `libssh`
+- `libssh-aio` - a libssh version with asynch I/O support
 - `badlibssh` - libssh configuration incompatible with the test suite
 - `libz`
 - `local-http` - the HTTP server runs on 127.0.0.1
@@ -518,8 +522,6 @@ Features testable here are:
 - `netrc`
 - `nghttpx`
 - `nghttpx-h3`
-- `NTLM`
-- `NTLM_WB`
 - `OpenSSL`
 - `override-dns` - this build can use a "fake" DNS server
 - `parsedate`

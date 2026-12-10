@@ -576,6 +576,7 @@ CURL_CA_BUNDLE = @CURL_CA_BUNDLE@
 CURL_CA_EMBED = @CURL_CA_EMBED@
 CURL_CFLAG_EXTRAS = @CURL_CFLAG_EXTRAS@
 CURL_CPP = @CURL_CPP@
+CURL_HAVE_ZLIB = @CURL_HAVE_ZLIB@
 CURL_LIBCURL_VERSIONED_SYMBOLS_PREFIX = @CURL_LIBCURL_VERSIONED_SYMBOLS_PREFIX@
 CURL_LIBCURL_VERSIONED_SYMBOLS_SONAME = @CURL_LIBCURL_VERSIONED_SYMBOLS_SONAME@
 CURL_NETWORK_AND_TIME_LIBS = @CURL_NETWORK_AND_TIME_LIBS@
@@ -601,7 +602,6 @@ FISH_FUNCTIONS_DIR = @FISH_FUNCTIONS_DIR@
 GCOV = @GCOV@
 GREP = @GREP@
 H2O = @H2O@
-HAVE_LIBZ = @HAVE_LIBZ@
 HTTPD = @HTTPD@
 HTTPD_NGHTTPX = @HTTPD_NGHTTPX@
 INSTALL = @INSTALL@
@@ -3055,23 +3055,23 @@ uninstall-am: uninstall-binPROGRAMS
 
 # This generates the tool_hugehelp.c file in both uncompressed and
 # compressed formats.
-@HAVE_LIBZ_TRUE@@PERL_TRUE@@USE_MANUAL_TRUE@$(HUGE): $(ASCIIPAGE) $(MKHELP)
-@HAVE_LIBZ_TRUE@@PERL_TRUE@@USE_MANUAL_TRUE@	$(HUGECMD)(                                                \
-@HAVE_LIBZ_TRUE@@PERL_TRUE@@USE_MANUAL_TRUE@	echo '/* !checksrc! disable COPYRIGHT all */' > $(HUGE);   \
-@HAVE_LIBZ_TRUE@@PERL_TRUE@@USE_MANUAL_TRUE@	echo '/* !checksrc! disable INCLUDEDUP all */' >> $(HUGE); \
-@HAVE_LIBZ_TRUE@@PERL_TRUE@@USE_MANUAL_TRUE@	echo '/* !checksrc! disable LONGLINE all */' >> $(HUGE);   \
-@HAVE_LIBZ_TRUE@@PERL_TRUE@@USE_MANUAL_TRUE@	echo '#include "tool_setup.h"' >> $(HUGE);                 \
-@HAVE_LIBZ_TRUE@@PERL_TRUE@@USE_MANUAL_TRUE@	echo '#ifndef HAVE_LIBZ' >> $(HUGE);                       \
-@HAVE_LIBZ_TRUE@@PERL_TRUE@@USE_MANUAL_TRUE@	@PERL@ $(MKHELP) < $(ASCIIPAGE) >> $(HUGE);                \
-@HAVE_LIBZ_TRUE@@PERL_TRUE@@USE_MANUAL_TRUE@	echo '#else' >> $(HUGE);                                   \
-@HAVE_LIBZ_TRUE@@PERL_TRUE@@USE_MANUAL_TRUE@	@PERL@ $(MKHELP) -c < $(ASCIIPAGE) >> $(HUGE);             \
-@HAVE_LIBZ_TRUE@@PERL_TRUE@@USE_MANUAL_TRUE@	echo '#endif /* HAVE_LIBZ */' >> $(HUGE) )
+@CURL_HAVE_ZLIB_TRUE@@PERL_TRUE@@USE_MANUAL_TRUE@$(HUGE): $(ASCIIPAGE) $(MKHELP)
+@CURL_HAVE_ZLIB_TRUE@@PERL_TRUE@@USE_MANUAL_TRUE@	$(HUGECMD)(                                                \
+@CURL_HAVE_ZLIB_TRUE@@PERL_TRUE@@USE_MANUAL_TRUE@	echo '/* !checksrc! disable COPYRIGHT all */' > $(HUGE);   \
+@CURL_HAVE_ZLIB_TRUE@@PERL_TRUE@@USE_MANUAL_TRUE@	echo '/* !checksrc! disable INCLUDEDUP all */' >> $(HUGE); \
+@CURL_HAVE_ZLIB_TRUE@@PERL_TRUE@@USE_MANUAL_TRUE@	echo '/* !checksrc! disable LONGLINE all */' >> $(HUGE);   \
+@CURL_HAVE_ZLIB_TRUE@@PERL_TRUE@@USE_MANUAL_TRUE@	echo '#include "tool_setup.h"' >> $(HUGE);                 \
+@CURL_HAVE_ZLIB_TRUE@@PERL_TRUE@@USE_MANUAL_TRUE@	echo '#ifndef CURL_HAVE_ZLIB' >> $(HUGE);                  \
+@CURL_HAVE_ZLIB_TRUE@@PERL_TRUE@@USE_MANUAL_TRUE@	@PERL@ $(MKHELP) < $(ASCIIPAGE) >> $(HUGE);                \
+@CURL_HAVE_ZLIB_TRUE@@PERL_TRUE@@USE_MANUAL_TRUE@	echo '#else' >> $(HUGE);                                   \
+@CURL_HAVE_ZLIB_TRUE@@PERL_TRUE@@USE_MANUAL_TRUE@	@PERL@ $(MKHELP) -c < $(ASCIIPAGE) >> $(HUGE);             \
+@CURL_HAVE_ZLIB_TRUE@@PERL_TRUE@@USE_MANUAL_TRUE@	echo '#endif /* CURL_HAVE_ZLIB */' >> $(HUGE) )
 # This generates the tool_hugehelp.c file uncompressed only
-@HAVE_LIBZ_FALSE@@PERL_TRUE@@USE_MANUAL_TRUE@$(HUGE): $(ASCIIPAGE) $(MKHELP)
-@HAVE_LIBZ_FALSE@@PERL_TRUE@@USE_MANUAL_TRUE@	$(HUGECMD)(                                                \
-@HAVE_LIBZ_FALSE@@PERL_TRUE@@USE_MANUAL_TRUE@	echo '/* !checksrc! disable COPYRIGHT all */' > $(HUGE);   \
-@HAVE_LIBZ_FALSE@@PERL_TRUE@@USE_MANUAL_TRUE@	echo '#include "tool_setup.h"' >> $(HUGE);                 \
-@HAVE_LIBZ_FALSE@@PERL_TRUE@@USE_MANUAL_TRUE@	@PERL@ $(MKHELP) < $(ASCIIPAGE) >> $(HUGE) )
+@CURL_HAVE_ZLIB_FALSE@@PERL_TRUE@@USE_MANUAL_TRUE@$(HUGE): $(ASCIIPAGE) $(MKHELP)
+@CURL_HAVE_ZLIB_FALSE@@PERL_TRUE@@USE_MANUAL_TRUE@	$(HUGECMD)(                                                \
+@CURL_HAVE_ZLIB_FALSE@@PERL_TRUE@@USE_MANUAL_TRUE@	echo '/* !checksrc! disable COPYRIGHT all */' > $(HUGE);   \
+@CURL_HAVE_ZLIB_FALSE@@PERL_TRUE@@USE_MANUAL_TRUE@	echo '#include "tool_setup.h"' >> $(HUGE);                 \
+@CURL_HAVE_ZLIB_FALSE@@PERL_TRUE@@USE_MANUAL_TRUE@	@PERL@ $(MKHELP) < $(ASCIIPAGE) >> $(HUGE) )
 @PERL_FALSE@@USE_MANUAL_TRUE@$(HUGE):
 @PERL_FALSE@@USE_MANUAL_TRUE@	$(HUGECMD)(                                                \
 @PERL_FALSE@@USE_MANUAL_TRUE@	if test ! -f "$(srcdir)/$(HUGE)"; then                     \

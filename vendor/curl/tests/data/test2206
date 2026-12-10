@@ -7,7 +7,6 @@ MQTT SUBSCRIBE
 </keywords>
 </info>
 
-# Server-side
 <reply>
 <data nocheck="yes">
 hello
@@ -23,7 +22,6 @@ PINGRESP-as-CONNACK TRUE
 </servercmd>
 </reply>
 
-# Client-side
 <client>
 <features>
 mqtt
@@ -32,14 +30,13 @@ mqtt
 mqtt
 </server>
 <name>
-MQTT reject PINGRESP with nonzero remaining_length in place of CONNACK
+MQTT reject PINGRESP with remaining_length != 0 in place of CONNACK
 </name>
 <command option="binary-trace">
 mqtt://%HOSTIP:%MQTTPORT/%TESTNUMBER
 </command>
 </client>
 
-# Verify data after the test has been "shot"
 <verify>
 # Strip out the random part of the client id from the CONNECT message
 # before comparison

@@ -236,15 +236,14 @@ static CURLcode ssh_setopts(struct OperationConfig *config, CURL *curl)
           return CURLE_OUT_OF_MEMORY;
       }
       else if(!config->hostpubmd5 && !config->hostpubsha256) {
-        /* couldn't find an existing one, instead set one that MIGHT work as
-           we don't verify the host using other means */
+        /* could not find an existing one, instead set one that MIGHT work as
+           we do not verify the host using other means */
         struct dynbuf k;
         char *home = getenv("HOME");
         curlx_dyn_init(&k, 256);
 
         /* If the HOME environment variable is missing this renders a path
-           that is likely to not work but the HOME one also does not exist!
-        */
+           that is likely to not work but the HOME one also does not exist! */
         result = curlx_dyn_addf(&k,
                                 "%s" DIR_CHAR ".ssh" DIR_CHAR "known_hosts",
                                 home ? home : "");
@@ -636,7 +635,7 @@ static CURLcode httpsig_setopts(struct OperationConfig *config, CURL *curl)
           errorf("httpsig: key file '%s' is empty", &config->httpsig_key[1]);
           return CURLE_BAD_FUNCTION_ARGUMENT;
         }
-        /* can't use the MY_SETOPT_STR() macro here since it returns on error
+        /* cannot use the MY_SETOPT_STR() macro here since it returns on error
            and we must free the hexdata */
         result = my_setopt_str(curl, CURLOPT_HTTPSIG_KEY, hexdata);
         curlx_safefree(hexdata);
@@ -668,6 +667,9 @@ static CURLcode http_setopts(struct OperationConfig *config, CURL *curl,
 {
   CURLcode result = CURLE_OK;
   long postRedir = 0;
+
+  if(config->hsts)
+    MY_SETOPT_STR(curl, CURLOPT_HSTS, config->hsts);
 
   if(use_proto != proto_http && use_proto != proto_https)
     return CURLE_OK;
@@ -709,9 +711,6 @@ static CURLcode http_setopts(struct OperationConfig *config, CURL *curl,
 
   if(config->altsvc)
     MY_SETOPT_STR(curl, CURLOPT_ALTSVC, config->altsvc);
-
-  if(config->hsts)
-    MY_SETOPT_STR(curl, CURLOPT_HSTS, config->hsts);
 
   if(config->expect100timeout_ms > 0)
     my_setopt_long(curl, CURLOPT_EXPECT_100_TIMEOUT_MS,

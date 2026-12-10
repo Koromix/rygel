@@ -206,25 +206,36 @@ static CURLcode test_unit1675(const char *arg)
     };
     static const struct ipv6_test tests[] = {
       { "[::1]", "[::1]", NULL },
+      { "[::ffff:7f00:1]", "[::ffff:127.0.0.1]", NULL },
+      { "[0:0:0:0:0:ffff:7f00:1]", "[::ffff:127.0.0.1]", NULL },
+      { "[1::2:3:4:5:6:7]", "[1:0:2:3:4:5:6:7]", NULL },
+      { "[::a:b]", "[::0.10.0.11]", NULL },
       { "[fe80::1%eth0]", "[fe80::1]", "eth0" },
-      { "[fe80::1%25eth0]", "[fe80::1]", "eth0" },
+      { "[fe80:0:0::1%eth0]", "[fe80::1]", "eth0" },
+      { "[ac1d:ba17:cafe:deb7:ea57:face:f157:51de%ethethethethet0]",
+        "[ac1d:ba17:cafe:deb7:ea57:face:f157:51de]", "ethethethethet0" },
+      { "[fe80::1%25eth0]", "[fe80::1]", "25eth0" },
       { "[::1", NULL, NULL }, /* missing bracket */
+      { "[::1@", NULL, NULL }, /* wrong closing character */
+      { "[fe80::1%eth0]@example.com]", NULL, NULL }, /* trailing data */
       { "[]", NULL, NULL }, /* empty */
     };
 
     for(i = 0; i < CURL_ARRAYSIZE(tests); i++) {
       CURLUcode uc;
       char hostname[256];
+      struct dynbuf host;
       memset(&u, 0, sizeof(u));
+      curlx_dyn_init(&host, MAX_IPADR_LEN + 2);
       curlx_strcopy(hostname, sizeof(hostname),
                     tests[i].in, strlen(tests[i].in));
-      uc = ipv6_parse(&u, hostname, strlen(hostname));
+      uc = ipv6_parse(&u, hostname, strlen(hostname), &host);
       if(tests[i].out_host) {
-        if(uc || strcmp(hostname, tests[i].out_host)) {
+        if(uc || strcmp(curlx_dyn_ptr(&host), tests[i].out_host)) {
           curl_mfprintf(stderr, "ipv6_parse('%s') host failed:"
                         " expected '%s', got '%s'\n",
                         tests[i].in, tests[i].out_host,
-                        uc ? "error" : hostname);
+                        uc ? "error" : curlx_dyn_ptr(&host));
           fails++;
         }
         if(!uc && tests[i].out_zone &&
@@ -241,7 +252,7 @@ static CURLcode test_unit1675(const char *arg)
                       tests[i].in);
         fails++;
       }
-      curlx_free(u.host);
+      curlx_dyn_free(&host);
       curlx_free(u.zoneid);
     }
     abort_if(fails, "ipv6_parse tests failed");

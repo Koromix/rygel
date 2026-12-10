@@ -103,7 +103,7 @@ class NghttpxUtil:
             cls.CMD = cmd
             cls.CAN_ECH = False
             for line in p.stdout.splitlines(keepends=False):
-                if re.search(r'--ech-config-file', line):
+                if '--ech-config-file' in line:
                     cls.CAN_ECH = True
                     break
         return cls.CAN_ECH
@@ -180,6 +180,7 @@ class EnvConfig:
         self.curl_override_dns = 'override-dns: ON' in p.stdout
         self.curl_resolv_threaded = 'resolv-threaded: ON' in p.stdout
         self.curl_can_doh = 'DoH: ON' in p.stdout
+        self.curl_has_sha256 = 'sha256: ON' in p.stdout
 
         self.ports = {}
 
@@ -234,21 +235,24 @@ class EnvConfig:
                 ],
             ),
             CertificateSpec(
-                name='embedded-zero',
-                domains=[f'{self.domain1}\0actually.{self.domain2}'],
-                key_type='rsa2048',
+                name="embedded-zero",
+                domains=[f"{self.domain1}\0actually.{self.domain2}"],
+                key_type="rsa2048",
             ),
             CertificateSpec(
-                name='embedded-zero-wildcard',
-                domains=[f'*.{self.tld}\0actually.{self.domain2}'],
-                key_type='rsa2048',
+                name="embedded-zero-wildcard",
+                domains=[f"*.{self.tld}\0actually.{self.domain2}"],
+                key_type="rsa2048",
+            ),
+            CertificateSpec(
+                name="domain-in-common-name-only",
+                domains=[self.domain1],
+                key_type="rsa2048",
+                domain_in_common_name_only=True,
             ),
         ]
 
-        if "OPENSSL" in os.environ:
-            self.openssl = os.environ["OPENSSL"]
-        else:
-            self.openssl = "openssl"
+        self.openssl = os.environ.get("OPENSSL", "openssl")
         self.openssl_ech = False
         p = subprocess.run(
             args=[self.openssl, "version"], capture_output=True, text=True, check=False
@@ -640,6 +644,10 @@ class Env:
         return cls.CONFIG.curl_can_doh
 
     @classmethod
+    def curl_has_sha256(cls) -> bool:
+        return cls.CONFIG.curl_has_sha256
+
+    @classmethod
     def curl_can_early_data(cls) -> bool:
         if cls.curl_uses_lib('gnutls'):
             return cls.curl_lib_version_at_least('gnutls', '3.7.2')
@@ -652,27 +660,30 @@ class Env:
     @classmethod
     def http_protos(cls) -> List[str]:
         # http protocols we can test
+        protos = ['http/1.1']
         if cls.have_h2_curl():
-            if cls.have_h3():
-                return ["http/1.1", "h2", "h3"]
-            return ["http/1.1", "h2"]
-        return ["http/1.1"]
+            protos.append('h2')
+        if cls.have_h3():
+            protos.append('h3')
+        return protos
 
     @classmethod
     def http_h1_h2_protos(cls) -> List[str]:
         # http 1+2 protocols we can test
+        protos = ['http/1.1']
         if cls.have_h2_curl():
-            return ["http/1.1", "h2"]
-        return ["http/1.1"]
+            protos.append('h2')
+        return protos
 
     @classmethod
     def http_mplx_protos(cls) -> List[str]:
         # http multiplexing protocols we can test
+        protos = []
         if cls.have_h2_curl():
-            if cls.have_h3():
-                return ["h2", "h3"]
-            return ["h2"]
-        return []
+            protos.append('h2')
+        if cls.have_h3():
+            protos.append('h3')
+        return protos
 
     @classmethod
     def have_h3(cls) -> bool:
@@ -739,7 +750,7 @@ class Env:
             Env.CONFIG = env_config
         self._verbose = pytestconfig.option.verbose if pytestconfig is not None else 0
         self._ca = None
-        self._test_timeout = 300.0 if self._verbose > 1 else 60.0  # seconds
+        self._test_timeout: Optional[float] = 300.0 if self._verbose > 1 else 60.0  # seconds
 
     def issue_certs(self):
         if self._ca is None:
@@ -753,16 +764,17 @@ class Env:
                 )
                 self._ca.issue_certs(self.CONFIG.cert_specs)
                 if self.have_openssl():
+                    assert self.openssl
                     self._ca.create_hashdir(self.openssl)
-                if self.have_openssl_ech():
-                    for domain in [self.domain1, self.domain2]:
-                        p = subprocess.run(args=[
-                            self.openssl, 'ech',
-                            '-out', os.path.join(ca_dir, f'{domain}.echconfig'),
-                            '-public_name', f'public.{domain}'
-                        ], capture_output=True, text=True, check=True)
-                        if p.returncode != 0:
-                            raise EnvError(f"Error generating ECHConfig for {domain}")
+                    if self.have_openssl_ech():
+                        for domain in [self.domain1, self.domain2]:
+                            p = subprocess.run(args=[
+                                self.openssl, 'ech',
+                                '-out', os.path.join(ca_dir, f'{domain}.echconfig'),
+                                '-public_name', f'public.{domain}'
+                            ], capture_output=True, text=True, check=True)
+                            if p.returncode != 0:
+                                raise EnvError(f"Error generating ECHConfig for {domain}")
 
     def setup(self):
         os.makedirs(self.gen_dir, exist_ok=True)

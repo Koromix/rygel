@@ -153,6 +153,12 @@ struct clearurlcase {
 };
 
 static const struct testcase get_parts_list[] = {
+  { "https://@example.com",
+    "https |  | [12] | [13] | example.com | [15] | / | [16] | [17]",
+    0, CURLU_URLENCODE, CURLUE_OK },
+  { "https://@example.com",
+    "https |  | [12] | [13] | example.com | [15] | / | [16] | [17]",
+    0, 0, CURLUE_OK },
   /* backslash mistakes */
   {"http:\\\\hostname", "",
    CURLU_GUESS_SCHEME, 0, CURLUE_BACKSLASH },
@@ -187,8 +193,14 @@ static const struct testcase get_parts_list[] = {
   {"https://[::FFFF:7f00:0001]:1234",
    "https | [11] | [12] | [13] | [::ffff:127.0.0.1] | 1234 "
    "| / | [16] | [17]", CURLU_DEFAULT_SCHEME, 0, CURLUE_OK},
+  {"https://[::ffff:7f00:1]:1234",
+   "https | [11] | [12] | [13] | [::ffff:127.0.0.1] | 1234 "
+   "| / | [16] | [17]", 0, 0, CURLUE_OK},
   {"https://[%3A%3A13%2e1%2e68%2e3%25eth0]:1234",
    "https | [11] | [12] | [13] | [::13.1.68.3] eth0 | 1234 "
+   "| / | [16] | [17]", CURLU_DEFAULT_SCHEME, 0, CURLUE_OK},
+  {"https://[%3A%3A13%2e1%2e68%2e3%2525eth0]:1234",
+   "https | [11] | [12] | [13] | [::13.1.68.3] 25eth0 | 1234 "
    "| / | [16] | [17]", CURLU_DEFAULT_SCHEME, 0, CURLUE_OK},
   {"https://[0:0:0:0:0:0:0d01:4403]:1234",
    "https | [11] | [12] | [13] | [::13.1.68.3] | 1234 "
@@ -329,6 +341,11 @@ static const struct testcase get_parts_list[] = {
   { "https://www.r\xc3\xa4ksm\xc3\xb6rg\xc3\xa5s.se",
     "https | [11] | [12] | [13] | www.r\xc3\xa4ksm\xc3\xb6rg\xc3\xa5s.se | "
     "[15] | / | [16] | [17]", 0, CURLU_PUNY2IDN, CURLUE_OK },
+  /* U+FF20 FULLWIDTH COMMERCIAL AT, decodes to '@' */
+  { "https://trusted.example\xef\xbc\xa0"
+    "evil.example/x",
+    "https | [11] | [12] | [13] | [21] | "
+    "[15] | /x | [16] | [17]", 0, CURLU_PUNYCODE, CURLUE_OK },
 #else
   { "https://r\xc3\xa4ksm\xc3\xb6rg\xc3\xa5s.se",
     "https | [11] | [12] | [13] | [30] | [15] | / | [16] | [17]",
@@ -553,6 +570,14 @@ static const struct testcase get_parts_list[] = {
   {"imap://user:pass;option@server/path",
    "imap | user | pass | option | server | [15] | /path | [16] | [17]",
    0, 0, CURLUE_OK},
+  /* with the options first, the password can have a semicolon */
+  {"imap://user;option:pa;ss@server/path",
+   "imap | user | pa;ss | option | server | [15] | /path | [16] | [17]",
+   0, 0, CURLUE_OK},
+  /* the URL that curl_url_get() returns for that has the same parts */
+  {"imap://user:pa%3Bss;option@server/path",
+   "imap | user | pa;ss | option | server | [15] | /path | [16] | [17]",
+   0, CURLU_URLDECODE, CURLUE_OK},
   {"http://user:pass;option@server/path",
    "http | user | pass;option | [13] | server | [15] | /path | [16] | [17]",
    0, 0, CURLUE_OK},
@@ -973,6 +998,9 @@ static const struct urltestcase get_url_list[] = {
   {"https://[fe80::20c:29ff:fe9c:409b%eth0]:1234",
    "https://[fe80::20c:29ff:fe9c:409b%25eth0]:1234/",
    0, 0, CURLUE_OK},
+  {"https://[FE80::20C:29FF:FE9C:409B%eth0]:1234",
+   "https://[fe80::20c:29ff:fe9c:409b%25eth0]:1234/",
+   0, 0, CURLUE_OK},
   {"https://[::%25fakeit]/moo",
    "https://[::%25fakeit]/moo",
    0, 0, CURLUE_OK},
@@ -1063,6 +1091,16 @@ static const struct urltestcase get_url_list[] = {
   /* here the password has the semicolon */
   {"http://user:pass;word@host/file",
    "http://user:pass;word@host/file", 0, 0, CURLUE_OK},
+  /* options first: the password has the semicolon, encoded so that it does
+     not start the options */
+  {"imap://user;opt:pass;word@host/file",
+   "imap://user:pass%3Bword;opt@host/file", 0, 0, CURLUE_OK},
+  /* the scheme is guessed after the login is parsed without options */
+  {"user:pass;word@imap.example.com/",
+   "imap://user:pass%3Bword@imap.example.com/",
+   CURLU_GUESS_SCHEME, 0, CURLUE_OK},
+  /* after a password, a colon in the options needs no encoding */
+  {"pop3://:;:x@host/", "pop3://:;:x@host/", 0, 0, CURLUE_OK},
   {"file:///file.txt#moo", "file:///file.txt#moo", 0, 0, CURLUE_OK},
   {"file:////file.txt", "file:////file.txt", 0, 0, CURLUE_OK},
   {"file:///file.txt", "file:///file.txt", 0, 0, CURLUE_OK},
@@ -1206,6 +1244,10 @@ static const struct setcase set_parts_list[] = {
    "scheme=https,host=example.com,path=/,url=\"\",", /* redirect to "" */
    "https://example.com/",
    0, 0, CURLUE_OK, CURLUE_OK},
+  {NULL, /* start fresh! */
+   "scheme=file,", /* no path set */
+   "file:///",
+   0, 0, CURLUE_OK, CURLUE_OK},
   {"https://example.com/",
    "path=one\ntwo,",
    "https://example.com/one\ntwo",
@@ -1222,6 +1264,10 @@ static const struct setcase set_parts_list[] = {
    "path=one\rtwo,",
    "https://example.com/one%0Dtwo",
    0, CURLU_URLENCODE, CURLUE_OK, CURLUE_OK},
+  {"https://example.com/",
+   "host=[%3A%3Aa:b%25eth0],",
+   "https://[::0.10.0.11%25eth0]/",
+   0, 0, CURLUE_OK, CURLUE_OK},
   {"https://example.com/",
    "host=%43url.se,",
    "https://%43url.se/",
@@ -1328,6 +1374,14 @@ static const struct setcase set_parts_list[] = {
    "zoneid=NULL,",
    "https://[::1]:1234/",
    0, 0, CURLUE_OK, CURLUE_OK},
+  {"https://example.com/",
+   "host=[fe80::1%25eth0],",
+   "https://[fe80::1%25eth0]/",
+   0, 0, CURLUE_OK, CURLUE_OK},
+  {"https://example.com/",
+   "host=[fe80::1%25eth0],zoneid=NULL,",
+   "https://[fe80::1]/",
+   0, 0, CURLUE_OK, CURLUE_OK},
   {"https://host:1234/",
    "port=NULL,",
    "https://host/",
@@ -1389,6 +1443,18 @@ static const struct setcase set_parts_list[] = {
    "scheme=https,",
    "https://user:secret@host/",
    0, 0, CURLUE_NO_HOST, CURLUE_OK},
+  /* without a password, as in CURLINFO_EFFECTIVE_URL, a colon in the options
+     is encoded so that it does not start one */
+  {"pop3://:;:x@host/",
+   "user=NULL,password=NULL,",
+   "pop3://;%3Ax@host/",
+   0, 0, CURLUE_OK, CURLUE_OK},
+  /* semicolons in the user and password are encoded for imap, where they
+     would start the options */
+  {"http://us;er:pa;ss@host/",
+   "scheme=imap,",
+   "imap://us%3Ber:pa%3Bss@host/",
+   0, 0, CURLUE_OK, CURLUE_OK},
   {"file:///file#anchor",
    "scheme=https,host=example,",
    "https://example/file#anchor",
@@ -1727,6 +1793,85 @@ static const struct redircase set_url_list[] = {
   {"http://host/path", "#frag", "http://host/path#frag", 0, 0, CURLUE_OK},
   {NULL, NULL, NULL, 0, 0, CURLUE_OK}
 };
+
+#ifdef USE_IDN
+
+struct idncase {
+  const char *in;
+  const char *out;
+  CURLUcode ucode;
+};
+
+/* set the URL, extract it punycoded, check the return code */
+static const struct idncase set_idn_url[] = {
+  /* Fullwidth commercial at */
+  { "https://trusted.example\xef\xbc\xa0" "evil.example/",
+    NULL, CURLUE_BAD_HOSTNAME },
+  /* Black question mark ornament (looks like a question mark)*/
+  { "https://bad\xE2\x9D\x93" "host.example/",
+    "https://xn--badhost-458d.example/", CURLUE_OK },
+  /* Division Slash (looks like a slash) */
+  { "https://bad\xE2\x88\x95" "host.example/",
+    "https://xn--badhost-ef0d.example/", CURLUE_OK },
+  /* Fullwidth Solidus (looks like a slash) */
+  { "https://bad\xef\xbc\x8f" "host.example/",
+    NULL, CURLUE_BAD_HOSTNAME},
+  /* Fullwidth Stop (looks like a period) */
+  { "https://bad\xef\xbc\x8e" "host.example/",
+    "https://bad.host.example/", CURLUE_OK},
+};
+
+static int set_idn(void)
+{
+  unsigned int i;
+  int error = 0;
+
+  for(i = 0; i < CURL_ARRAYSIZE(set_idn_url) && !error; i++) {
+    CURLUcode rc;
+    char *url;
+    CURLU *urlp = curl_url();
+    if(!urlp) {
+      error++;
+      break;
+    }
+    rc = curl_url_set(urlp, CURLUPART_URL, set_idn_url[i].in, 0);
+    if(rc) {
+      curl_mfprintf(stderr, "%s:%d Set URL returned %d (%s)\n",
+                    __FILE__, __LINE__, (int)rc, curl_url_strerror(rc));
+      error++;
+    }
+
+    rc = curl_url_get(urlp, CURLUPART_URL, &url, CURLU_PUNYCODE);
+    if(rc != set_idn_url[i].ucode) {
+      curl_mfprintf(stderr, "Get IDN URL\nin: %s\nreturned %d (expected %d)\n",
+                    set_idn_url[i].in, (int)rc, (int)set_idn_url[i].ucode);
+      error++;
+    }
+    else if(!url || !set_idn_url[i].out) {
+      if(url) {
+        curl_mfprintf(stderr, "Got IDN URL (%s) when expected none\n",
+                      url);
+        error++;
+      }
+      else if(set_idn_url[i].out) {
+        curl_mfprintf(stderr, "Got no IDN URL when expected %s\n",
+                      set_idn_url[i].out);
+        error++;
+      }
+    }
+    else if(strcmp(url, set_idn_url[i].out)) {
+      curl_mfprintf(stderr, "Got IDN URL: %s\nexpected %s\n",
+                    url, set_idn_url[i].out);
+      error++;
+    }
+    curl_free(url);
+    curl_url_cleanup(urlp);
+  }
+  return error;
+}
+#else
+#define set_idn() 0
+#endif
 
 static int set_url(void)
 {
@@ -2529,6 +2674,8 @@ static CURLcode test_lib1560(const char *URL)
   bool has_utf8 = !!getenv("CURL_TEST_HAVE_CODESET_UTF8");
 
   (void)URL;
+  if(has_utf8 && set_idn())
+    return (CURLcode)14;
 
   if(test_scheme_guess())
     return (CURLcode)13;

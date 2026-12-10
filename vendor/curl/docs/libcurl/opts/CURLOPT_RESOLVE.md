@@ -34,8 +34,11 @@ list of **struct curl_slist** structs properly filled in. Use
 curl_slist_append(3) to create the list and curl_slist_free_all(3) to clean up
 an entire list.
 
-libcurl does not copy the list, it needs to be kept around until after the
-transfer has completed.
+Before libcurl 8.24.0, the list was not copied and needed to be kept around
+until after the transfer has completed. From libcurl 8.24.0 on, the passed
+list *is* copied and the application can discard it immediately.
+As a consequence the call may now fail and modifications to the slist after
+the call no longer have any effect.
 
 Each resolve rule to add should be written using the format
 
@@ -46,6 +49,9 @@ service where libcurl wants to connect to the HOST and ADDRESS is one or more
 numerical IP addresses. If you specify multiple IP addresses they need to be
 separated by comma. If libcurl is built to support IPv6, each of the ADDRESS
 entries can of course be either IPv4 or IPv6 style addressing.
+
+The specified hostname should be provided in its ASCII version, not using IDN
+(the Unicode versions). IDN names need to be converted to punycode first.
 
 Specify the host as a single asterisk (`*`) to match all names. This wildcard
 is resolved last so any resolve with a specific host and port number is given

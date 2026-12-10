@@ -46,16 +46,16 @@ static void checksize(const char *name, size_t size, size_t allowed)
 
 /* The maximum sizes we allow specific structs to grow to.
    These sizes were chosen with platforms with 64-bit pointers in mind. */
-#define MAX_CURL_EASY           5370
-#define MAX_CONNECTDATA         1300
-#define MAX_CURL_MULTI          928
+#define MAX_CURL_EASY           3100
+#define MAX_CONNECTDATA         700
+#define MAX_CURL_MULTI          680
 #define MAX_CURL_HTTPPOST       112
 #define MAX_CURL_SLIST          16
 #define MAX_CURL_KHKEY          24
 #define MAX_CURL_HSTSENTRY      40
 #define MAX_CURL_INDEX          16
-#define MAX_CURL_MIME           96
-#define MAX_CURL_MIMEPART       440
+#define MAX_CURL_MIME           104
+#define MAX_CURL_MIMEPART       448
 #define MAX_CURL_CERTINFO       16
 #define MAX_CURL_TLSSESSIONINFO 16
 #define MAX_CURL_BLOB           24

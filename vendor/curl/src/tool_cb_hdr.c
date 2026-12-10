@@ -23,10 +23,6 @@
  ***************************************************************************/
 #include "tool_setup.h"
 
-#ifdef HAVE_UNISTD_H
-#include <unistd.h>
-#endif
-
 #include "tool_cfgable.h"
 #include "tool_doswin.h"
 #include "tool_msgs.h"
@@ -184,25 +180,15 @@ static char *parse_filename(const char *ptr, size_t len, char stop)
 
   /* if the filename contains a path, only use filename portion */
   q = strrchr(p, '/');
-  if(q) {
+  if(q)
     p = q + 1;
-    if(!*p) {
-      curlx_safefree(copy);
-      return NULL;
-    }
-  }
 
   /* If the filename contains a backslash, only use filename portion. The idea
      is that even systems that do not handle backslashes as path separators
      probably want the path removed for convenience. */
   q = strrchr(p, '\\');
-  if(q) {
+  if(q)
     p = q + 1;
-    if(!*p) {
-      curlx_safefree(copy);
-      return NULL;
-    }
-  }
 
   /* make sure the filename does not end in \r or \n */
   q = strchr(p, '\r');
@@ -227,12 +213,19 @@ static char *parse_filename(const char *ptr, size_t len, char stop)
   }
 #endif /* _WIN32 || MSDOS */
 
+  /* an empty filename, "." or ".." is no filename */
+  if(!*copy || !strcmp(copy, ".") || !strcmp(copy, "..")) {
+    curlx_safefree(copy);
+    return NULL;
+  }
+
   return copy;
 }
 
 int tool_write_headers(struct HdrCbData *hdrcbdata, FILE *stream)
 {
-  struct curl_slist *h = hdrcbdata->headlist;
+  struct curl_slist *h = hdrcbdata->headlist ?
+    hdrcbdata->headlist->first : NULL;
   int rc = 1;
   while(h) {
     /* not "handled", show it */
@@ -243,7 +236,7 @@ int tool_write_headers(struct HdrCbData *hdrcbdata, FILE *stream)
   }
   rc = 0; /* success */
 fail:
-  curl_slist_free_all(hdrcbdata->headlist);
+  slist_wc_free_all(hdrcbdata->headlist);
   hdrcbdata->headlist = NULL;
   return rc;
 }
@@ -254,27 +247,26 @@ static size_t buffer_header(struct HdrCbData *hdrcbdata,
 {
   char *clone = curlx_memdup0(str, cb);
   if(clone) {
-    struct curl_slist *old = hdrcbdata->headlist;
-    hdrcbdata->headlist = curl_slist_append(old, clone);
+    struct slist_wc *entry = slist_wc_append(hdrcbdata->headlist, clone);
     curlx_free(clone);
-    if(!hdrcbdata->headlist) {
-      curl_slist_free_all(old);
-      return CURL_WRITEFUNC_ERROR;
-    }
+    if(!entry)
+      goto fail;
+    hdrcbdata->headlist = entry;
   }
-  else {
-    curl_slist_free_all(hdrcbdata->headlist);
-    hdrcbdata->headlist = NULL;
-    return CURL_WRITEFUNC_ERROR;
-  }
+  else
+    goto fail;
   return cb;
+fail:
+  slist_wc_free_all(hdrcbdata->headlist);
+  hdrcbdata->headlist = NULL;
+  return CURL_WRITEFUNC_ERROR;
 }
 
 /*
- * Write etag to file when --etag-save option is given.
+ * Store the received etag for writing once the transfer succeeds.
  */
 static size_t save_etag(const char *etag_h, const char *endp,
-                        struct OutStruct *etag_save)
+                        struct per_transfer *per)
 {
   const char *eot = endp - 1;
   if(*eot == '\n') {
@@ -284,22 +276,12 @@ static size_t save_etag(const char *etag_h, const char *endp,
       eot--;
 
     if(eot >= etag_h) {
-      size_t etag_length = eot - etag_h + 1;
-      curlx_struct_stat file;
-      int fd = fileno(etag_save->stream);
-
-      /* Truncate regular files to avoid stale etag content */
-      if((fd != -1) &&
-         etag_save->regular_file &&
-         !curlx_fstat(fd, &file) &&
-         (S_ISREG(file.st_mode) &&
-          toolx_ftruncate(fd, 0)))
+      size_t etag_length = (size_t)(eot - etag_h + 1);
+      char *etag = curlx_memdup0(etag_h, etag_length);
+      if(!etag)
         return CURL_WRITEFUNC_ERROR;
-
-      fwrite(etag_h, 1, etag_length, etag_save->stream);
-      /* terminate with newline */
-      fputc('\n', etag_save->stream);
-      (void)fflush(etag_save->stream);
+      curlx_free(per->etag);
+      per->etag = etag;
     }
   }
   return 0; /* ok */
@@ -402,10 +384,12 @@ static size_t content_disposition(const char *str, const char *end,
       }
       break;
     }
-    if(!outs->stream && !tool_create_output_file(outs, per->config))
-      return CURL_WRITEFUNC_ERROR;
-    if(tool_write_headers(&per->hdrcbdata, outs->stream))
-      return CURL_WRITEFUNC_ERROR;
+    /* No usable filename in this header. Do not create the output file
+       yet: a later Content-Disposition header may still provide a name, and
+       opening the URL-derived name here would truncate an existing file
+       that -J is meant to leave alone. The file is created once the body
+       arrives (or at the end of the transfer) and any buffered headers are
+       written then. */
   } /* content-disposition handling */
 
   if(hdrcbdata->honor_cd_filename &&
@@ -428,7 +412,6 @@ size_t tool_header_cb(char *ptr, size_t size, size_t nmemb, void *userdata)
   struct HdrCbData *hdrcbdata = &per->hdrcbdata;
   struct OutStruct *outs = &per->outs;
   struct OutStruct *heads = &per->heads;
-  struct OutStruct *etag_save = &per->etag_save;
   const char *str = ptr;
   const size_t cb = size * nmemb;
   const char *end = ptr + cb;
@@ -483,10 +466,10 @@ size_t tool_header_cb(char *ptr, size_t size, size_t nmemb, void *userdata)
       /* only care about etag and content-disposition headers in 2xx and 3xx
          responses */
       ;
-    else if(per->config->etag_save_file && etag_save->stream &&
+    else if(per->config->etag_save_file && per->etag_save.stream &&
             /* match only header that start with etag (case insensitive) */
             checkprefix("etag:", str)) {
-      size_t rc = save_etag(&str[5], end, etag_save);
+      size_t rc = save_etag(&str[5], end, per);
       if(rc)
         return rc;
     }

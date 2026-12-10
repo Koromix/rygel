@@ -64,7 +64,6 @@ struct sws_httprequest {
   bool auth;      /* Authorization header present in the incoming request */
   size_t cl;      /* Content-Length of the incoming request */
   bool digest;    /* Authorization digest header found */
-  bool ntlm;      /* Authorization NTLM header found */
   int delay;      /* if non-zero, delay this number of msec after connect */
   int writedelay; /* if non-zero, delay this number of milliseconds between
                      writes in the response */
@@ -124,7 +123,7 @@ const char *cmdfile = "log/server.cmd";
 
 /* 'connection-monitor' outputs when a server/proxy connection gets
    disconnected as for some cases it is important that it gets done at the
-   proper point - like with NTLM */
+   proper point */
 #define CMD_CONNECTIONMONITOR "connection-monitor"
 
 /* upgrade to http2/websocket/xxxx */
@@ -327,7 +326,7 @@ static int sws_ProcessRequest(struct sws_httprequest *req)
 
   req->callcount++;
 
-  logmsg("Process %zu bytes request%s", req->offset,
+  logmsg("Process %lu bytes request%s", (unsigned long)req->offset,
          req->callcount > 1 ? " [CONTINUED]" : "");
 
   /* try to figure out the request characteristics as soon as possible, but
@@ -586,9 +585,10 @@ static int sws_ProcessRequest(struct sws_httprequest *req)
       else
         req->cl = (size_t)clen - req->skip;
 
-      logmsg("Found Content-Length: %zu in the request", (size_t)clen);
+      logmsg("Found Content-Length: %lu in the request", (unsigned long)clen);
       if(req->skip)
-        logmsg("... but going to abort after %zu bytes", req->cl);
+        logmsg("... but going to abort after %lu bytes",
+               (unsigned long)req->cl);
     }
     else if(!CURL_STRNICMP("Transfer-Encoding: chunked", line,
                            CURL_CSTRLEN("Transfer-Encoding: chunked"))) {
@@ -660,23 +660,6 @@ static int sws_ProcessRequest(struct sws_httprequest *req)
     req->partno += 1000;
     req->digest = TRUE; /* header found */
     logmsg("Received Digest request, sending back data %ld", req->partno);
-  }
-  else if(!req->ntlm &&
-          strstr(req->reqbuf, "Authorization: NTLM TlRMTVNTUAAD")) {
-    /* If the client is passing this type-3 NTLM header */
-    req->partno += 1002;
-    req->ntlm = TRUE; /* NTLM found */
-    logmsg("Received NTLM type-3, sending back data %ld", req->partno);
-    if(req->cl) {
-      logmsg("  Expecting %zu POSTed bytes", req->cl);
-    }
-  }
-  else if(!req->ntlm &&
-          strstr(req->reqbuf, "Authorization: NTLM TlRMTVNTUAAB")) {
-    /* If the client is passing this type-1 NTLM header */
-    req->partno += 1001;
-    req->ntlm = TRUE; /* NTLM found */
-    logmsg("Received NTLM type-1, sending back data %ld", req->partno);
   }
   else if((req->partno >= 1000) &&
           strstr(req->reqbuf, "Authorization: Basic")) {
@@ -752,19 +735,6 @@ static int sws_send_doc(curl_socket_t sock, struct sws_httprequest *req)
   default:
   case RCMD_NORMALREQ:
     break; /* continue with business as usual */
-  case RCMD_STREAM: {
-    static const char streamthis[] = "a string to stream 01234567890\n";
-    for(;;) {
-      written = swrite(sock, streamthis, CURL_CSTRLEN(streamthis));
-      if(got_exit_signal)
-        return -1;
-      if(written != (ssize_t)CURL_CSTRLEN(streamthis)) {
-        logmsg("Stopped streaming");
-        break;
-      }
-    }
-    return -1;
-  }
   case RCMD_IDLE:
     /* Do nothing. Sit idle. Pretend it rains. */
     return 0;
@@ -931,8 +901,8 @@ retry:
       int intervals = msecs_left / MAX_SLEEP_TIME_MS;
       if(msecs_left % MAX_SLEEP_TIME_MS)
         intervals++;
-      logmsg("Pausing %d milliseconds after writing %zd bytes",
-             msecs_left, written);
+      logmsg("Pausing %d milliseconds after writing %ld bytes",
+             msecs_left, (long)written);
       while((intervals > 0) && !got_exit_signal) {
         int sleep_time = msecs_left > MAX_SLEEP_TIME_MS ?
           MAX_SLEEP_TIME_MS : msecs_left;
@@ -954,9 +924,9 @@ retry:
   }
 
   if(sendfailure) {
-    logmsg("Sending response failed. Only (%zu bytes) of (%zu bytes) "
+    logmsg("Sending response failed. Only (%lu bytes) of (%lu bytes) "
            "were sent",
-           responsesize - count, responsesize);
+           (unsigned long)(responsesize - count), (unsigned long)responsesize);
     sws_prevtestno = req->testno;
     sws_prevpartno = req->partno;
     free(ptr);
@@ -964,8 +934,8 @@ retry:
     return -1;
   }
 
-  logmsg("Response sent (%zu bytes) and written to %s",
-         responsesize, responsedump);
+  logmsg("Response sent (%lu bytes) and written to %s",
+         (unsigned long)responsesize, responsedump);
   free(ptr);
 
   if(cmdsize > 0) {
@@ -1007,6 +977,54 @@ retry:
   sws_prevtestno = req->testno;
   sws_prevpartno = req->partno;
 
+  if(req->rcmd == RCMD_STREAM) {
+    /* The response headers were sent above. Keep writing to the socket so
+       the client keeps reading a response body that never ends, until it
+       times out or the test harness stops us. Wait for the socket to become
+       writable first, so a peer that stops reading does not leave us blocked
+       in the write and the exit signal is still checked promptly. */
+    static const char streamthis[] = "a string to stream 01234567890\n";
+    size_t off = 0;
+
+    logmsg("streaming after the response");
+    while(!got_exit_signal) {
+      fd_set output;
+      struct timeval timeout;
+      int rc;
+
+      FD_ZERO(&output);
+      FD_SET(sock, &output);
+      timeout.tv_sec = 0;
+      timeout.tv_usec = 100000; /* 100ms */
+      do {
+        rc = select((int)sock + 1, NULL, &output, NULL, &timeout);
+      } while(rc < 0 && SOCKERRNO == SOCKEINTR && !got_exit_signal);
+      if(rc < 0) {
+        logmsg("Stopped streaming");
+        break;
+      }
+      if(!rc)
+        continue; /* timeout; re-check the exit signal */
+
+      written = swrite(sock, streamthis + off,
+                       CURL_CSTRLEN(streamthis) - off);
+      if(written < 0) {
+        if(SOCK_EAGAIN(SOCKERRNO))
+          continue;
+        logmsg("Stopped streaming");
+        break;
+      }
+      if(!written) {
+        logmsg("Stopped streaming");
+        break;
+      }
+      off += (size_t)written;
+      if(off >= CURL_CSTRLEN(streamthis))
+        off = 0;
+    }
+    return -1;
+  }
+
   return 0;
 }
 
@@ -1022,7 +1040,6 @@ static void init_httprequest(struct sws_httprequest *req)
   req->auth = FALSE;
   req->cl = 0;
   req->digest = FALSE;
-  req->ntlm = FALSE;
   req->skip = 0;
   req->skipall = FALSE;
   req->noexpect = FALSE;
@@ -1064,7 +1081,7 @@ static int sws_get_request(curl_socket_t sock, struct sws_httprequest *req)
                     sizeof(req->reqbuf) - 1 - req->offset);
         if(got > 0) {
           req->offset += got;
-          logmsg("Got %zd bytes from client", got);
+          logmsg("Got %ld bytes from client", (long)got);
         }
 
         if((got == -1) && SOCK_EAGAIN(SOCKERRNO)) {
@@ -1142,7 +1159,7 @@ static int sws_get_request(curl_socket_t sock, struct sws_httprequest *req)
       return -1;
     }
 
-    logmsg("Read %zd bytes", got);
+    logmsg("Read %ld bytes", (long)got);
 
     req->offset += (size_t)got;
     reqbuf[req->offset] = '\0';
@@ -1232,7 +1249,7 @@ static curl_socket_t connect_to(const char *ipaddr, uint16_t port)
     memset(&serveraddr.sa4, 0, sizeof(serveraddr.sa4));
     serveraddr.sa4.sin_family = AF_INET;
     serveraddr.sa4.sin_port = htons(port);
-    if(curlx_inet_pton(AF_INET, ipaddr, &serveraddr.sa4.sin_addr) < 1) {
+    if(curlx_inet_pton(PTON_V4, ipaddr, &serveraddr.sa4.sin_addr) < 1) {
       logmsg("Error inet_pton failed AF_INET conversion of '%s'", ipaddr);
       sclose(serverfd);
       return CURL_SOCKET_BAD;
@@ -1245,7 +1262,7 @@ static curl_socket_t connect_to(const char *ipaddr, uint16_t port)
     memset(&serveraddr.sa6, 0, sizeof(serveraddr.sa6));
     serveraddr.sa6.sin6_family = AF_INET6;
     serveraddr.sa6.sin6_port = htons(port);
-    if(curlx_inet_pton(AF_INET6, ipaddr, &serveraddr.sa6.sin6_addr) < 1) {
+    if(curlx_inet_pton(PTON_V6, ipaddr, &serveraddr.sa6.sin6_addr) < 1) {
       logmsg("Error inet_pton failed AF_INET6 conversion of '%s'", ipaddr);
       sclose(serverfd);
       return CURL_SOCKET_BAD;
@@ -1537,12 +1554,14 @@ static void http_connect(curl_socket_t *infdp,
             /* read from client */
             rc = sread(clientfd[i], &readclient[i][tos[i]], len);
             if(rc <= 0) {
-              logmsg("[%s] got %zd, STOP READING client", data_or_ctrl(i), rc);
+              logmsg("[%s] got %ld, STOP READING client", data_or_ctrl(i),
+                     (long)rc);
               shutdown(clientfd[i], SHUT_RD);
               poll_client_rd[i] = FALSE;
             }
             else {
-              logmsg("[%s] READ %zd bytes from client", data_or_ctrl(i), rc);
+              logmsg("[%s] READ %ld bytes from client", data_or_ctrl(i),
+                     (long)rc);
               logmsg("[%s] READ \"%s\"", data_or_ctrl(i),
                      data_to_hex(&readclient[i][tos[i]], rc));
               tos[i] += rc;
@@ -1555,12 +1574,14 @@ static void http_connect(curl_socket_t *infdp,
             /* read from server */
             rc = sread(serverfd[i], &readserver[i][toc[i]], len);
             if(rc <= 0) {
-              logmsg("[%s] got %zd, STOP READING server", data_or_ctrl(i), rc);
+              logmsg("[%s] got %ld, STOP READING server", data_or_ctrl(i),
+                     (long)rc);
               shutdown(serverfd[i], SHUT_RD);
               poll_server_rd[i] = FALSE;
             }
             else {
-              logmsg("[%s] READ %zd bytes from server", data_or_ctrl(i), rc);
+              logmsg("[%s] READ %ld bytes from server", data_or_ctrl(i),
+                     (long)rc);
               logmsg("[%s] READ \"%s\"", data_or_ctrl(i),
                      data_to_hex(&readserver[i][toc[i]], rc));
               toc[i] += rc;
@@ -1572,13 +1593,15 @@ static void http_connect(curl_socket_t *infdp,
             /* write to client */
             rc = swrite(clientfd[i], readserver[i], toc[i]);
             if(rc <= 0) {
-              logmsg("[%s] got %zd, STOP WRITING client", data_or_ctrl(i), rc);
+              logmsg("[%s] got %ld, STOP WRITING client", data_or_ctrl(i),
+                     (long)rc);
               shutdown(clientfd[i], SHUT_WR);
               poll_client_wr[i] = FALSE;
               tcp_fin_wr = TRUE;
             }
             else {
-              logmsg("[%s] SENT %zd bytes to client", data_or_ctrl(i), rc);
+              logmsg("[%s] SENT %ld bytes to client", data_or_ctrl(i),
+                     (long)rc);
               logmsg("[%s] SENT \"%s\"", data_or_ctrl(i),
                      data_to_hex(readserver[i], rc));
               if(toc[i] - rc)
@@ -1592,13 +1615,15 @@ static void http_connect(curl_socket_t *infdp,
             /* write to server */
             rc = swrite(serverfd[i], readclient[i], tos[i]);
             if(rc <= 0) {
-              logmsg("[%s] got %zd, STOP WRITING server", data_or_ctrl(i), rc);
+              logmsg("[%s] got %ld, STOP WRITING server", data_or_ctrl(i),
+                     (long)rc);
               shutdown(serverfd[i], SHUT_WR);
               poll_server_wr[i] = FALSE;
               tcp_fin_wr = TRUE;
             }
             else {
-              logmsg("[%s] SENT %zd bytes to server", data_or_ctrl(i), rc);
+              logmsg("[%s] SENT %ld bytes to server", data_or_ctrl(i),
+                     (long)rc);
               logmsg("[%s] SENT \"%s\"", data_or_ctrl(i),
                      data_to_hex(readclient[i], rc));
               if(tos[i] - rc)

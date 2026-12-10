@@ -58,7 +58,7 @@ char *getpass_r(const char *prompt, char *buffer, size_t buflen)
   long sts;
   short chan;
 
-  /* iosbdef.h was not in VAX v7.2 or CC 6.4 */
+  /* iosbdef.h was not in VAX 7.2 or CC 6.4 */
   struct _isb {
     short int iosb$w_status; /* status */
     short int iosb$w_bcnt;   /* byte count */
@@ -72,7 +72,7 @@ char *getpass_r(const char *prompt, char *buffer, size_t buflen)
   if(sts & 1) {
     sts = sys$qiow(0, chan,
                    IO$_READPROMPT | IO$M_NOECHO,
-                   &iosb, 0, 0, buffer, buflen, 0, 0,
+                   &iosb, 0, 0, buffer, buflen - 1, 0, 0,
                    prompt, strlen(prompt));
 
     if((sts & 1) && (iosb.iosb$w_status & 1))
@@ -174,11 +174,12 @@ char *getpass_r(const char *prompt, /* prompt to display */
   disabled = ttyecho(FALSE, fd); /* disable terminal echo */
 
   fputs(prompt, tool_stderr);
-  nread = read(fd, buffer, buflen);
-  if(nread > 0)
-    buffer[--nread] = '\0'; /* null-terminate where enter is stored */
-  else
-    buffer[0] = '\0'; /* got nothing */
+  nread = read(fd, buffer, buflen - 1);
+  if(nread < 0)
+    nread = 0; /* got nothing */
+  else if(nread && (buffer[nread - 1] == '\n'))
+    nread--; /* remove the newline from pressing enter */
+  buffer[nread] = '\0';
 
   if(disabled) {
     /* if echo actually was disabled, add a newline */

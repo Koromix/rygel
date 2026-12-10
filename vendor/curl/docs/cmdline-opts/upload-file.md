@@ -24,10 +24,10 @@ Example:
 
 Upload the specified local file to the remote URL.
 
-If there is no file part in the specified URL, curl appends the local file
-name to the end of the URL before the operation starts. You must use a
-trailing slash (`/`) on the last directory to prove to curl that there is no
-filename or curl thinks that your last directory name is the remote filename
+If there is no file part and no query string in the specified URL, curl appends
+the local filename to the end of the URL before the operation starts. You must
+use a trailing slash (`/`) on the last directory to prove to curl that there is
+no filename or curl thinks that your last directory name is the remote filename
 to use.
 
 When putting the local filename at the end of the URL, curl ignores what is on
@@ -58,6 +58,6 @@ fixed HTTP URL and want to save the corresponding responses in separate files:
       https://upload.example/ -o 'response-#<num>'
 
 When uploading to an SMTP server (aka "sending email"): the uploaded data is
-assumed to be RFC 5322 formatted. It has to feature the necessary set of
+assumed to be properly formatted. It has to feature the necessary set of
 headers and mail body formatted correctly by the user as curl does not
 transcode nor encode it further in any way.

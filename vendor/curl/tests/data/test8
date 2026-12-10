@@ -7,7 +7,6 @@ HTTP GET
 cookies
 </keywords>
 </info>
-# Server-side
 <reply>
 <data>
 HTTP/1.1 200 OK swsclose
@@ -17,7 +16,6 @@ Server: test-server/fake
 </data>
 </reply>
 
-# Client-side
 <client>
 <server>
 http
@@ -37,7 +35,7 @@ Server: test-server/fake
 Content-Type: text/html
 Funny-head: yesyes
 Set-Cookie: foobar=name; domain=%HOSTIP; path=/;
-Set-Cookie: mismatch=this; domain=%HOSTIP; path="/silly/";
+Set-Cookie: mismatch=this; domain=%HOSTIP; path=/silly/;
 Set-Cookie: partmatch=present; domain=.0.0.1; path=/w;
 Set-Cookie: duplicate=test; domain=.0.0.1; domain=.0.0.1; path=/donkey;
 Set-Cookie: cookie=yes; path=/we;
@@ -87,7 +85,6 @@ cookies
 </features>
 </client>
 
-# Verify data after the test has been "shot"
 <verify>
 <protocol crlf="headers">
 GET /we/want/%TESTNUMBER HTTP/1.1

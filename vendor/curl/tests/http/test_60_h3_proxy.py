@@ -196,20 +196,20 @@ class TestH3Proxy:
             pytest.param(
                 "http/1.1",
                 "h3",
-                "could not connect to server",
+                7,  # COULDNT_CONNECT
                 id="fail_h1_over_h3_proxytunnel",
             ),
             pytest.param(
                 "h2",
                 "h3",
-                "could not connect to server",
+                7,  # COULDNT_CONNECT
                 marks=MARK_NEEDS_NGHTTP2,
                 id="fail_h2_over_h3_proxytunnel",
             ),
             pytest.param(
                 "h3",
                 "h3",
-                "could not connect to server",
+                7,  # COULDNT_CONNECT
                 id="fail_h3_over_h3_proxytunnel",
             ),
             #pytest.param(
@@ -222,7 +222,7 @@ class TestH3Proxy:
             pytest.param(
                 "h3",
                 "http/1.1",
-                "connect-udp tunnel failed",
+                7,  # COULDNT_CONNECT
                 id="fail_h3_over_h1_proxytunnel",
             ),
         ],
@@ -249,10 +249,7 @@ class TestH3Proxy:
         r = curl.http_download(
             urls=[url], alpn_proto=alpn_proto, with_stats=True, extra_args=proxy_args
         )
-        assert r.exit_code != 0, f"Expected failure but curl succeeded: {r.dump_logs()}"
-        assert exp_err in r.stderr.lower(), (
-            f"Expected protocol/proxy error but got: {r.dump_logs()}"
-        )
+        r.check_exit_code(exp_err)
 
     # Behavior checks for tunnel vs non-tunnel proxy mode selection.
 
@@ -331,7 +328,7 @@ class TestH3Proxy:
         curl = CurlClient(env=env, run_env={"CURL_DEBUG": "all"})
         url = f"https://localhost:{h2o_server.port}/data.json"
         proxy_args = curl.get_proxy_args(proto="h3", tunnel=True)
-        proxy_args.extend(["--cacert", env.ca.cert_file, "--insecure"])
+        proxy_args.extend(["--cacert", env.ca.cert_file, "--insecure", '--parallel'])
 
         r = curl.http_download(
             urls=[url], alpn_proto="h3", with_stats=True, extra_args=proxy_args
@@ -477,6 +474,8 @@ class TestH3Proxy:
                         reason='curl lacks SSL session export support')
     def test_60_12_quic_session_resumption(self, env: Env, h2o_server, h2o_proxy):
         _require_available(h2o_server=h2o_server, h2o_proxy=h2o_proxy)
+        if not env.curl_has_sha256():
+            pytest.skip(reason="curl built without SHA-256")
         curl = CurlClient(env=env)
         url = f"https://localhost:{h2o_server.port}/data.json"
         xargs = _h2o_proxy_args(env, h2o_proxy, "h3", tunnel=True)
@@ -494,7 +493,7 @@ class TestH3Proxy:
             urls=[url], alpn_proto="http/1.1", with_stats=True, extra_args=xargs
         )
         r2.check_response(count=1, http_status=200)
-        reuses = [line for line in r2.trace_lines if '[SSLS] took session for proxy.http.curl.se' in line]
+        reuses = [line for line in r2.trace_lines if '[SSLS] took session for https:proxy.http.curl.se' in line]
         assert len(reuses), f'{r2.dump_logs()}'
 
     # CONNECT-UDP tunnel payload size and capsule-protocol tests.

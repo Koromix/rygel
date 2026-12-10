@@ -248,6 +248,7 @@ CURL_CA_BUNDLE = @CURL_CA_BUNDLE@
 CURL_CA_EMBED = @CURL_CA_EMBED@
 CURL_CFLAG_EXTRAS = @CURL_CFLAG_EXTRAS@
 CURL_CPP = @CURL_CPP@
+CURL_HAVE_ZLIB = @CURL_HAVE_ZLIB@
 CURL_LIBCURL_VERSIONED_SYMBOLS_PREFIX = @CURL_LIBCURL_VERSIONED_SYMBOLS_PREFIX@
 CURL_LIBCURL_VERSIONED_SYMBOLS_SONAME = @CURL_LIBCURL_VERSIONED_SYMBOLS_SONAME@
 CURL_NETWORK_AND_TIME_LIBS = @CURL_NETWORK_AND_TIME_LIBS@
@@ -273,7 +274,6 @@ FISH_FUNCTIONS_DIR = @FISH_FUNCTIONS_DIR@
 GCOV = @GCOV@
 GREP = @GREP@
 H2O = @H2O@
-HAVE_LIBZ = @HAVE_LIBZ@
 HTTPD = @HTTPD@
 HTTPD_NGHTTPX = @HTTPD_NGHTTPX@
 INSTALL = @INSTALL@
@@ -450,18 +450,13 @@ TESTS_C = \
   unit1395.c \
   unit1397.c \
   unit1399.c \
-  unit1600.c \
   unit1601.c \
   unit1602.c \
   unit1603.c \
   unit1606.c \
   unit1607.c \
   unit1608.c \
-  unit1610.c \
-  unit1611.c \
-  unit1612.c \
   unit1614.c \
-  unit1615.c \
   unit1620.c \
   unit1625.c \
   unit1626.c \
@@ -488,6 +483,8 @@ TESTS_C = \
   unit1675.c \
   unit1676.c \
   unit1693.c \
+  unit1694.c \
+  unit1699.c \
   unit1961.c \
   unit1979.c \
   unit1980.c \
@@ -499,6 +496,10 @@ TESTS_C = \
   unit2604.c \
   unit2605.c \
   unit2606.c \
+  unit2607.c \
+  unit2640.c \
+  unit2641.c \
+  unit2642.c \
   unit3200.c \
   unit3205.c \
   unit3211.c \
@@ -516,9 +517,14 @@ TESTS_C = \
   unit3303.c \
   unit3304.c \
   unit3306.c \
+  unit3307.c \
   unit3400.c \
+  unit3903.c \
   unit4781.c \
-  unit4782.c
+  unit4782.c \
+  unit4997.c \
+  unit4998.c \
+  unit4999.c
 
 
 # Get BUNDLE, FIRST_C, TESTS_C variables
@@ -526,6 +532,8 @@ EXTRA_DIST = CMakeLists.txt README.md $(TESTS_C)
 @BUILD_UNITTESTS_TRUE@nodist_units_SOURCES = $(BUNDLE).c
 @BUILD_UNITTESTS_TRUE@LDADD = $(top_builddir)/lib/libcurlu.la
 @BUILD_UNITTESTS_TRUE@CLEANFILES = $(BUNDLE).c
+@BUILD_UNITTESTS_FALSE@UNITTESTED = 
+@BUILD_UNITTESTS_TRUE@UNITTESTED = unittested
 CHECKSRC = $(CS_$(V))
 CS_0 = @echo "  RUN     " $@;
 CS_1 = 
@@ -838,10 +846,13 @@ uninstall-am:
 @BUILD_UNITTESTS_TRUE@$(top_builddir)/lib/unitprotos.h:
 @BUILD_UNITTESTS_TRUE@	(cd $(top_builddir)/lib && $(MAKE) unitprotos.h)
 
+unittested: $(top_builddir)/lib/unitprotos.h
+	$(CHECKSRC)(@PERL@ $(top_srcdir)/scripts/unittested $(top_srcdir) $(top_builddir))
+
 checksrc:
 	$(CHECKSRC)(@PERL@ $(top_srcdir)/scripts/checksrc.pl -D$(srcdir) -W$(srcdir)/$(BUNDLE).c $(TESTS_C))
 
-@NOT_CURL_CI_TRUE@all-local: checksrc
+@NOT_CURL_CI_TRUE@all-local: checksrc $(UNITTESTED)
 
 clean-local:
 	rm -f $(BUNDLE)

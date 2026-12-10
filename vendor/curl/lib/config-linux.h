@@ -196,7 +196,7 @@
 #define HAVE_BOOL_T 1
 
 /* if BROTLI is in use */
-/* #undef HAVE_BROTLI 
+/* #undef HAVE_BROTLI */
 
 /* Define to 1 if you have the <brotli/decode.h> header file. */
 /* #undef HAVE_BROTLI_DECODE_H */

@@ -23,10 +23,17 @@
  ***************************************************************************/
 #include "unitcheck.h"
 #include "tool_getparam.h"
+#include "tool_paramhlp.h"
 
 struct check1623 {
   const char *input;
   curl_off_t amount;
+  ParameterError err;
+};
+
+struct secs1623 {
+  const char *input;
+  long ms;
   ParameterError err;
 };
 
@@ -72,6 +79,8 @@ static CURLcode test_tool1623(const char *arg)
     { "1.01k", 1034, PARAM_OK },
     { "1.001k", 1025, PARAM_OK },
     { "1.0001k", 1024, PARAM_OK },
+    { "1.0009765625K", 1025, PARAM_OK },
+    { "1.9999K", 2047, PARAM_OK },
     { "22.1m", 23173529, PARAM_OK },
     { "22.01m", 23079157, PARAM_OK },
     { "22.001m", 23069720, PARAM_OK },
@@ -85,9 +94,10 @@ static CURLcode test_tool1623(const char *arg)
     { "5000.9P", 5630512844129278361, PARAM_OK },
     { "5000.99P", 5630614175120894197, PARAM_OK },
     { "5000.999P", 5630624308220055781, PARAM_OK },
-    { "5000.9999P", 5630625321529969316, PARAM_OK },
+    { "5000.9999P", 5630625321529971939, PARAM_OK },
     { "8191P", 9222246136947933184, PARAM_OK },
-    { "8191.9999999P", 9223372036735343194, PARAM_OK },
+    { "8191.9999999P", 9223372036742185817, PARAM_OK },
+    { "8191.9999999999999999P", 9223372036854775807, PARAM_OK },
     { "8192P", 0, PARAM_NUMBER_TOO_LARGE },
     { "9223372036854775807", 9223372036854775807, PARAM_OK },
     { "9223372036854775808", 0, PARAM_NUMBER_TOO_LARGE },
@@ -95,6 +105,30 @@ static CURLcode test_tool1623(const char *arg)
     { "-2", 0, PARAM_BAD_NUMERIC },
     { "+2", 0, PARAM_BAD_NUMERIC },
     { "2,2k", 0, PARAM_BAD_USE },
+    { NULL, 0, PARAM_OK } /* end of list */
+  };
+  static const struct secs1623 secs[] = {
+#if SIZEOF_LONG > 4
+    { "9223372036854774", 9223372036854774000, PARAM_OK },
+    { "00000000000000000009223372036854774", 9223372036854774000, PARAM_OK },
+    { "9223372036854775", 0, PARAM_BAD_NUMERIC },
+    { "9223372036854780", 0, PARAM_BAD_NUMERIC },
+#endif
+    { "0", 0, PARAM_OK },
+    { "1", 1000, PARAM_OK },
+    { "10", 10000, PARAM_OK },
+    { "1.5", 1500, PARAM_OK },
+    { "0.25", 250, PARAM_OK },
+    { "0.001", 1, PARAM_OK },
+    { "1.1239", 1123, PARAM_OK },
+    { "0.10000000000000000555", 100, PARAM_OK },
+    { "0.10000000000000000555x", 0, PARAM_BAD_NUMERIC },
+    { "2m", 0, PARAM_BAD_NUMERIC },
+    { "1.5abc", 0, PARAM_BAD_NUMERIC },
+    { "1.", 0, PARAM_BAD_NUMERIC },
+    { "1 ", 0, PARAM_BAD_NUMERIC },
+    { "-4", 0, PARAM_BAD_NUMERIC },
+    { "", 0, PARAM_BAD_NUMERIC },
     { NULL, 0, PARAM_OK } /* end of list */
   };
 
@@ -119,6 +153,21 @@ static CURLcode test_tool1623(const char *arg)
     }
     if(!ok)
       unitfail++;
+  }
+
+  for(i = 0; secs[i].input; i++) {
+    long ms = 0;
+    ParameterError err = secs2ms(&ms, secs[i].input);
+    if(err != secs[i].err) {
+      curl_mprintf("secs2ms('%s') unexpectedly returned %d\n",
+                   secs[i].input, (int)err);
+      unitfail++;
+    }
+    else if(!err && (ms != secs[i].ms)) {
+      curl_mprintf("secs2ms('%s') unexpectedly gave %ld\n",
+                   secs[i].input, ms);
+      unitfail++;
+    }
   }
 
   UNITTEST_END_SIMPLE

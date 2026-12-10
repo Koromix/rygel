@@ -11,7 +11,6 @@ ETag
 </keywords>
 </info>
 
-# Server-side
 <reply>
 <data nocheck="yes">
 HTTP/1.1 200 OK
@@ -24,7 +23,6 @@ Connection: close
 </data>
 </reply>
 
-# Client-side
 <client>
 <server>
 http
@@ -58,7 +56,6 @@ Accept: */*
 original
 </file1>
 <file2 name="%LOGDIR/etag%TESTNUMBER">
-"tag%TESTNUMBER"
 </file2>
 </verify>
 </testcase>

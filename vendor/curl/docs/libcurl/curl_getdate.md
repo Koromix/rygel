@@ -48,8 +48,8 @@ Can be specified several ways. Month names can only be three-letter English
 abbreviations, numbers can be zero-prefixed and the year may use 2 or 4
 digits. Examples: 06 Nov 1994, 06-Nov-94 and Nov-94 6.
 
-If the year appears to be below 100 (two-digit), any year after 70 is assumed
-to be 1900 + the given year. All others are 2000 + the given year.
+If the year appears to be below 100 (two-digit), any year 70 or later is
+assumed to be 1900 + the given year. All others are 2000 + the given year.
 
 ## time of the day items
 
@@ -67,7 +67,10 @@ UTC. Supported formats include: -1200, MST, +0100.
 
 Specifies a day of the week. Days of the week may be spelled out in full
 (using English): 'Sunday', 'Monday', etc or they may be abbreviated to their
-first three letters. This is usually not info that adds anything.
+first three letters. Either way the check is case insensitive. The name of the
+day does not actually add any necessary information and does not have to be
+the correct week day of the date, it is only verified to be a correct weekday
+name.
 
 ## pure numbers
 
