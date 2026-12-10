@@ -5,7 +5,7 @@ cmake_policy(SET CMP0091 NEW)
 endif()
 
 set(SOFTWARE_NAME "awslc")
-set(SOFTWARE_VERSION "5.15.0")
+set(SOFTWARE_VERSION "5.16.0")
 set(AWSLC_FIPS_VERSION 5)
 set(ABI_VERSION 1)
 set(CRYPTO_LIB_NAME "crypto")
@@ -278,7 +278,7 @@ function(target_add_awslc_include_paths)
     message(FATAL_ERROR "Missing value(s) for keyword(s) to target_add_awslc_include_paths: ${arg_KEYWORDS_MISSING_VALUES}")
   endif()
 
-  if(EXCLUDE_PREFIX_HEADERS)
+  if(arg_EXCLUDE_PREFIX_HEADERS)
     set(INCLUDE_PREFIX_HEADERS 0)
   else()
     set(INCLUDE_PREFIX_HEADERS 1)
@@ -485,16 +485,8 @@ if(BORINGSSL_ALLOW_CXX_RUNTIME)
 endif()
 
 string(TOLOWER "${CMAKE_BUILD_TYPE}" CMAKE_BUILD_TYPE_LOWER)
-if(NOT FIPS)
-  if("${CMAKE_BUILD_TYPE_LOWER}" STREQUAL "relwithassert" OR
-     NOT CMAKE_BUILD_TYPE_LOWER MATCHES "rel")
-    add_definitions(-DBORINGSSL_DISPATCH_TEST)
-    # CMake automatically connects include_directories to the NASM
-    # command-line, but not add_definitions.
-    set(CMAKE_ASM_NASM_FLAGS "${CMAKE_ASM_NASM_FLAGS} -DBORINGSSL_DISPATCH_TEST")
-  elseif(CMAKE_BUILD_TYPE_LOWER MATCHES "rel")
-    add_definitions(-DBORINGSSL_RELEASE_BUILD)
-  endif()
+if(NOT FIPS AND CMAKE_BUILD_TYPE_LOWER MATCHES "rel")
+  add_definitions(-DBORINGSSL_RELEASE_BUILD)
 endif()
 
 # Add a RelWithAsserts build configuration. It is the same as Release, except it
@@ -1473,6 +1465,7 @@ if(BUILD_TESTING)
   set(RWLOCK_STATIC_INIT_TEST_EXEC rwlock_static_init${TEST_EXECUTABLE_EXT})
   set(RANDOM_ISOLATED_EXEC rand_isolated_test${TEST_EXECUTABLE_EXT})
   set(TREE_DRBG_JITTER_ENTROPY_ISOLATED_EXEC tree_drbg_jitter_entropy_isolated_test${TEST_EXECUTABLE_EXT})
+  set(KEM_ISOLATED_EXEC kem_isolated_test${TEST_EXECUTABLE_EXT})
 
   add_subdirectory(util/fipstools/acvp/modulewrapper)
 
