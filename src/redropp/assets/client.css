@@ -689,6 +689,8 @@ table {
 table.responsive {
     min-width: calc(min(600px, 90%));
     max-width: 96%;
+    margin-left: auto;
+    margin-right: auto;
     box-sizing: border-box;
 }
 
