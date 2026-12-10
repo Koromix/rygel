@@ -48927,6 +48927,7 @@ int SQLITE_CDECL main(int argc, char **argv){
   }
   sqlite3_reset_auto_extension();
 #ifdef SQLITE_DEBUG
+  sqlite3_shutdown();
   if( sqlite3_memory_used()>mem_main_enter ){
     cli_printf(stderr,"Memory leaked: %u bytes\n",
           (unsigned int)(sqlite3_memory_used()-mem_main_enter));

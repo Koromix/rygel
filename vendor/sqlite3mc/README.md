@@ -1,9 +1,9 @@
 # Release notes
 
-Release date: 2026-11-15
+Release date: 2026-12-10
 
 Version information:
-  - SQLite3MC 2.7.1
+  - SQLite3MC 2.8.0
   - SQLite 3.54.1
 
 # SQLite3 Multiple Ciphers amalgamation
