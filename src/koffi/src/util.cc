@@ -492,7 +492,7 @@ napi_value DecodeObject(InstanceData *instance, const uint8_t *origin, const Typ
         NAPI_OK(napi_get_undefined(env, &undefined));
         NAPI_OK(napi_get_reference_value(env, type->decode, &decode));
 
-        MemCpy(type->scratch.ptr, origin, type->size);
+        MemCpy(type->scratch_mem.ptr, origin, type->size);
 
         napi_value obj = nullptr;
         napi_call_function(env, undefined, decode, 0, nullptr, &obj);

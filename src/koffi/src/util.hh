@@ -10,6 +10,76 @@
 
 namespace K {
 
+class BufferArena {
+    K_DELETE_COPY(BufferArena);
+
+    struct Bucket {
+        napi_ref ab;
+        uint8_t *ptr;
+        Size used;
+    };
+
+    static const Size BucketSize = Mebibytes(1);
+
+    napi_env env;
+    HeapArray<Bucket> buckets;
+
+public:
+    BufferArena(napi_env env) : env(env) {}
+    ~BufferArena() { Clear(); }
+
+    void Clear()
+    {
+        for (const Bucket &bucket: buckets) {
+            NAPI_OK(node_api_delete_reference(env, bucket.ab));
+        }
+        buckets.Clear();
+    }
+
+    uint32_t Allocate(Size len, napi_value *out_u8)
+    {
+        len = AlignLen(len, 16);
+        K_ASSERT(len <= BucketSize);
+
+        Bucket *bucket = buckets.len ? &buckets[buckets.len - 1] : nullptr;
+        napi_value ab = nullptr;
+
+        if (bucket && len <= BucketSize - bucket->used) {
+            NAPI_OK(napi_get_reference_value(env, bucket->ab, &ab));
+        } else {
+            bucket = buckets.AppendDefault();
+
+            NAPI_OK(napi_create_arraybuffer(env, BucketSize, (void **)&bucket->ptr, &ab));
+            NAPI_OK(napi_create_reference(env, ab, 1, &bucket->ab));
+        }
+
+        uint32_t idx = ((uint32_t)(buckets.len - 1) * BucketSize) | (uint32_t)bucket->used;
+
+        napi_value u8;
+        NAPI_OK(napi_create_typedarray(env, napi_uint8_array, (size_t)len, ab, (size_t)bucket->used, &u8));
+
+        bucket->used += len;
+
+        *out_u8 = u8;
+        return idx;
+    }
+
+    uint8_t *Access(uint32_t idx)
+    {
+        Size high = idx / BucketSize;
+        Size low = idx % BucketSize;
+
+        return buckets[high].ptr + low;
+    }
+    const uint8_t *Access(uint32_t idx) const
+    {
+        Size high = idx / BucketSize;
+        Size low = idx % BucketSize;
+
+        return buckets[high].ptr + low;
+    }
+};
+
 class UnionValue: public Napi::ObjectWrap<UnionValue> {
     InstanceData *instance;
     const TypeInfo *type;

@@ -60,6 +60,7 @@ struct RecordMember;
 struct FunctionInfo;
 struct CallData;
 class AsyncCall;
+class BufferArena;
 
 template <typename T>
 struct MemoryRange {
@@ -136,7 +137,8 @@ struct TypeInfo {
     // Fast type encoding/decoding (only small records at the moment)
     mutable napi_ref decode = nullptr;
     mutable napi_ref encode = nullptr;
-    mutable Span<uint8_t> scratch = {};
+    mutable Span<uint8_t> scratch_mem = {};
+    mutable uint32_t scratch_idx = 0;
 
     mutable napi_ref construct = nullptr; // Union only
     mutable napi_ref defn = nullptr;
@@ -336,6 +338,8 @@ struct InstanceData {
     CallData *sync_call = nullptr;
     TransientAllocator sync_transient { this };
     bool pending_reclaim = false;
+
+    BufferArena *scratch = nullptr;
 
     ObjectPool<AsyncCall> *async_calls = nullptr;
     int async_temporaries = 0;

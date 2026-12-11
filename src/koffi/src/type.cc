@@ -604,8 +604,8 @@ static napi_value EncodeFallback(napi_env env, napi_callback_info info)
     int32_t offset;
     NAPI_OK(napi_get_value_int32(env, args[1], &offset));
 
-    MemSet(type->scratch.ptr + offset, 0, type->size);
-    call.PushMembers(args[0], type->members, type->scratch.ptr + offset);
+    MemSet(type->scratch_mem.ptr + offset, 0, type->size);
+    call.PushMembers(args[0], type->members, type->scratch_mem.ptr + offset);
 
     return nullptr;
 }
@@ -633,8 +633,8 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
     Napi::Env env = instance->env;
 
     static const Span<const char> DecodeIntro = R"(
-    (function (buffer) {
-        let view = new DataView(buffer);
+    (function (u8) {
+        let view = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
 
         return () => ({
 )";
@@ -643,9 +643,8 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
 )";
 
     static const Span<const char> EncodeIntro = R"(
-    (function (buffer, size, fallback, variety) {
-        let u8 = new Uint8Array(buffer);
-        let view = new DataView(buffer);
+    (function (u8, size, fallback, variety) {
+        let view = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
 
         return (obj, offset = 0) => {
             if (obj === null || typeof obj !== 'object') {
@@ -821,16 +820,19 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
     decoder.Append(DecodeOutro);
     encoder.Append(EncodeOutro);
 
-    napi_value buffer;
-    Span<uint8_t> scratch;
+    napi_value u8;
+    Span<uint8_t> scratch_mem;
+    uint32_t scratch_idx;
     {
         // Make sure each scratch user (including last one) gets extra room
-        Size size = 2 * type->size + AlignLen(type->size, 16);
+        Size size3 = 3 * type->size;
 
-        void *ptr;
-        NAPI_OK(napi_create_arraybuffer(env, size, &ptr, &buffer));
+        if (!instance->scratch) {
+            instance->scratch = new BufferArena(env);
+        }
 
-        scratch = MakeSpan((uint8_t *)ptr, size);
+        scratch_idx = instance->scratch->Allocate(size3, &u8);
+        scratch_mem = MakeSpan(instance->scratch->Access(scratch_idx), size3);
     }
 
     napi_value decode;
@@ -850,7 +852,7 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
                 env.GetAndClearPendingException();
                 return;
             }
-            if (napi_call_function(env, undefined, build, 1, &buffer, &decode) != napi_ok) {
+            if (napi_call_function(env, undefined, build, 1, &u8, &decode) != napi_ok) {
                 env.GetAndClearPendingException();
                 return;
             }
@@ -873,7 +875,7 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
             NAPI_OK(napi_create_function(env, nullptr, 0, EncodeFallback, (void *)type, &fallback));
             NAPI_OK(napi_create_function(env, nullptr, 0, GetValueVariety, (void *)instance, &variety));
 
-            napi_value args[] = { buffer, gaps ? NewNumber(env, type->size) : undefined, fallback, variety };
+            napi_value args[] = { u8, gaps ? NewNumber(env, type->size) : undefined, fallback, variety };
 
             if (napi_call_function(env, undefined, build, K_LEN(args), args, &encode) != napi_ok) {
                 env.GetAndClearPendingException();
@@ -884,7 +886,8 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
 
     NAPI_OK(napi_create_reference(env, decode, 1, &type->decode));
     NAPI_OK(napi_create_reference(env, encode, 1, &type->encode));
-    type->scratch = scratch;
+    type->scratch_mem = scratch_mem;
+    type->scratch_idx = scratch_idx;
 }
 
 static napi_value InitTypeDefinition(InstanceData *instance, const TypeInfo *type, bool temporary)
@@ -1067,7 +1070,7 @@ const TypeInfo *ReshapeAggregate(InstanceData *instance, const TypeInfo *type, c
                 reshaped->size = 0;
                 reshaped->decode = nullptr;
                 reshaped->encode = nullptr;
-                reshaped->scratch = {};
+                reshaped->scratch_mem = {};
                 NAPI_OK(napi_create_reference(env, defn, 1, &reshaped->defn));
 
                 for (RecordMember member: type->members) {

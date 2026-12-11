@@ -475,12 +475,12 @@ bool CallData::PushAggregate(napi_value obj, const TypeInfo *type, uint8_t *orig
         NAPI_OK(napi_get_undefined(env, &undefined));
         NAPI_OK(napi_get_reference_value(env, type->encode, &encode));
 
-        MemSet(type->scratch.ptr, 0, type->size);
+        MemSet(type->scratch_mem.ptr, 0, type->size);
 
         if (napi_call_function(env, undefined, encode, 1, &obj, nullptr) != napi_ok) [[unlikely]]
             return false;
 
-        MemCpy(origin, type->scratch.ptr, type->size);
+        MemCpy(origin, type->scratch_mem.ptr, type->size);
         return true;
     }
 

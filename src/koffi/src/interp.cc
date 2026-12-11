@@ -594,23 +594,23 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
             {
                 OpData &op = func->plan.sync[func->plan.sync.len - 1];
 
-                DECODE(RunAggregateG, RunBufferG, { op.p = (uintptr_t)type->scratch.ptr; });
-                DECODE(RunAggregateF, RunBufferF, { op.p = (uintptr_t)type->scratch.ptr; });
-                DECODE(RunAggregateD, RunBufferD, { op.p = (uintptr_t)type->scratch.ptr; });
-                DECODE(RunAggregateGG, RunBufferGG, { op.p = (uintptr_t)type->scratch.ptr; });
-                DECODE(RunAggregateDD, RunBufferDD, { op.p = (uintptr_t)type->scratch.ptr; });
-                DECODE(RunAggregateGD, RunBufferGD, { op.p = (uintptr_t)type->scratch.ptr; });
-                DECODE(RunAggregateDG, RunBufferDG, { op.p = (uintptr_t)type->scratch.ptr; });
-                DECODE(RunAggregateHfa, RunBufferHfa, { op.p = (uintptr_t)type->scratch.ptr; op.x = (uint8_t)type->size; });
+                DECODE(RunAggregateG, RunBufferG, { op.p = (uintptr_t)type->scratch_mem.ptr; });
+                DECODE(RunAggregateF, RunBufferF, { op.p = (uintptr_t)type->scratch_mem.ptr; });
+                DECODE(RunAggregateD, RunBufferD, { op.p = (uintptr_t)type->scratch_mem.ptr; });
+                DECODE(RunAggregateGG, RunBufferGG, { op.p = (uintptr_t)type->scratch_mem.ptr; });
+                DECODE(RunAggregateDD, RunBufferDD, { op.p = (uintptr_t)type->scratch_mem.ptr; });
+                DECODE(RunAggregateGD, RunBufferGD, { op.p = (uintptr_t)type->scratch_mem.ptr; });
+                DECODE(RunAggregateDG, RunBufferDG, { op.p = (uintptr_t)type->scratch_mem.ptr; });
+                DECODE(RunAggregateHfa, RunBufferHfa, { op.p = (uintptr_t)type->scratch_mem.ptr; op.x = (uint8_t)type->size; });
                 DECODE(RunAggregateMem, RunBufferMem, {});
-                DECODE(RunAggregateGX, RunBufferGX, { op.p = (uintptr_t)type->scratch.ptr; });
-                DECODE(RunAggregateFX, RunBufferFX, { op.p = (uintptr_t)type->scratch.ptr; });
-                DECODE(RunAggregateDX, RunBufferDX, { op.p = (uintptr_t)type->scratch.ptr; });
-                DECODE(RunAggregateGGX, RunBufferGGX, { op.p = (uintptr_t)type->scratch.ptr; });
-                DECODE(RunAggregateDDX, RunBufferDDX, { op.p = (uintptr_t)type->scratch.ptr; });
-                DECODE(RunAggregateGDX, RunBufferGDX, { op.p = (uintptr_t)type->scratch.ptr; });
-                DECODE(RunAggregateDGX, RunBufferDGX, { op.p = (uintptr_t)type->scratch.ptr; });
-                DECODE(RunAggregateHfaX, RunBufferHfaX, { op.p = (uintptr_t)type->scratch.ptr; op.x = (uint8_t)type->size; });
+                DECODE(RunAggregateGX, RunBufferGX, { op.p = (uintptr_t)type->scratch_mem.ptr; });
+                DECODE(RunAggregateFX, RunBufferFX, { op.p = (uintptr_t)type->scratch_mem.ptr; });
+                DECODE(RunAggregateDX, RunBufferDX, { op.p = (uintptr_t)type->scratch_mem.ptr; });
+                DECODE(RunAggregateGGX, RunBufferGGX, { op.p = (uintptr_t)type->scratch_mem.ptr; });
+                DECODE(RunAggregateDDX, RunBufferDDX, { op.p = (uintptr_t)type->scratch_mem.ptr; });
+                DECODE(RunAggregateGDX, RunBufferGDX, { op.p = (uintptr_t)type->scratch_mem.ptr; });
+                DECODE(RunAggregateDGX, RunBufferDGX, { op.p = (uintptr_t)type->scratch_mem.ptr; });
+                DECODE(RunAggregateHfaX, RunBufferHfaX, { op.p = (uintptr_t)type->scratch_mem.ptr; op.x = (uint8_t)type->size; });
                 DECODE(RunAggregateMemX, RunBufferMemX, {});
             }
 
@@ -623,9 +623,10 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
                          \
                         if (type->primitive == PrimitiveKind::Record && type->encode) { \
                             Size *ptr = used.InsertOrGet(type, 0); \
-                            if (*ptr > type->scratch.len - type->size) \
+                            if (*ptr > type->scratch_mem.len - type->size) \
                                 break; \
                             int16_t offset = (int16_t)*ptr; \
+                            uint32_t idx = type->scratch_idx + (uint32_t)offset; \
                              \
                             Replace \
                              \
@@ -654,7 +655,8 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
 
                     op.o = Code2Op(Opcode::PushBufferReg);
                     op.a1 = (int16_t)op.a;
-                    op.a2 = offset;
+                    op.a2 = (int16_t)type->size;
+                    op.b = idx;
                 });
                 ENCODE(PushAggregatePair, {
                     if (op.a1 > UINT8_MAX || op.a2 > UINT8_MAX)
@@ -663,12 +665,14 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
                     op.o = Code2Op(Opcode::PushBufferPair);
                     op.a1l = (uint8_t)op.a1;
                     op.a1h = (uint8_t)op.a2;
-                    op.a2 = offset;
+                    op.a2 = (int16_t)type->size;
+                    op.b = idx;
                 });
                 ENCODE(PushAggregateSplit, {
                     if (offset)
                         continue;
 
+                    (void)idx;
                     op.o = Code2Op(Opcode::PushBufferSplit);
                 });
                 ENCODE(PushAggregateMem, {
@@ -677,7 +681,8 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
 
                     op.o = Code2Op(Opcode::PushBufferMem);
                     op.a1 = (int16_t)op.a;
-                    op.a2 = offset;
+                    op.a2 = (int16_t)type->size;
+                    op.b = idx;
                 });
             }
 

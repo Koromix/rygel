@@ -3265,6 +3265,9 @@ void ReleaseInstance(InstanceData *instance, bool reusable)
         HashMap<const char *, const TypeInfo *> new_map;
 
         for (const TypeInfo &type: instance->types) {
+            K_ASSERT(!type.decode);
+            K_ASSERT(!type.encode);
+
             base_types.Set(&type);
         }
 
@@ -3279,6 +3282,12 @@ void ReleaseInstance(InstanceData *instance, bool reusable)
         instance->types.Clear();
         instance->callbacks.Clear();
         instance->types_map.Clear();
+    }
+
+    // Clean up type scratch buffers
+    if (instance->scratch) {
+        delete instance->scratch;
+        instance->scratch = nullptr;
     }
 
     // Clear resident async pool
