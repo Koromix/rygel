@@ -584,7 +584,6 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
                         if (type->primitive == PrimitiveKind::Record && type->decode) { \
                             op.o = Code2Op(Opcode::B); \
                             Set; \
-                            op.p = (uintptr_t)type->scratch.ptr; \
                              \
                             NAPI_OK(napi_get_reference_value(env, type->decode, &decode)); \
                         } \
@@ -595,35 +594,24 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
             {
                 OpData &op = func->plan.sync[func->plan.sync.len - 1];
 
-                DECODE(RunAggregateG, RunBufferG, { op.x = 0; });
-                DECODE(RunAggregateF, RunBufferF, { op.x = 0; });
-                DECODE(RunAggregateD, RunBufferD, { op.x = 0; });
-                DECODE(RunAggregateGG, RunBufferGG, { op.x = 0; });
-                DECODE(RunAggregateDD, RunBufferDD, { op.x = 0; });
-                DECODE(RunAggregateGD, RunBufferGD, { op.x = 0; });
-                DECODE(RunAggregateDG, RunBufferDG, { op.x = 0; });
-                DECODE(RunAggregateHfa, RunBufferHfa, { op.x = (uint8_t)type->size; });
-                DECODE(RunAggregateMem, RunBufferMem, {
-                    const TypeInfo *type = GetType(instance, op.b);
-                    used.Set(type, type->size);
-
-                    op.x = op.a1l;
-                });
-
-                DECODE(RunAggregateGX, RunBufferGX, { op.x = 0; });
-                DECODE(RunAggregateFX, RunBufferFX, { op.x = 0; });
-                DECODE(RunAggregateDX, RunBufferDX, { op.x = 0; });
-                DECODE(RunAggregateGGX, RunBufferGGX, { op.x = 0; });
-                DECODE(RunAggregateDDX, RunBufferDDX, { op.x = 0; });
-                DECODE(RunAggregateGDX, RunBufferGDX, { op.x = 0; });
-                DECODE(RunAggregateDGX, RunBufferDGX, { op.x = 0; });
-                DECODE(RunAggregateHfaX, RunBufferHfaX, { op.x = (uint8_t)type->size; });
-                DECODE(RunAggregateMemX, RunBufferMemX, {
-                    const TypeInfo *type = GetType(instance, op.b);
-                    used.Set(type, type->size);
-
-                    op.x = op.a1l;
-                });
+                DECODE(RunAggregateG, RunBufferG, { op.p = (uintptr_t)type->scratch.ptr; });
+                DECODE(RunAggregateF, RunBufferF, { op.p = (uintptr_t)type->scratch.ptr; });
+                DECODE(RunAggregateD, RunBufferD, { op.p = (uintptr_t)type->scratch.ptr; });
+                DECODE(RunAggregateGG, RunBufferGG, { op.p = (uintptr_t)type->scratch.ptr; });
+                DECODE(RunAggregateDD, RunBufferDD, { op.p = (uintptr_t)type->scratch.ptr; });
+                DECODE(RunAggregateGD, RunBufferGD, { op.p = (uintptr_t)type->scratch.ptr; });
+                DECODE(RunAggregateDG, RunBufferDG, { op.p = (uintptr_t)type->scratch.ptr; });
+                DECODE(RunAggregateHfa, RunBufferHfa, { op.p = (uintptr_t)type->scratch.ptr; op.x = (uint8_t)type->size; });
+                DECODE(RunAggregateMem, RunBufferMem, {});
+                DECODE(RunAggregateGX, RunBufferGX, { op.p = (uintptr_t)type->scratch.ptr; });
+                DECODE(RunAggregateFX, RunBufferFX, { op.p = (uintptr_t)type->scratch.ptr; });
+                DECODE(RunAggregateDX, RunBufferDX, { op.p = (uintptr_t)type->scratch.ptr; });
+                DECODE(RunAggregateGGX, RunBufferGGX, { op.p = (uintptr_t)type->scratch.ptr; });
+                DECODE(RunAggregateDDX, RunBufferDDX, { op.p = (uintptr_t)type->scratch.ptr; });
+                DECODE(RunAggregateGDX, RunBufferGDX, { op.p = (uintptr_t)type->scratch.ptr; });
+                DECODE(RunAggregateDGX, RunBufferDGX, { op.p = (uintptr_t)type->scratch.ptr; });
+                DECODE(RunAggregateHfaX, RunBufferHfaX, { op.p = (uintptr_t)type->scratch.ptr; op.x = (uint8_t)type->size; });
+                DECODE(RunAggregateMemX, RunBufferMemX, {});
             }
 
 #undef DECODE

@@ -671,8 +671,8 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
     static const char *const SwapLeArg = "false";
 #endif
 
-    // Heuristics, probably needs adjustments!
-    if (type->size >= 128 || type->members.len >= 16)
+    // Heuristic, probably needs adjustments!
+    if (type->size >= MaxTypeScratchSize)
         return;
 
     HeapArray<char> decoder;

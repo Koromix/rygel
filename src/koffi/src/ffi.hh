@@ -42,6 +42,7 @@ static const int MaxAsyncCalls = 4096;
 static const Size MaxParameters = 64;
 static const Size MaxTrampolines = 8192;
 static const Size MaxDirectCallSize = 12;
+static const Size MaxTypeScratchSize = 128;
 
 enum class PrimitiveKind {
     #define PRIMITIVE(Name) Name,

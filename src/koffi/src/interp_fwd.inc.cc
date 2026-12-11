@@ -312,8 +312,12 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
     FWD(PushBufferMem) {
         (void)ARG();
 
+        alignas(16) uint8_t buf[MaxTypeScratchSize];
+
         const TypeInfo *type = GetType(call->instance, op->b);
-        *(uint8_t **)(base + op->a1) = type->scratch.ptr + op->a2;
+        memcpy(buf, type->scratch.ptr + op->a2, type->size);
+
+        *(uint8_t **)(base + op->a1) = buf;
 
         NEXT();
     }
@@ -831,8 +835,13 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
         return nullptr;
     }
     FWD(RunBufferMem) {
-        *(uint8_t **)(base + op->x) = (uint8_t *)(uintptr_t)op->p;
+        alignas(16) uint8_t buf[MaxTypeScratchSize];
+
+        *(uint8_t **)(base + op->a1l) = buf;
         WRAP(CallG(call->native, base, &call->saved_sp));
+
+        const TypeInfo *type = GetType(call->instance, op->b);
+        MemCpy(type->scratch.ptr, buf, type->size);
 
         return nullptr;
     }
@@ -885,8 +894,13 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
         return nullptr;
     }
     FWD(RunBufferMemX) {
-        *(uint8_t **)(base + op->x) = (uint8_t *)(uintptr_t)op->p;
+        alignas(16) uint8_t buf[MaxTypeScratchSize];
+
+        *(uint8_t **)(base + op->a1l) = buf;
         WRAP(CallGX(call->native, base, &call->saved_sp));
+
+        const TypeInfo *type = GetType(call->instance, op->b);
+        MemCpy(type->scratch.ptr, buf, type->size);
 
         return nullptr;
     }
