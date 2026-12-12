@@ -91,6 +91,7 @@ enum class PrepareFlag {
 };
 
 napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned int flags);
+bool IsExtendedCall(const FunctionInfo *func);
 
 #if defined(MUST_TAIL)
 

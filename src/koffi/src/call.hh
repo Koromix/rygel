@@ -76,7 +76,7 @@ struct alignas(8) CallData {
 #endif
 
     INLINE_UNITY napi_value RunNormal(const FunctionInfo *func, uintptr_t *argp, const OpData *first);
-    INLINE_UNITY napi_value RunExtended(const FunctionInfo *func, uintptr_t *argp, const OpData *first); // Might not exist
+    INLINE_UNITY napi_value RunExtended(const FunctionInfo *func, uintptr_t *argp, const OpData *first);
     INLINE_UNITY napi_value RunCompat(const FunctionInfo *func, uintptr_t *argp, const OpData *first);
 
     bool PrepareAsync(const FunctionInfo *func, napi_value *args);
@@ -217,7 +217,7 @@ CallMode DetectCallMode(Napi::Env env);
 
 napi_value DescribeFunction(InstanceData *instance, const FunctionInfo *func);
 
-napi_value CreateSyncWrapper(InstanceData *instance, const FunctionInfo *func);
+napi_value CreateSyncWrapper(InstanceData *instance, const FunctionInfo *func, bool extended);
 napi_value CreateSpecializeWrapper(InstanceData *instance, const FunctionInfo *func);
 napi_value CreateAsyncWrapper(InstanceData *instance, const FunctionInfo *func);
 

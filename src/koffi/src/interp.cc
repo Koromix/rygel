@@ -199,6 +199,7 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
     napi_value encodes = nullptr;
     napi_value offsets = nullptr;
     napi_value decode = nullptr;
+    bool extended = false;
 
     if (!variadic) {
         func->plan.stk_size = AnalyseFunction(instance, func, &func->plan.sync, &func->decorated_name);
@@ -695,12 +696,12 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
             for (OpData &op: func->plan.sync) {
                 op.o = (void *)ForwardDispatchCompat[(uintptr_t)op.o];
             }
-#if defined(EXTENDED_CALL_THRESHOLD)
-        } else if (func->parameters.len >= EXTENDED_CALL_THRESHOLD) {
+        } else if (IsExtendedCall(func)) {
             for (OpData &op: func->plan.sync) {
                 op.o = (void *)ForwardDispatchExtended[(uintptr_t)op.o];
             }
-#endif
+
+            extended = true;
         } else {
             for (OpData &op: func->plan.sync) {
                 op.o = (void *)ForwardDispatchNormal[(uintptr_t)op.o];
@@ -736,7 +737,7 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
             NAPI_OK(napi_add_finalizer(env, specialize, (void *)func->Ref(), [](node_api_basic_env, void *data, void *) { ((FunctionInfo *)data)->Unref(); }, nullptr, nullptr));
         }
     } else {
-        wrapper = CreateSyncWrapper(instance, func);
+        wrapper = CreateSyncWrapper(instance, func, extended);
 
         if (!raw) {
             if (encodes || decode) {
@@ -771,6 +772,15 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
     }
 
     return wrapper;
+}
+
+bool IsExtendedCall(const FunctionInfo *func)
+{
+#if defined(EXTENDED_CALL_THRESHOLD)
+    return func->plan.sync.len >= EXTENDED_CALL_THRESHOLD;
+#else
+    return false;
+#endif
 }
 
 }
