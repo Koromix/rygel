@@ -46,6 +46,11 @@ typedef struct PackedBFG {
 typedef int CharCallback(int idx, char c);
 typedef int BinaryIntFunc(int a, int b);
 
+typedef struct Float2 {
+    float a;
+    float b;
+} Float2;
+
 EXPORT int64_t ConcatenateToInt1(int8_t a, int8_t b, int8_t c, int8_t d, int8_t e, int8_t f,
                                  int8_t g, int8_t h, int8_t i, int8_t j, int8_t k, int8_t l)
 {
@@ -103,6 +108,25 @@ EXPORT BinaryIntFunc *GetBinaryIntFunction(const char *type)
     } else {
         return NULL;
     }
+}
+
+EXPORT Float2 AddFloat2Multi(Float2 a, float mult, Float2 b)
+{
+    a.a = a.a * mult + b.a;
+    a.b = a.b * mult + b.b;
+
+    return a;
+}
+
+EXPORT Float2 PackFloat2(float a, float b, Float2 *out)
+{
+    Float2 ret;
+
+    ret.a = a;
+    ret.b = b;
+    *out = ret;
+
+    return ret;
 }
 
 static std::mutex trigger_mutex;

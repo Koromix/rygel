@@ -621,6 +621,9 @@ int K_CONCAT(RunRelay, INTERP_SUFFIX)(CallData *call, uint8_t *base, napi_value 
     RELAY(ReturnAggregateReg) { K_UNREACHABLE(); }
     RELAY(ReturnAggregateMem) { K_UNREACHABLE(); }
 
+    RELAY(ReturnBufferReg) { K_UNREACHABLE(); }
+    RELAY(ReturnBufferMem) { K_UNREACHABLE(); }
+
 #if !defined(INTERP_TAIL)
         }
     }

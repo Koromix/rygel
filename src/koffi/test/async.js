@@ -5,6 +5,7 @@
 const koffi = require('..');
 const assert = require('node:assert');
 const path = require('node:path');
+const util = require('node:util');
 const { promisify } = require('node:util');
 const { cnoke } = require('./package.json');
 
@@ -22,6 +23,11 @@ const PackedBFG = koffi.pack('PackedBFG', {
 
 const CharCallback = koffi.proto('int CharCallback(int idx, char c)');
 const BinaryIntFunc = koffi.proto('int BinaryIntFunc(int a, int b)');
+
+const Float2 = koffi.struct('Float2', {
+    a: 'float',
+    b: 'float'
+});
 
 main();
 
@@ -75,6 +81,8 @@ async function stress(promises)
     const MakePackedBFG = lib.func('PackedBFG __fastcall MakePackedBFG(int x, double y, _Out_ PackedBFG *p, const char *str)');
     const CallMeChar = lib.func('int CallMeChar(CharCallback *func)');
     const GetBinaryIntFunction = lib.func('BinaryIntFunc *GetBinaryIntFunction(const char *name)');
+    const AddFloat2Multi = lib.func('Float2 AddFloat2Multi(Float2 a, float mult, Float2 b)');
+    const PackFloat2 = lib.func('Float2 PackFloat2(float a, float b, _Out_ Float2 *out)');
     const WaitForTrigger = lib.func('void WaitForTrigger()');
     const Trigger = lib.func('void Trigger()');
 
@@ -136,6 +144,20 @@ async function stress(promises)
                 })();
                 promises.push(p);
             }
+        }
+
+        // Test fast JS conversion paths
+        {
+            let f2p = {};
+            let f2 = PackFloat2(1.5, 3.0, f2p);
+            assert.deepEqual(f2, { a: 1.5, b: 3.0 });
+            assert.deepEqual(f2, f2p);
+
+            assert.deepEqual(await util.promisify(AddFloat2Multi.async)({ a: 42, b: 21 }, 2, { a: 1, b: 3 }), { a: 85, b: 45 });
+            assert.deepEqual(await util.promisify(AddFloat2Multi.async)({ a: 7, b: 15 }, 3, { a: 6, b: 11 }), { a: 27, b: 56 });
+            assert.deepEqual(await util.promisify(AddFloat2Multi.async)({ a: 42 }, 2, { a: 1 }), { a: 85, b: 0 });
+            assert.deepEqual(await util.promisify(AddFloat2Multi.async)({ a: 7, b: 15 }, 3, { a: 6, b: 11 }), { a: 27, b: 56 });
+            assert.deepEqual(await util.promisify(AddFloat2Multi.async)({ a: 42 }, 2, { a: 1 }), { a: 85, b: 0 });
         }
     }
 

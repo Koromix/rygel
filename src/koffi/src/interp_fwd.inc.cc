@@ -1045,6 +1045,16 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
         return DecodeObject(call->instance, (const uint8_t *)ret, type);
     }
 
+    FWD(ReturnBufferReg) {
+        MemCpy((void *)(uintptr_t)op->p, base, op->x);
+        return nullptr;
+    }
+    FWD(ReturnBufferMem) {
+        uintptr_t ret = *(uintptr_t *)base;
+        MemCpy((void *)(uintptr_t)op->p, (const uint8_t *)ret, op->x);
+        return nullptr;
+    }
+
 #undef INTEGER_SWAP
 #undef INTEGER
 #undef DISPOSE

@@ -2015,6 +2015,7 @@ void AsyncCall::HandleComplete(napi_env, napi_status status, void *udata)
     async->Complete();
 }
 
+template <bool Wrapped>
 static napi_value TranslateAsyncCall(napi_env env, napi_callback_info info)
 {
     static_assert(MaxParameters >= 8);
@@ -2031,13 +2032,13 @@ static napi_value TranslateAsyncCall(napi_env env, napi_callback_info info)
         size_t copy = count;
         NAPI_OK(napi_get_cb_info(env, info, &copy, args, nullptr, nullptr));
     }
-    if (count <= (size_t)func->required_parameters) {
+    if (!Wrapped && count <= (size_t)func->required_parameters) {
         ThrowError<Napi::TypeError>(env, "Expected %1 arguments, got %2", func->required_parameters + 1, count);
         return nullptr;
     }
 
     InstanceData *instance = func->instance;
-    napi_value callback = args[func->required_parameters];
+    napi_value callback = args[Wrapped ? 0 : func->required_parameters];
 
     if (GetKindOf(env, callback) != napi_function) {
         ThrowError<Napi::TypeError>(env, "Expected callback function as last argument, got %1", GetValueVariety(instance, callback));
@@ -2051,7 +2052,7 @@ static napi_value TranslateAsyncCall(napi_env env, napi_callback_info info)
         return nullptr;
     }
 
-    async->Queue(func, args, callback);
+    async->Queue(func, args + Wrapped, callback);
 
     return nullptr;
 }
@@ -2432,12 +2433,12 @@ napi_value CreateSpecializeWrapper(Napi::Env env, const FunctionInfo *func)
     return specialize;
 }
 
-napi_value CreateAsyncWrapper(Napi::Env env, const FunctionInfo *func)
+napi_value CreateAsyncWrapper(Napi::Env env, const FunctionInfo *func, bool wrap)
 {
     K_ASSERT(!func->variadic);
 
     napi_value async;
-    NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateAsyncCall, (void *)func, &async));
+    NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, wrap ? TranslateAsyncCall<true> : TranslateAsyncCall<false>, (void *)func, &async));
 
     return async;
 }

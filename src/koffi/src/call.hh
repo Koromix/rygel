@@ -219,7 +219,7 @@ napi_value DescribeFunction(InstanceData *instance, const FunctionInfo *func);
 
 napi_value CreateSyncWrapper(Napi::Env env, const FunctionInfo *func, bool wrap, bool extended);
 napi_value CreateSpecializeWrapper(Napi::Env env, const FunctionInfo *func);
-napi_value CreateAsyncWrapper(Napi::Env env, const FunctionInfo *func);
+napi_value CreateAsyncWrapper(Napi::Env env, const FunctionInfo *func, bool wrap);
 
 // This function can mutate the array of arguments
 napi_value CallPointer(Napi::Env env, const FunctionInfo *proto, Span<napi_value> args, void *native);

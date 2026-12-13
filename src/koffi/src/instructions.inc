@@ -119,4 +119,7 @@ INSTRUCTION(CallMemX)
 INSTRUCTION(ReturnAggregateReg)
 INSTRUCTION(ReturnAggregateMem)
 
+INSTRUCTION(ReturnBufferReg)
+INSTRUCTION(ReturnBufferMem)
+
 #undef INSTRUCTION

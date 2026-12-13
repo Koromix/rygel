@@ -222,309 +222,6 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
 
         func->plan.relay = func->plan.sync;
 
-        if (!raw) {
-            for (OpData &op: func->plan.sync) {
-                switch (Op2Code(op.o)) {
-                    case Opcode::PushVoid:
-                    case Opcode::PushBool:
-                    case Opcode::PushInt8:
-                    case Opcode::PushUInt8:
-                    case Opcode::PushInt16:
-                    case Opcode::PushInt16S:
-                    case Opcode::PushUInt16:
-                    case Opcode::PushUInt16S:
-                    case Opcode::PushInt32:
-                    case Opcode::PushInt32S:
-                    case Opcode::PushUInt32:
-                    case Opcode::PushUInt32S:
-                    case Opcode::PushInt64:
-                    case Opcode::PushInt64S:
-                    case Opcode::PushUInt64:
-                    case Opcode::PushUInt64S:
-                    case Opcode::PushString:
-                    case Opcode::PushString16:
-                    case Opcode::PushString32:
-                    case Opcode::PushPointer:
-                    case Opcode::PushRecord:
-                    case Opcode::PushUnion:
-                    case Opcode::PushArray:
-                    case Opcode::PushFloat32:
-                    case Opcode::PushFloat32Boxed:
-                    case Opcode::PushFloat64:
-                    case Opcode::PushFloat64Rounded:
-                    case Opcode::PushCallback:
-                    case Opcode::PushPrototype:
-                    case Opcode::PushAggregateReg:
-                    case Opcode::PushAggregatePair:
-                    case Opcode::PushAggregateSplit:
-                    case Opcode::PushAggregateMem:
-                    case Opcode::PushStringFast:
-                    case Opcode::PushPointerFast: { func->plan.async.Append(op); } break;
-
-                    case Opcode::PushBufferReg:
-                    case Opcode::PushBufferPair:
-                    case Opcode::PushBufferSplit:
-                    case Opcode::PushBufferMem: { K_UNREACHABLE(); } break;
-
-                    case Opcode::ConfigRelay: {} break;
-
-                    case Opcode::RunVoid:
-                    case Opcode::RunBool:
-                    case Opcode::RunInt8:
-                    case Opcode::RunUInt8:
-                    case Opcode::RunInt16:
-                    case Opcode::RunInt16S:
-                    case Opcode::RunUInt16:
-                    case Opcode::RunUInt16S:
-                    case Opcode::RunInt32:
-                    case Opcode::RunInt32S:
-                    case Opcode::RunUInt32:
-                    case Opcode::RunUInt32S:
-                    case Opcode::RunInt64:
-                    case Opcode::RunInt64S:
-                    case Opcode::RunUInt64:
-                    case Opcode::RunUInt64S:
-                    case Opcode::RunString:
-                    case Opcode::RunString16:
-                    case Opcode::RunString32:
-                    case Opcode::RunPointer:
-                    case Opcode::RunCallback: {
-                        int delta = (int)Opcode::ReturnVoid - (int)Opcode::RunVoid;
-                        Opcode ret = (Opcode)((intptr_t)op.o + delta);
-
-                        func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::CallG) });
-                        func->plan.async.Append({ .o = Code2Op(ret), .b = op.b });
-                    } break;
-                    case Opcode::RunRecord:
-                    case Opcode::RunUnion:
-                    case Opcode::RunArray: { K_UNREACHABLE(); } break;
-                    case Opcode::RunFloat32: {
-                        func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::CallF) });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat32), .b = op.b });
-                    } break;
-                    case Opcode::RunFloat32Boxed: {
-                        func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::CallF) });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat32Boxed), .b = op.b });
-                    } break;
-                    case Opcode::RunFloat64: {
-                        func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::CallD) });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat64), .b = op.b });
-                    } break;
-                    case Opcode::RunFloat64Rounded: {
-                        func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::CallD) });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat64Rounded), .b = op.b });
-                    } break;
-                    case Opcode::RunPrototype: { K_UNREACHABLE(); } break;
-                    case Opcode::RunAggregateG:
-                    case Opcode::RunAggregateF:
-                    case Opcode::RunAggregateD:
-                    case Opcode::RunAggregateGG:
-                    case Opcode::RunAggregateDD:
-                    case Opcode::RunAggregateGD:
-                    case Opcode::RunAggregateDG:
-                    case Opcode::RunAggregateHfa: {
-                        int delta = (int)Opcode::CallG - (int)Opcode::RunAggregateG;
-                        Opcode call = (Opcode)((intptr_t)op.o + delta);
-
-                        func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
-                        func->plan.async.Append({ .o = Code2Op(call) });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::ReturnAggregateReg), .b = op.b });
-                    } break;
-                    case Opcode::RunAggregateMem: {
-                        const TypeInfo *type = GetType(instance, op.b);
-
-                        func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::CallMem), .a1l = op.a1l, .b = (uint32_t)type->size });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::ReturnAggregateMem), .b = op.b });
-                    } break;
-                    case Opcode::RunFloat32Reg: {
-                        func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::CallG) });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat32), .b = op.b });
-                    } break;
-                    case Opcode::RunFloat64Reg: {
-                        func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::CallG) });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat64), .b = op.b });
-                    } break;
-                    case Opcode::RunVoidX:
-                    case Opcode::RunBoolX:
-                    case Opcode::RunInt8X:
-                    case Opcode::RunUInt8X:
-                    case Opcode::RunInt16X:
-                    case Opcode::RunInt16SX:
-                    case Opcode::RunUInt16X:
-                    case Opcode::RunUInt16SX:
-                    case Opcode::RunInt32X:
-                    case Opcode::RunInt32SX:
-                    case Opcode::RunUInt32X:
-                    case Opcode::RunUInt32SX:
-                    case Opcode::RunInt64X:
-                    case Opcode::RunInt64SX:
-                    case Opcode::RunUInt64X:
-                    case Opcode::RunUInt64SX:
-                    case Opcode::RunStringX:
-                    case Opcode::RunString16X:
-                    case Opcode::RunString32X:
-                    case Opcode::RunPointerX:
-                    case Opcode::RunCallbackX: {
-                        int delta = (int)Opcode::ReturnVoid - (int)Opcode::RunVoidX;
-                        Opcode ret = (Opcode)((intptr_t)op.o + delta);
-
-                        func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::CallGX) });
-                        func->plan.async.Append({ .o = Code2Op(ret), .b = op.b });
-                    } break;
-                    case Opcode::RunRecordX:
-                    case Opcode::RunUnionX:
-                    case Opcode::RunArrayX: { K_UNREACHABLE(); } break;
-                    case Opcode::RunFloat32X: {
-                        func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::CallFX) });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat32), .b = op.b });
-                    } break;
-                    case Opcode::RunFloat32BoxedX: {
-                        func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::CallFX) });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat32Boxed), .b = op.b });
-                    } break;
-                    case Opcode::RunFloat64X: {
-                        func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::CallDX) });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat64), .b = op.b });
-                    } break;
-                    case Opcode::RunFloat64RoundedX: {
-                        func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::CallDX) });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat64Rounded), .b = op.b });
-                    } break;
-                    case Opcode::RunPrototypeX: { K_UNREACHABLE(); } break;
-                    case Opcode::RunAggregateGX:
-                    case Opcode::RunAggregateFX:
-                    case Opcode::RunAggregateDX:
-                    case Opcode::RunAggregateGGX:
-                    case Opcode::RunAggregateDDX:
-                    case Opcode::RunAggregateGDX:
-                    case Opcode::RunAggregateDGX:
-                    case Opcode::RunAggregateHfaX: {
-                        int delta = (int)Opcode::CallGX - (int)Opcode::RunAggregateGX;
-                        Opcode call = (Opcode)((intptr_t)op.o + delta);
-
-                        func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
-                        func->plan.async.Append({ .o = Code2Op(call) });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::ReturnAggregateReg), .b = op.b });
-                    } break;
-                    case Opcode::RunAggregateMemX: {
-                        const TypeInfo *type = GetType(instance, op.b);
-
-                        func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::CallMemX), .a1l = op.a1l, .b = (uint32_t)type->size });
-                        func->plan.async.Append({ .o = Code2Op(Opcode::ReturnAggregateMem), .b = op.b });
-                    } break;
-
-                    case Opcode::RunBufferG:
-                    case Opcode::RunBufferF:
-                    case Opcode::RunBufferD:
-                    case Opcode::RunBufferGG:
-                    case Opcode::RunBufferDD:
-                    case Opcode::RunBufferGD:
-                    case Opcode::RunBufferDG:
-                    case Opcode::RunBufferHfa:
-                    case Opcode::RunBufferMem:
-                    case Opcode::RunBufferGX:
-                    case Opcode::RunBufferFX:
-                    case Opcode::RunBufferDX:
-                    case Opcode::RunBufferGGX:
-                    case Opcode::RunBufferDDX:
-                    case Opcode::RunBufferGDX:
-                    case Opcode::RunBufferDGX:
-                    case Opcode::RunBufferHfaX:
-                    case Opcode::RunBufferMemX: { K_UNREACHABLE(); } break;
-
-                    case Opcode::Int8ToInt8:
-                    case Opcode::UInt8ToUInt8:
-                    case Opcode::Int16ToInt16:
-                    case Opcode::UInt16ToUInt16:
-                    case Opcode::Int32ToInt32:
-                    case Opcode::UInt32ToUInt32:
-                    case Opcode::Int64ToInt64:
-                    case Opcode::UInt64ToUInt64:
-                    case Opcode::Float32ToFloat32:
-                    case Opcode::Float64ToFloat64:
-                    case Opcode::StringToInt32:
-                    case Opcode::Int32ToString:
-                    case Opcode::PointerToInt32:
-                    case Opcode::Int32ToPointer:
-                    case Opcode::Int64ToFloat64:
-                    case Opcode::Float64ToInt64:
-                    case Opcode::Int32ToFloat32:
-                    case Opcode::Float32ToInt32:
-                    case Opcode::Int64ToFloat32:
-                    case Opcode::Float32ToInt64:
-                    case Opcode::Int32ToFloat64:
-                    case Opcode::Float64ToInt32: { K_UNREACHABLE(); } break;
-
-                    case Opcode::Yield: { K_UNREACHABLE(); } break;
-
-                    case Opcode::CallG:
-                    case Opcode::CallF:
-                    case Opcode::CallD:
-                    case Opcode::CallGG:
-                    case Opcode::CallDD:
-                    case Opcode::CallGD:
-                    case Opcode::CallDG:
-                    case Opcode::CallHfa:
-                    case Opcode::CallMem:
-                    case Opcode::CallGX:
-                    case Opcode::CallFX:
-                    case Opcode::CallDX:
-                    case Opcode::CallGGX:
-                    case Opcode::CallDDX:
-                    case Opcode::CallGDX:
-                    case Opcode::CallDGX:
-                    case Opcode::CallHfaX:
-                    case Opcode::CallMemX: { K_UNREACHABLE(); } break;
-
-                    case Opcode::ReturnVoid:
-                    case Opcode::ReturnBool:
-                    case Opcode::ReturnInt8:
-                    case Opcode::ReturnUInt8:
-                    case Opcode::ReturnInt16:
-                    case Opcode::ReturnInt16S:
-                    case Opcode::ReturnUInt16:
-                    case Opcode::ReturnUInt16S:
-                    case Opcode::ReturnInt32:
-                    case Opcode::ReturnInt32S:
-                    case Opcode::ReturnUInt32:
-                    case Opcode::ReturnUInt32S:
-                    case Opcode::ReturnInt64:
-                    case Opcode::ReturnInt64S:
-                    case Opcode::ReturnUInt64:
-                    case Opcode::ReturnUInt64S:
-                    case Opcode::ReturnString:
-                    case Opcode::ReturnString16:
-                    case Opcode::ReturnString32:
-                    case Opcode::ReturnPointer:
-                    case Opcode::ReturnCallback:
-                    case Opcode::ReturnRecord:
-                    case Opcode::ReturnUnion:
-                    case Opcode::ReturnArray:
-                    case Opcode::ReturnFloat32:
-                    case Opcode::ReturnFloat32Boxed:
-                    case Opcode::ReturnFloat64:
-                    case Opcode::ReturnFloat64Rounded:
-                    case Opcode::ReturnPrototype:
-                    case Opcode::ReturnAggregateReg:
-                    case Opcode::ReturnAggregateMem: { K_UNREACHABLE(); } break;
-                }
-            }
-        }
-
         // Optimize struct conversions
         if (!raw) {
             HashMap<const void *, Size> used;
@@ -547,22 +244,22 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
             {
                 OpData &op = func->plan.sync[func->plan.sync.len - 1];
 
-                DECODE(RunAggregateG, RunBufferG, { op.p = (uintptr_t)type->scratch_mem.ptr; });
-                DECODE(RunAggregateF, RunBufferF, { op.p = (uintptr_t)type->scratch_mem.ptr; });
-                DECODE(RunAggregateD, RunBufferD, { op.p = (uintptr_t)type->scratch_mem.ptr; });
-                DECODE(RunAggregateGG, RunBufferGG, { op.p = (uintptr_t)type->scratch_mem.ptr; });
-                DECODE(RunAggregateDD, RunBufferDD, { op.p = (uintptr_t)type->scratch_mem.ptr; });
-                DECODE(RunAggregateGD, RunBufferGD, { op.p = (uintptr_t)type->scratch_mem.ptr; });
-                DECODE(RunAggregateDG, RunBufferDG, { op.p = (uintptr_t)type->scratch_mem.ptr; });
+                DECODE(RunAggregateG, RunBufferG, { op.p = (uintptr_t)type->scratch_mem.ptr; op.x = (uint8_t)type->size; });
+                DECODE(RunAggregateF, RunBufferF, { op.p = (uintptr_t)type->scratch_mem.ptr; op.x = (uint8_t)type->size; });
+                DECODE(RunAggregateD, RunBufferD, { op.p = (uintptr_t)type->scratch_mem.ptr; op.x = (uint8_t)type->size; });
+                DECODE(RunAggregateGG, RunBufferGG, { op.p = (uintptr_t)type->scratch_mem.ptr; op.x = (uint8_t)type->size; });
+                DECODE(RunAggregateDD, RunBufferDD, { op.p = (uintptr_t)type->scratch_mem.ptr; op.x = (uint8_t)type->size; });
+                DECODE(RunAggregateGD, RunBufferGD, { op.p = (uintptr_t)type->scratch_mem.ptr; op.x = (uint8_t)type->size; });
+                DECODE(RunAggregateDG, RunBufferDG, { op.p = (uintptr_t)type->scratch_mem.ptr; op.x = (uint8_t)type->size; });
                 DECODE(RunAggregateHfa, RunBufferHfa, { op.p = (uintptr_t)type->scratch_mem.ptr; op.x = (uint8_t)type->size; });
                 DECODE(RunAggregateMem, RunBufferMem, {});
-                DECODE(RunAggregateGX, RunBufferGX, { op.p = (uintptr_t)type->scratch_mem.ptr; });
-                DECODE(RunAggregateFX, RunBufferFX, { op.p = (uintptr_t)type->scratch_mem.ptr; });
-                DECODE(RunAggregateDX, RunBufferDX, { op.p = (uintptr_t)type->scratch_mem.ptr; });
-                DECODE(RunAggregateGGX, RunBufferGGX, { op.p = (uintptr_t)type->scratch_mem.ptr; });
-                DECODE(RunAggregateDDX, RunBufferDDX, { op.p = (uintptr_t)type->scratch_mem.ptr; });
-                DECODE(RunAggregateGDX, RunBufferGDX, { op.p = (uintptr_t)type->scratch_mem.ptr; });
-                DECODE(RunAggregateDGX, RunBufferDGX, { op.p = (uintptr_t)type->scratch_mem.ptr; });
+                DECODE(RunAggregateGX, RunBufferGX, { op.p = (uintptr_t)type->scratch_mem.ptr; op.x = (uint8_t)type->size; });
+                DECODE(RunAggregateFX, RunBufferFX, { op.p = (uintptr_t)type->scratch_mem.ptr; op.x = (uint8_t)type->size; });
+                DECODE(RunAggregateDX, RunBufferDX, { op.p = (uintptr_t)type->scratch_mem.ptr; op.x = (uint8_t)type->size; });
+                DECODE(RunAggregateGGX, RunBufferGGX, { op.p = (uintptr_t)type->scratch_mem.ptr; op.x = (uint8_t)type->size; });
+                DECODE(RunAggregateDDX, RunBufferDDX, { op.p = (uintptr_t)type->scratch_mem.ptr; op.x = (uint8_t)type->size; });
+                DECODE(RunAggregateGDX, RunBufferGDX, { op.p = (uintptr_t)type->scratch_mem.ptr; op.x = (uint8_t)type->size; });
+                DECODE(RunAggregateDGX, RunBufferDGX, { op.p = (uintptr_t)type->scratch_mem.ptr; op.x = (uint8_t)type->size; });
                 DECODE(RunAggregateHfaX, RunBufferHfaX, { op.p = (uintptr_t)type->scratch_mem.ptr; op.x = (uint8_t)type->size; });
                 DECODE(RunAggregateMemX, RunBufferMemX, {});
             }
@@ -640,6 +337,335 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
             }
 
 #undef ENCODE
+        }
+
+        // Create async plan
+        for (OpData &op: func->plan.sync) {
+            switch (Op2Code(op.o)) {
+                case Opcode::PushVoid:
+                case Opcode::PushBool:
+                case Opcode::PushInt8:
+                case Opcode::PushUInt8:
+                case Opcode::PushInt16:
+                case Opcode::PushInt16S:
+                case Opcode::PushUInt16:
+                case Opcode::PushUInt16S:
+                case Opcode::PushInt32:
+                case Opcode::PushInt32S:
+                case Opcode::PushUInt32:
+                case Opcode::PushUInt32S:
+                case Opcode::PushInt64:
+                case Opcode::PushInt64S:
+                case Opcode::PushUInt64:
+                case Opcode::PushUInt64S:
+                case Opcode::PushString:
+                case Opcode::PushString16:
+                case Opcode::PushString32:
+                case Opcode::PushPointer:
+                case Opcode::PushRecord:
+                case Opcode::PushUnion:
+                case Opcode::PushArray:
+                case Opcode::PushFloat32:
+                case Opcode::PushFloat32Boxed:
+                case Opcode::PushFloat64:
+                case Opcode::PushFloat64Rounded:
+                case Opcode::PushCallback:
+                case Opcode::PushPrototype:
+                case Opcode::PushAggregateReg:
+                case Opcode::PushAggregatePair:
+                case Opcode::PushAggregateSplit:
+                case Opcode::PushAggregateMem:
+                case Opcode::PushStringFast:
+                case Opcode::PushPointerFast:
+                case Opcode::PushBufferReg:
+                case Opcode::PushBufferPair:
+                case Opcode::PushBufferSplit:
+                case Opcode::PushBufferMem: { func->plan.async.Append(op); } break;
+
+                case Opcode::ConfigRelay: {} break;
+
+                case Opcode::RunVoid:
+                case Opcode::RunBool:
+                case Opcode::RunInt8:
+                case Opcode::RunUInt8:
+                case Opcode::RunInt16:
+                case Opcode::RunInt16S:
+                case Opcode::RunUInt16:
+                case Opcode::RunUInt16S:
+                case Opcode::RunInt32:
+                case Opcode::RunInt32S:
+                case Opcode::RunUInt32:
+                case Opcode::RunUInt32S:
+                case Opcode::RunInt64:
+                case Opcode::RunInt64S:
+                case Opcode::RunUInt64:
+                case Opcode::RunUInt64S:
+                case Opcode::RunString:
+                case Opcode::RunString16:
+                case Opcode::RunString32:
+                case Opcode::RunPointer:
+                case Opcode::RunCallback: {
+                    int delta = (int)Opcode::ReturnVoid - (int)Opcode::RunVoid;
+                    Opcode ret = (Opcode)((intptr_t)op.o + delta);
+
+                    func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::CallG) });
+                    func->plan.async.Append({ .o = Code2Op(ret), .b = op.b });
+                } break;
+                case Opcode::RunRecord:
+                case Opcode::RunUnion:
+                case Opcode::RunArray: { K_UNREACHABLE(); } break;
+                case Opcode::RunFloat32: {
+                    func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::CallF) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat32), .b = op.b });
+                } break;
+                case Opcode::RunFloat32Boxed: {
+                    func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::CallF) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat32Boxed), .b = op.b });
+                } break;
+                case Opcode::RunFloat64: {
+                    func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::CallD) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat64), .b = op.b });
+                } break;
+                case Opcode::RunFloat64Rounded: {
+                    func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::CallD) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat64Rounded), .b = op.b });
+                } break;
+                case Opcode::RunPrototype: { K_UNREACHABLE(); } break;
+                case Opcode::RunAggregateG:
+                case Opcode::RunAggregateF:
+                case Opcode::RunAggregateD:
+                case Opcode::RunAggregateGG:
+                case Opcode::RunAggregateDD:
+                case Opcode::RunAggregateGD:
+                case Opcode::RunAggregateDG:
+                case Opcode::RunAggregateHfa: {
+                    int delta = (int)Opcode::CallG - (int)Opcode::RunAggregateG;
+                    Opcode call = (Opcode)((intptr_t)op.o + delta);
+
+                    func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                    func->plan.async.Append({ .o = Code2Op(call) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::ReturnAggregateReg), .b = op.b });
+                } break;
+                case Opcode::RunAggregateMem: {
+                    const TypeInfo *type = GetType(instance, op.b);
+
+                    func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::CallMem), .a1l = op.a1l, .b = (uint32_t)type->size });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::ReturnAggregateMem), .b = op.b });
+                } break;
+                case Opcode::RunFloat32Reg: {
+                    func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::CallG) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat32), .b = op.b });
+                } break;
+                case Opcode::RunFloat64Reg: {
+                    func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::CallG) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat64), .b = op.b });
+                } break;
+                case Opcode::RunVoidX:
+                case Opcode::RunBoolX:
+                case Opcode::RunInt8X:
+                case Opcode::RunUInt8X:
+                case Opcode::RunInt16X:
+                case Opcode::RunInt16SX:
+                case Opcode::RunUInt16X:
+                case Opcode::RunUInt16SX:
+                case Opcode::RunInt32X:
+                case Opcode::RunInt32SX:
+                case Opcode::RunUInt32X:
+                case Opcode::RunUInt32SX:
+                case Opcode::RunInt64X:
+                case Opcode::RunInt64SX:
+                case Opcode::RunUInt64X:
+                case Opcode::RunUInt64SX:
+                case Opcode::RunStringX:
+                case Opcode::RunString16X:
+                case Opcode::RunString32X:
+                case Opcode::RunPointerX:
+                case Opcode::RunCallbackX: {
+                    int delta = (int)Opcode::ReturnVoid - (int)Opcode::RunVoidX;
+                    Opcode ret = (Opcode)((intptr_t)op.o + delta);
+
+                    func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::CallGX) });
+                    func->plan.async.Append({ .o = Code2Op(ret), .b = op.b });
+                } break;
+                case Opcode::RunRecordX:
+                case Opcode::RunUnionX:
+                case Opcode::RunArrayX: { K_UNREACHABLE(); } break;
+                case Opcode::RunFloat32X: {
+                    func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::CallFX) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat32), .b = op.b });
+                } break;
+                case Opcode::RunFloat32BoxedX: {
+                    func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::CallFX) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat32Boxed), .b = op.b });
+                } break;
+                case Opcode::RunFloat64X: {
+                    func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::CallDX) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat64), .b = op.b });
+                } break;
+                case Opcode::RunFloat64RoundedX: {
+                    func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::CallDX) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::ReturnFloat64Rounded), .b = op.b });
+                } break;
+                case Opcode::RunPrototypeX: { K_UNREACHABLE(); } break;
+                case Opcode::RunAggregateGX:
+                case Opcode::RunAggregateFX:
+                case Opcode::RunAggregateDX:
+                case Opcode::RunAggregateGGX:
+                case Opcode::RunAggregateDDX:
+                case Opcode::RunAggregateGDX:
+                case Opcode::RunAggregateDGX:
+                case Opcode::RunAggregateHfaX: {
+                    int delta = (int)Opcode::CallGX - (int)Opcode::RunAggregateGX;
+                    Opcode call = (Opcode)((intptr_t)op.o + delta);
+
+                    func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                    func->plan.async.Append({ .o = Code2Op(call) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::ReturnAggregateReg), .b = op.b });
+                } break;
+                case Opcode::RunAggregateMemX: {
+                    const TypeInfo *type = GetType(instance, op.b);
+
+                    func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::CallMemX), .a1l = op.a1l, .b = (uint32_t)type->size });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::ReturnAggregateMem), .b = op.b });
+                } break;
+
+                case Opcode::RunBufferG:
+                case Opcode::RunBufferF:
+                case Opcode::RunBufferD:
+                case Opcode::RunBufferGG:
+                case Opcode::RunBufferDD:
+                case Opcode::RunBufferGD:
+                case Opcode::RunBufferDG:
+                case Opcode::RunBufferHfa: {
+                    int delta = (int)Opcode::CallG - (int)Opcode::RunBufferG;
+                    Opcode call = (Opcode)((intptr_t)op.o + delta);
+
+                    func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                    func->plan.async.Append({ .o = Code2Op(call) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::ReturnBufferReg), .p = op.p, .x = op.x });
+                } break;
+                case Opcode::RunBufferMem: {
+                    const TypeInfo *type = GetType(instance, op.b);
+
+                    func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::CallMem), .a1l = op.a1l, .b = (uint32_t)type->size });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::ReturnBufferMem), .p = (uintptr_t)type->scratch_mem.ptr, .x = (uint8_t)type->size });
+                } break;
+                case Opcode::RunBufferGX:
+                case Opcode::RunBufferFX:
+                case Opcode::RunBufferDX:
+                case Opcode::RunBufferGGX:
+                case Opcode::RunBufferDDX:
+                case Opcode::RunBufferGDX:
+                case Opcode::RunBufferDGX:
+                case Opcode::RunBufferHfaX: {
+                    int delta = (int)Opcode::CallGX - (int)Opcode::RunBufferGX;
+                    Opcode call = (Opcode)((intptr_t)op.o + delta);
+
+                    func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                    func->plan.async.Append({ .o = Code2Op(call) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::ReturnBufferReg), .p = op.p, .x = op.x });
+                } break;
+                case Opcode::RunBufferMemX: {
+                    const TypeInfo *type = GetType(instance, op.b);
+
+                    func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::CallMemX), .a1l = op.a1l, .b = (uint32_t)type->size });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::ReturnBufferMem), .p = (uintptr_t)type->scratch_mem.ptr, .x = (uint8_t)type->size });
+                } break;
+
+                case Opcode::Int8ToInt8:
+                case Opcode::UInt8ToUInt8:
+                case Opcode::Int16ToInt16:
+                case Opcode::UInt16ToUInt16:
+                case Opcode::Int32ToInt32:
+                case Opcode::UInt32ToUInt32:
+                case Opcode::Int64ToInt64:
+                case Opcode::UInt64ToUInt64:
+                case Opcode::Float32ToFloat32:
+                case Opcode::Float64ToFloat64:
+                case Opcode::StringToInt32:
+                case Opcode::Int32ToString:
+                case Opcode::PointerToInt32:
+                case Opcode::Int32ToPointer:
+                case Opcode::Int64ToFloat64:
+                case Opcode::Float64ToInt64:
+                case Opcode::Int32ToFloat32:
+                case Opcode::Float32ToInt32:
+                case Opcode::Int64ToFloat32:
+                case Opcode::Float32ToInt64:
+                case Opcode::Int32ToFloat64:
+                case Opcode::Float64ToInt32: { K_UNREACHABLE(); } break;
+
+                case Opcode::Yield: { K_UNREACHABLE(); } break;
+
+                case Opcode::CallG:
+                case Opcode::CallF:
+                case Opcode::CallD:
+                case Opcode::CallGG:
+                case Opcode::CallDD:
+                case Opcode::CallGD:
+                case Opcode::CallDG:
+                case Opcode::CallHfa:
+                case Opcode::CallMem:
+                case Opcode::CallGX:
+                case Opcode::CallFX:
+                case Opcode::CallDX:
+                case Opcode::CallGGX:
+                case Opcode::CallDDX:
+                case Opcode::CallGDX:
+                case Opcode::CallDGX:
+                case Opcode::CallHfaX:
+                case Opcode::CallMemX: { K_UNREACHABLE(); } break;
+
+                case Opcode::ReturnVoid:
+                case Opcode::ReturnBool:
+                case Opcode::ReturnInt8:
+                case Opcode::ReturnUInt8:
+                case Opcode::ReturnInt16:
+                case Opcode::ReturnInt16S:
+                case Opcode::ReturnUInt16:
+                case Opcode::ReturnUInt16S:
+                case Opcode::ReturnInt32:
+                case Opcode::ReturnInt32S:
+                case Opcode::ReturnUInt32:
+                case Opcode::ReturnUInt32S:
+                case Opcode::ReturnInt64:
+                case Opcode::ReturnInt64S:
+                case Opcode::ReturnUInt64:
+                case Opcode::ReturnUInt64S:
+                case Opcode::ReturnString:
+                case Opcode::ReturnString16:
+                case Opcode::ReturnString32:
+                case Opcode::ReturnPointer:
+                case Opcode::ReturnCallback:
+                case Opcode::ReturnRecord:
+                case Opcode::ReturnUnion:
+                case Opcode::ReturnArray:
+                case Opcode::ReturnFloat32:
+                case Opcode::ReturnFloat32Boxed:
+                case Opcode::ReturnFloat64:
+                case Opcode::ReturnFloat64Rounded:
+                case Opcode::ReturnPrototype:
+                case Opcode::ReturnAggregateReg:
+                case Opcode::ReturnAggregateMem:
+                case Opcode::ReturnBufferReg:
+                case Opcode::ReturnBufferMem: { K_UNREACHABLE(); } break;
+            }
         }
 
         // Use fused push-return instructions where relevant
@@ -746,8 +772,8 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
             offsets = offsets ? offsets : undefined;
             decode = decode ? decode : undefined;
 
-            napi_value args[] = { NewString(env, func->name), obj, NewNumber(env, func->parameters.len), encodes, offsets, decode };
-            obj = instance->wrap_sync.Call(undefined, K_LEN(args), args);
+            napi_value args[] = { NewString(env, func->name), obj, NewNumber(env, func->parameters.len), encodes, offsets, decode, NewBool(env, false) };
+            obj = instance->wrap_call.Call(undefined, K_LEN(args), args);
         } else {
             SetFunctionArity(env, obj, func->parameters.len);
         }
@@ -758,7 +784,15 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
         NAPI_OK(napi_set_named_property(env, obj, "info", meta));
 
         if (!func->variadic) {
-            napi_value async = CreateAsyncWrapper(env, func);
+            napi_value async = CreateAsyncWrapper(env, func, wrap);
+
+            if (wrap) {
+                napi_value undefined;
+                NAPI_OK(napi_get_undefined(env, &undefined));
+
+                napi_value args[] = { NewString(env, func->name), async, NewNumber(env, func->parameters.len), encodes, offsets, decode, NewBool(env, true) };
+                async = instance->wrap_call.Call(undefined, K_LEN(args), args);
+            }
 
             NAPI_OK(napi_set_named_property(env, obj, "async", async));
             NAPI_OK(napi_add_finalizer(env, async, (void *)func->Ref(), [](node_api_basic_env, void *data, void *) { ((FunctionInfo *)data)->Unref(); }, nullptr, nullptr));

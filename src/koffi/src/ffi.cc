@@ -2977,32 +2977,44 @@ static Napi::Object InitModule(Napi::Env env, Napi::Object exports)
 
     // Init internal JS functions
     {
-        napi_value wrap_sync = env.RunScript(R"(
-            (function (name, func, count, encodes, offsets, decode) {
-                let args = map(count, idx => `a${idx}`);
+        napi_value wrap_call = env.RunScript(R"(
+            (function (name, func, count, encodes, offsets, decode, asyncify) {
+                let parameters = map(count, idx => `a${idx}`);
+                let args = parameters.filter((_, idx) => encodes?.[idx] == null);
+
+                if (asyncify) {
+                    parameters.push('cb');
+                    args.unshift('cb');
+                }
 
                 if (encodes != null) {
-                    let passthrough = args.filter((_, idx) => encodes[idx] == null);
-
                     let body = name => `
-                        return function ${name}(${args.join(', ')}) {
-                            if (arguments.length < ${args.length})
-                                throw new TypeError('Expected ${args.length} arguments, got ' + arguments.length);
+                        return function ${name}(${parameters.join(', ')}) {
+                            if (arguments.length < ${parameters.length})
+                                throw new TypeError('Expected ${parameters.length} arguments, got ' + arguments.length);
 
                             ${encodes.map((encode, idx) => encode != null ? `E${idx}(a${idx}, O${idx});` : '').join(' ')}
 
-                            ${decode == null ? `return func(${passthrough.join(', ')});` : ''}
-                            ${decode != null ? `func(${passthrough.join(', ')}); return decode();` : ``}
+                        ${decode == null ? `return func(${args.join(', ')});` : ''}
+                        ${decode != null && !asyncify ? `
+                            func(${args.join(', ')});
+                            return decode();
+                        ` : ``}
+                        ${decode != null && asyncify ? `
+                            let cb0 = cb;
+                            cb = (err, res) => cb0(err, err ? res : decode());
+                            return func(${args.join(', ')});
+                        ` : ``}
                         };
                     `;
 
                     let run = null;
 
                     try {
-                        let build = new Function(['func', ...map(count, idx => `E${idx}`), ...map(count, idx => `O${idx}`), 'decode'], body(name));
+                        let build = new Function(['func', ...encodes.map((_, idx) => `E${idx}`), ...offsets.map((_, idx) => `O${idx}`), 'decode'], body(name));
                         run = build(func, ...encodes, ...offsets, decode);
                     } catch {
-                        let build = new Function(['func', ...map(count, idx => `E${idx}`), ...map(count, idx => `O${idx}`), 'decode'], body(''));
+                        let build = new Function(['func', ...encodes.map((_, idx) => `E${idx}`), ...offsets.map((_, idx) => `O${idx}`), 'decode'], body(''));
                         run = build(func, ...encodes, ...offsets, decode);
                     }
 
@@ -3011,12 +3023,19 @@ static Napi::Object InitModule(Napi::Env env, Napi::Object exports)
                     return run;
                 } else {
                     let body = name => `
-                        return function ${name}(${args.join(', ')}) {
-                            if (arguments.length < ${args.length})
-                                throw new TypeError('Expected ${args.length} arguments, got ' + arguments.length);
+                        return function ${name}(${parameters.join(', ')}) {
+                            if (arguments.length < ${parameters.length})
+                                throw new TypeError('Expected ${parameters.length} arguments, got ' + arguments.length);
 
+                        ${!asyncify ? `
                             func(${args.join(', ')});
                             return decode();
+                        ` : ''}
+                        ${asyncify ? `
+                            let cb0 = cb;
+                            cb = (err, res) => cb0(err, err ? res : decode());
+                            return func(${args.join(', ')});
+                        ` : ``}
                         };
                     `;
 
@@ -3116,7 +3135,7 @@ static Napi::Object InitModule(Napi::Env env, Napi::Object exports)
             })
         )");
 
-        instance->wrap_sync = Napi::Persistent(Napi::Function(env, wrap_sync));
+        instance->wrap_call = Napi::Persistent(Napi::Function(env, wrap_call));
         instance->wrap_variadic = Napi::Persistent(Napi::Function(env, wrap_variadic));
     }
 
