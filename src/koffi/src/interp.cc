@@ -525,54 +525,6 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
             }
         }
 
-#if defined(MUST_TAIL)
-        for (OpData &op: func->plan.async) {
-            op.o = (void *)ForwardDispatchCompat[(uintptr_t)op.o];
-        }
-        for (OpData &op: func->plan.relay) {
-            op.o = (void *)RelayDispatch[(uintptr_t)op.o];
-        }
-#endif
-
-        // Use fused push-return instructions where relevant
-        if (func->plan.sync.len >= 2) {
-            OpData &a = func->plan.sync[func->plan.sync.len - 2];
-            OpData &b = func->plan.sync[func->plan.sync.len - 1];
-
-#define FUSE(A, B, C) \
-                do { \
-                    if (Op2Code(a.o) == Opcode::A && Op2Code(b.o) == Opcode::B) { \
-                        a.o = Code2Op(Opcode::C); \
-                        func->plan.sync.len--; \
-                    } \
-                } while (false)
-
-            FUSE(PushInt8, RunInt8, Int8ToInt8);
-            FUSE(PushUInt8, RunUInt8, UInt8ToUInt8);
-            FUSE(PushInt16, RunInt16, Int16ToInt16);
-            FUSE(PushUInt16, RunUInt16, UInt16ToUInt16);
-            FUSE(PushInt32, RunInt32, Int32ToInt32);
-            FUSE(PushUInt32, RunUInt32, UInt32ToUInt32);
-            FUSE(PushInt64, RunInt64, Int64ToInt64);
-            FUSE(PushUInt64, RunUInt64, UInt64ToUInt64);
-            FUSE(PushFloat32, RunFloat32, Float32ToFloat32);
-            FUSE(PushFloat64, RunFloat64, Float64ToFloat64);
-            FUSE(PushInt32, RunString, Int32ToString);
-            FUSE(PushStringFast, RunInt32, StringToInt32);
-            FUSE(PushInt32, RunPointer, Int32ToPointer);
-            FUSE(PushPointerFast, RunInt32, PointerToInt32);
-            FUSE(PushInt64, RunFloat64, Int64ToFloat64);
-            FUSE(PushFloat64, RunInt64, Float64ToInt64);
-            FUSE(PushInt32, RunFloat32, Int32ToFloat32);
-            FUSE(PushFloat32, RunInt32, Float32ToInt32);
-            FUSE(PushInt64, RunFloat32, Int64ToFloat32);
-            FUSE(PushFloat32, RunInt64, Float32ToInt64);
-            FUSE(PushInt32, RunFloat64, Int32ToFloat64);
-            FUSE(PushFloat64, RunInt32, Float64ToInt32);
-
-#undef FUSE
-        }
-
         // Optimize struct conversions
         if (!raw) {
             HashMap<const void *, Size> used;
@@ -690,6 +642,45 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
 #undef ENCODE
         }
 
+        // Use fused push-return instructions where relevant
+        if (func->plan.sync.len >= 2) {
+            OpData &a = func->plan.sync[func->plan.sync.len - 2];
+            OpData &b = func->plan.sync[func->plan.sync.len - 1];
+
+#define FUSE(A, B, C) \
+                do { \
+                    if (Op2Code(a.o) == Opcode::A && Op2Code(b.o) == Opcode::B) { \
+                        a.o = Code2Op(Opcode::C); \
+                        func->plan.sync.len--; \
+                    } \
+                } while (false)
+
+            FUSE(PushInt8, RunInt8, Int8ToInt8);
+            FUSE(PushUInt8, RunUInt8, UInt8ToUInt8);
+            FUSE(PushInt16, RunInt16, Int16ToInt16);
+            FUSE(PushUInt16, RunUInt16, UInt16ToUInt16);
+            FUSE(PushInt32, RunInt32, Int32ToInt32);
+            FUSE(PushUInt32, RunUInt32, UInt32ToUInt32);
+            FUSE(PushInt64, RunInt64, Int64ToInt64);
+            FUSE(PushUInt64, RunUInt64, UInt64ToUInt64);
+            FUSE(PushFloat32, RunFloat32, Float32ToFloat32);
+            FUSE(PushFloat64, RunFloat64, Float64ToFloat64);
+            FUSE(PushInt32, RunString, Int32ToString);
+            FUSE(PushStringFast, RunInt32, StringToInt32);
+            FUSE(PushInt32, RunPointer, Int32ToPointer);
+            FUSE(PushPointerFast, RunInt32, PointerToInt32);
+            FUSE(PushInt64, RunFloat64, Int64ToFloat64);
+            FUSE(PushFloat64, RunInt64, Float64ToInt64);
+            FUSE(PushInt32, RunFloat32, Int32ToFloat32);
+            FUSE(PushFloat32, RunInt32, Float32ToInt32);
+            FUSE(PushInt64, RunFloat32, Int64ToFloat32);
+            FUSE(PushFloat32, RunInt64, Float32ToInt64);
+            FUSE(PushInt32, RunFloat64, Int32ToFloat64);
+            FUSE(PushFloat64, RunInt32, Float64ToInt32);
+
+#undef FUSE
+        }
+
         // Convert opcodes to function pointers (if needed)
 #if defined(MUST_TAIL)
         if (compat || sync_mode == CallMode::Napi) {
@@ -706,6 +697,12 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
             for (OpData &op: func->plan.sync) {
                 op.o = (void *)ForwardDispatchNormal[(uintptr_t)op.o];
             }
+        }
+        for (OpData &op: func->plan.async) {
+            op.o = (void *)ForwardDispatchCompat[(uintptr_t)op.o];
+        }
+        for (OpData &op: func->plan.relay) {
+            op.o = (void *)RelayDispatch[(uintptr_t)op.o];
         }
 #else
         (void)compat;
