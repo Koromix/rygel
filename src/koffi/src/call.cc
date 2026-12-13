@@ -2410,8 +2410,6 @@ static napi_value CreateSyncWrapper(Napi::Env env, const FunctionInfo *func)
 
 napi_value CreateSyncWrapper(Napi::Env env, const FunctionInfo *func, bool wrap, bool extended)
 {
-    napi_value sync = nullptr;
-
     if (wrap && extended) {
         return CreateSyncWrapper<true, true>(env, func);
     } else if (wrap) {
