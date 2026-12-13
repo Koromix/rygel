@@ -4,6 +4,7 @@
 #if __riscv_xlen == 64 || defined(__loongarch64)
 
 #include "lib/native/base/base.hh"
+#include "abi.hh"
 #include "../ffi.hh"
 #include "../interp.hh"
 #include "../type.hh"

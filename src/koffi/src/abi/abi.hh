@@ -3,7 +3,13 @@
 
 #pragma once
 
+#include "lib/native/base/base.hh"
+
 namespace K {
+
+struct InstanceData;
+struct FunctionInfo;
+struct OpData;
 
 struct AbiQuirkRules {
     bool sign_extend_uint32;
@@ -22,5 +28,7 @@ static constexpr AbiQuirkRules AbiQuirks = {
 };
 
 #endif
+
+Size AnalyseFunction(InstanceData *instance, const FunctionInfo *func, HeapArray<OpData> *out_sync, const char **out_decorated = nullptr);
 
 }

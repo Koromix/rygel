@@ -4,6 +4,7 @@
 #if defined(__i386__) || defined(_M_IX86)
 
 #include "lib/native/base/base.hh"
+#include "abi.hh"
 #include "../ffi.hh"
 #include "../interp.hh"
 #include "../type.hh"

@@ -4,6 +4,7 @@
 #if defined(__arm__) || (defined(__M_ARM) && !defined(_M_ARM64))
 
 #include "lib/native/base/base.hh"
+#include "abi.hh"
 #include "../ffi.hh"
 #include "../interp.hh"
 #include "../type.hh"

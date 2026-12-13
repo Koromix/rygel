@@ -133,8 +133,4 @@ int RunRelay(CallData *call, uint8_t *base, napi_value *argp, const OpData *op);
 
 #endif
 
-// ABI-specific
-
-Size AnalyseFunction(InstanceData *instance, const FunctionInfo *func, HeapArray<OpData> *out_sync, const char **out_decorated = nullptr);
-
 }

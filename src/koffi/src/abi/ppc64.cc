@@ -4,6 +4,7 @@
 #if defined(__PPC64__)
 
 #include "lib/native/base/base.hh"
+#include "abi.hh"
 #include "../ffi.hh"
 #include "../interp.hh"
 #include "../type.hh"

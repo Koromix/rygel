@@ -4,6 +4,7 @@
 #if defined(_WIN32) && (defined(__x86_64__) || defined(_M_AMD64))
 
 #include "lib/native/base/base.hh"
+#include "abi.hh"
 #include "../ffi.hh"
 #include "../interp.hh"
 #include "../type.hh"

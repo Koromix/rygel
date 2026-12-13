@@ -3,7 +3,6 @@
 
 #include "lib/native/base/base.hh"
 #include "ffi.hh"
-#include "abi.hh"
 #include "call.hh"
 #include "interp.hh"
 #include "type.hh"
@@ -11,6 +10,7 @@
 #if defined(_WIN32)
     #include "win32.hh"
 #endif
+#include "abi/abi.hh"
 
 #include <napi.h>
 
