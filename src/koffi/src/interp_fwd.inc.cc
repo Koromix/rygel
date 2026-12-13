@@ -282,7 +282,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
 
     FWD(PushBufferReg) {
         InstanceData *instance = call->instance;
-        const uint8_t *src = instance->scratch->Access(op->b);
+        const uint8_t *src = instance->scratch.Access(op->b);
 
         memcpy(base + op->a1, src, op->a2);
 
@@ -290,7 +290,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
     }
     FWD(PushBufferPair) {
         InstanceData *instance = call->instance;
-        const uintptr_t *src = (const uintptr_t *)instance->scratch->Access(op->b);
+        const uintptr_t *src = (const uintptr_t *)instance->scratch.Access(op->b);
 
         *(uintptr_t *)(base + op->a1l) = src[0];
         *(uintptr_t *)(base + op->a1h) = src[1];
@@ -311,7 +311,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
         alignas(16) uint8_t buf[MaxTypeScratchSize];
 
         InstanceData *instance = call->instance;
-        const uintptr_t *src = (const uintptr_t *)instance->scratch->Access(op->b);
+        const uintptr_t *src = (const uintptr_t *)instance->scratch.Access(op->b);
 
         memcpy(buf, src, op->a2);
         *(uint8_t **)(base + op->a1) = buf;

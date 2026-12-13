@@ -827,12 +827,8 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
         // Make sure each scratch user (including last one) gets extra room
         Size size3 = 3 * type->size;
 
-        if (!instance->scratch) {
-            instance->scratch = new BufferArena(env);
-        }
-
-        scratch_idx = instance->scratch->Allocate(size3, &u8);
-        scratch_mem = MakeSpan(instance->scratch->Access(scratch_idx), size3);
+        scratch_idx = instance->scratch.Allocate(size3, &u8);
+        scratch_mem = MakeSpan(instance->scratch.Access(scratch_idx), size3);
     }
 
     napi_value decode;

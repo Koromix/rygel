@@ -2630,6 +2630,42 @@ void TransientAllocator::Reclaim()
     }
 }
 
+void BufferArena::Clear()
+{
+    for (const Bucket &bucket: buckets) {
+        NAPI_OK(node_api_delete_reference(env, bucket.ab));
+    }
+    buckets.Clear();
+}
+
+uint32_t BufferArena::Allocate(Size len, napi_value *out_u8)
+{
+    len = AlignLen(len, 16);
+    K_ASSERT(len <= BucketSize);
+
+    Bucket *bucket = buckets.len ? &buckets[buckets.len - 1] : nullptr;
+    napi_value ab = nullptr;
+
+    if (bucket && len <= BucketSize - bucket->used) {
+        NAPI_OK(napi_get_reference_value(env, bucket->ab, &ab));
+    } else {
+        bucket = buckets.AppendDefault();
+
+        NAPI_OK(napi_create_arraybuffer(env, BucketSize, (void **)&bucket->ptr, &ab));
+        NAPI_OK(napi_create_reference(env, ab, 1, &bucket->ab));
+    }
+
+    uint32_t idx = ((uint32_t)(buckets.len - 1) * BucketSize) | (uint32_t)bucket->used;
+
+    napi_value u8;
+    NAPI_OK(napi_create_typedarray(env, napi_uint8_array, (size_t)len, ab, (size_t)bucket->used, &u8));
+
+    bucket->used += len;
+
+    *out_u8 = u8;
+    return idx;
+}
+
 static const TypeInfo *RegisterPrimitiveType(InstanceData *instance, napi_value map, std::initializer_list<const char *> names,
                                              PrimitiveKind primitive, int32_t size, int16_t align, const char *ref = nullptr)
 {
@@ -2839,10 +2875,8 @@ static Napi::Object InitModule(Napi::Env env, Napi::Object exports)
         });
     }
 
-    InstanceData *instance = new InstanceData();
+    InstanceData *instance = new InstanceData(env);
     K_CRITICAL(instance, "Failed to initialize Koffi");
-
-    instance->env = env;
 
 #if defined(__clang__)
     // First call to napi_create_double() does some weird stuff I can't explain
@@ -3312,10 +3346,7 @@ void ReleaseInstance(InstanceData *instance, bool reusable)
     }
 
     // Clean up type scratch buffers
-    if (instance->scratch) {
-        delete instance->scratch;
-        instance->scratch = nullptr;
-    }
+    instance->scratch.Clear();
 
     // Clear resident async pool
     if (instance->async_calls) {

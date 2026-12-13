@@ -307,6 +307,44 @@ struct TransientAllocator {
     void Reclaim();
 };
 
+class BufferArena {
+    K_DELETE_COPY(BufferArena);
+
+    struct Bucket {
+        napi_ref ab;
+        uint8_t *ptr;
+        Size used;
+    };
+
+    static const Size BucketSize = Mebibytes(1);
+
+    napi_env env;
+    HeapArray<Bucket> buckets;
+
+public:
+    BufferArena(napi_env env) : env(env) {}
+    ~BufferArena() { Clear(); }
+
+    void Clear();
+
+    uint32_t Allocate(Size len, napi_value *out_u8);
+
+    uint8_t *Access(uint32_t idx)
+    {
+        Size high = idx / BucketSize;
+        Size low = idx % BucketSize;
+
+        return buckets[high].ptr + low;
+    }
+    const uint8_t *Access(uint32_t idx) const
+    {
+        Size high = idx / BucketSize;
+        Size low = idx % BucketSize;
+
+        return buckets[high].ptr + low;
+    }
+};
+
 struct InstanceData {
     napi_env env;
 
@@ -339,7 +377,7 @@ struct InstanceData {
     TransientAllocator sync_transient { this };
     bool pending_reclaim = false;
 
-    BufferArena *scratch = nullptr;
+    BufferArena scratch;
 
     ObjectPool<AsyncCall> *async_calls = nullptr;
     int async_temporaries = 0;
@@ -369,6 +407,8 @@ struct InstanceData {
     struct {
         int64_t disposed = 0;
     } stats;
+
+    InstanceData(napi_env env) : env(env), scratch(env) {}
 };
 static_assert(MaxResidentAsyncPools >= DefaultResidentAsyncPools);
 static_assert(DefaultMaxAsyncCalls >= DefaultResidentAsyncPools);
