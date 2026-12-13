@@ -12,6 +12,7 @@ project(koffi C CXX ASM)
 find_package(CNoke)
 
 include(CheckCXXCompilerFlag)
+include(cmake/embed.cmake)
 
 set(CMAKE_CXX_STANDARD 20)
 if(MSVC)
@@ -139,6 +140,8 @@ endif()
 
 add_node_addon(NAME koffi SOURCES ${KOFFI_SRC} trampolines/gnu.inc)
 target_include_directories(koffi PRIVATE . ../.. ../../vendor/node-addon-api "${CMAKE_CURRENT_BINARY_DIR}/trampolines")
+
+embed_file(koffi src/interp.js InterpJs)
 
 if(WIN32)
     create_import_lib(uv.lib src/uv.def)

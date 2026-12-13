@@ -369,6 +369,7 @@ struct InstanceData {
     Napi::FunctionReference construct_type;
     Napi::FunctionReference construct_poll;
     Napi::Reference<Napi::Symbol> active_symbol;
+
     Napi::FunctionReference wrap_call;
     Napi::FunctionReference wrap_variadic;
 

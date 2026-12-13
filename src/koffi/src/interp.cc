@@ -12,6 +12,9 @@
 #endif
 #include "abi/abi.hh"
 
+// Embedded file (through CMake, #embed is too young for now)
+#include "InterpJs.h"
+
 #include <napi.h>
 
 namespace K {
@@ -108,6 +111,30 @@ uint32_t PackType(InstanceData *instance, const TypeInfo *type, int directions)
     packed |= type->dispose ? (1u << 31) : 0;
 
     return packed;
+}
+
+void InitInterp(InstanceData *instance)
+{
+    Napi::Env env = instance->env;
+
+    Napi::Function load = env.RunScript(R"(
+        (function (script) {
+            const vm = process.getBuiltinModule?.('node:vm') ?? process.mainModule.require('node:vm');
+
+            let ctx = {};
+
+            vm.createContext(ctx);
+            vm.runInContext(script, ctx);
+
+            return ctx;
+        })
+    )").As<Napi::Function>();
+
+    napi_value script = Napi::String::New(env, (const char *)InterpJs, K_SIZE(InterpJs));
+    Napi::Object lib = load.Call(1, &script).As<Napi::Object>();
+
+    instance->wrap_call = Napi::Persistent(Napi::Function(env, lib.Get("wrapCall")));
+    instance->wrap_variadic = Napi::Persistent(Napi::Function(env, lib.Get("wrapVariadic")));
 }
 
 static K_FORCE_INLINE const TypeInfo *GetType(const InstanceData *instance, uint32_t packed)

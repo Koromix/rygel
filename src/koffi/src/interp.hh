@@ -84,6 +84,8 @@ void *Code2Op(Opcode code);
 uint32_t PackType(InstanceData *instance, const ParameterInfo &param);
 uint32_t PackType(InstanceData *instance, const TypeInfo *type, int directions = 0);
 
+void InitInterp(InstanceData *instance);
+
 enum class PrepareFlag {
     Compat = 1 << 0,
     Raw = 1 << 1,
