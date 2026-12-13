@@ -1515,15 +1515,17 @@ struct CallInfoNode26 {
         return true;
     }
 
-    template <bool HasArguments>
+    template <bool HasArguments, bool Count>
     static CallInfoNode26 From(napi_env, napi_callback_info cbinfo)
     {
         const NodeCallbackInfo *info = (const NodeCallbackInfo *)cbinfo;
 
-        if constexpr(HasArguments) {
+        if constexpr(HasArguments && Count) {
             return { .data = info->bundle->data, .count = (Size)info->v8[0], .slots = (void *)(info->v8 + FirstArgSlot()) };
+        } else if constexpr(HasArguments) {
+            return { .data = info->bundle->data, .slots = (void *)(info->v8 + FirstArgSlot()) };
         } else {
-            return { .data = info->bundle->data, .slots = nullptr };
+            return { .data = info->bundle->data };
         }
     }
 
@@ -1570,15 +1572,17 @@ struct CallInfoNode22 {
         return true;
     }
 
-    template <bool HasArguments>
+    template <bool HasArguments, bool Count>
     static CallInfoNode22 From(napi_env, napi_callback_info cbinfo)
     {
         const NodeCallbackInfo *info = (const NodeCallbackInfo *)cbinfo;
 
-        if constexpr(HasArguments) {
+        if constexpr(HasArguments && Count) {
             return { .data = info->bundle->data, .count = (Size)info->v8->length, .slots = info->v8->values };
+        } else if constexpr(HasArguments) {
+            return { .data = info->bundle->data, .slots = info->v8->values };
         } else {
-            return { .data = info->bundle->data, .slots = nullptr };
+            return { .data = info->bundle->data };
         }
     }
 };
@@ -1588,7 +1592,7 @@ struct CallInfoSequential {
     Size count;
     void *slots;
 
-    template <bool HasArguments>
+    template <bool HasArguments, bool>
     static CallInfoSequential From(napi_env env, napi_callback_info cbinfo)
     {
         void *data;
@@ -1608,17 +1612,17 @@ struct CallInfoSequential {
     }
 };
 
-template <typename C, Size N, bool Extended>
+template <typename C, Size N, bool Wrapped, bool Extended>
 TRANSLATE_FUNC static napi_value TranslateSimpleCall(napi_env env, napi_callback_info cbinfo)
 {
     static_assert(N <= MaxDirectCallSize);
     static_assert(MaxParameters >= N);
 
     constexpr bool HasArguments = N > 0;
-    const auto info = C::template From<HasArguments>(env, cbinfo);
+    const auto info = C::template From<HasArguments, !Wrapped>(env, cbinfo);
     const FunctionInfo *func = (const FunctionInfo *)info.data;
 
-    if (HasArguments && info.count < N) [[unlikely]] {
+    if (!Wrapped && info.count < N) [[unlikely]] {
         ThrowError<Napi::TypeError>(env, "Expected %1 arguments, got %2", N, info.count);
         return nullptr;
     }
@@ -1636,17 +1640,17 @@ TRANSLATE_FUNC static napi_value TranslateSimpleCall(napi_env env, napi_callback
     }
 }
 
-template <typename C, Size N, bool Extended>
+template <typename C, Size N, bool Wrapped, bool Extended>
 TRANSLATE_FUNC static napi_value TranslateDirectCall(napi_env env, napi_callback_info cbinfo)
 {
     static_assert(N <= MaxDirectCallSize);
     static_assert(MaxParameters >= N);
 
     constexpr bool HasArguments = N > 0;
-    const auto info = C::template From<HasArguments>(env, cbinfo);
+    const auto info = C::template From<HasArguments, !Wrapped>(env, cbinfo);
     const FunctionInfo *func = (const FunctionInfo *)info.data;
 
-    if (HasArguments && info.count < N) [[unlikely]] {
+    if (!Wrapped && HasArguments && info.count < N) [[unlikely]] {
         ThrowError<Napi::TypeError>(env, "Expected %1 arguments, got %2", N, info.count);
         return nullptr;
     }
@@ -1664,17 +1668,17 @@ TRANSLATE_FUNC static napi_value TranslateDirectCall(napi_env env, napi_callback
     }
 }
 
-template <typename C, Size N, bool Extended>
+template <typename C, Size N, bool Wrapped, bool Extended>
 TRANSLATE_FUNC static napi_value TranslateOutputCall(napi_env env, napi_callback_info cbinfo)
 {
     static_assert(N <= MaxDirectCallSize);
     static_assert(MaxParameters >= N);
 
     constexpr bool HasArguments = N > 0;
-    const auto info = C::template From<HasArguments>(env, cbinfo);
+    const auto info = C::template From<HasArguments, !Wrapped>(env, cbinfo);
     const FunctionInfo *func = (const FunctionInfo *)info.data;
 
-    if (HasArguments && info.count < N) [[unlikely]] {
+    if (!Wrapped && HasArguments && info.count < N) [[unlikely]] {
         ThrowError<Napi::TypeError>(env, "Expected %1 arguments, got %2", N, info.count);
         return nullptr;
     }
@@ -1699,16 +1703,16 @@ TRANSLATE_FUNC static napi_value TranslateOutputCall(napi_env env, napi_callback
     }
 }
 
-template <typename C, Size N, bool Extended>
+template <typename C, Size N, bool Wrapped, bool Extended>
 TRANSLATE_FUNC static napi_value TranslateFixedCall(napi_env env, napi_callback_info cbinfo)
 {
     static_assert(MaxParameters >= N);
 
     constexpr bool HasArguments = N > 0;
-    const auto info = C::template From<HasArguments>(env, cbinfo);
+    const auto info = C::template From<HasArguments, !Wrapped>(env, cbinfo);
     const FunctionInfo *func = (const FunctionInfo *)info.data;
 
-    if (HasArguments && info.count < N) [[unlikely]] {
+    if (!Wrapped && HasArguments && info.count < N) [[unlikely]] {
         ThrowError<Napi::TypeError>(env, "Expected %1 arguments, got %2", N, info.count);
         return nullptr;
     }
@@ -1756,7 +1760,7 @@ TRANSLATE_FUNC static K_FORCE_INLINE napi_value RunNormalCall(napi_env env, cons
     }
 }
 
-template <bool Extended>
+template <bool Wrapped, bool Extended>
 TRANSLATE_FUNC static napi_value TranslateNormalCall(napi_env env, napi_callback_info info)
 {
     napi_value arg;
@@ -1765,7 +1769,7 @@ TRANSLATE_FUNC static napi_value TranslateNormalCall(napi_env env, napi_callback
 
     NAPI_OK(napi_get_cb_info(env, info, &count, &arg, nullptr, (void **)&func));
 
-    if (count < (size_t)func->required_parameters) [[unlikely]] {
+    if (!Wrapped && count < (size_t)func->required_parameters) [[unlikely]] {
         ThrowError<Napi::TypeError>(env, "Expected %1 arguments, got %2", func->required_parameters, count);
         return nullptr;
     }
@@ -1788,6 +1792,7 @@ TRANSLATE_FUNC static K_FORCE_INLINE napi_value RunCompatCall(napi_env env, cons
     return ret;
 }
 
+template <bool Wrapped>
 TRANSLATE_FUNC static napi_value TranslateCompatCall(napi_env env, napi_callback_info info)
 {
     static_assert(MaxParameters >= 8);
@@ -1804,7 +1809,7 @@ TRANSLATE_FUNC static napi_value TranslateCompatCall(napi_env env, napi_callback
         size_t copy = count;
         NAPI_OK(napi_get_cb_info(env, info, &copy, args, nullptr, nullptr));
     }
-    if (count < (size_t)func->required_parameters) [[unlikely]] {
+    if (!Wrapped && count < (size_t)func->required_parameters) [[unlikely]] {
         ThrowError<Napi::TypeError>(env, "Expected %1 arguments, got %2", func->required_parameters, count);
         return nullptr;
     }
@@ -1812,6 +1817,7 @@ TRANSLATE_FUNC static napi_value TranslateCompatCall(napi_env env, napi_callback
     return RunCompatCall(env, func, args, func->native);
 }
 
+template <bool Wrapped>
 static TRANSLATE_FUNC napi_value TranslateDebugAsyncCall(napi_env env, napi_callback_info info)
 {
     static_assert(MaxParameters >= 8);
@@ -1828,7 +1834,7 @@ static TRANSLATE_FUNC napi_value TranslateDebugAsyncCall(napi_env env, napi_call
         size_t copy = count;
         NAPI_OK(napi_get_cb_info(env, info, &copy, args, nullptr, nullptr));
     }
-    if (count < (size_t)func->required_parameters) [[unlikely]] {
+    if (!Wrapped && count < (size_t)func->required_parameters) [[unlikely]] {
         ThrowError<Napi::TypeError>(env, "Expected %1 arguments, got %2", func->required_parameters, count);
         return nullptr;
     }
@@ -2287,8 +2293,8 @@ static napi_value SpecializeVariadicFunction(napi_env env, napi_callback_info in
     return SpecializeVariadicFunction(env, func, MakeSpan(args, (Size)count), 0, variadic);
 }
 
-template <typename C, bool Extended>
-static napi_value SelectSyncWrapper(Napi::Env env, const FunctionInfo *func)
+template <typename C, bool Wrapped, bool Extended>
+static napi_value SelectFastSyncWrapper(Napi::Env env, const FunctionInfo *func)
 {
     napi_value wrapper = nullptr;
 
@@ -2299,109 +2305,101 @@ static napi_value SelectSyncWrapper(Napi::Env env, const FunctionInfo *func)
 
         if (HasOutputArguments(func)) {
             switch (func->parameters.len) {
-                case 1: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 1, Extended>, (void *)func, &wrapper)); } break;
-                case 2: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 2, Extended>, (void *)func, &wrapper)); } break;
-                case 3: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 3, Extended>, (void *)func, &wrapper)); } break;
-                case 4: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 4, Extended>, (void *)func, &wrapper)); } break;
-                case 5: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 5, Extended>, (void *)func, &wrapper)); } break;
-                case 6: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 6, Extended>, (void *)func, &wrapper)); } break;
-                case 7: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 7, Extended>, (void *)func, &wrapper)); } break;
-                case 8: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 8, Extended>, (void *)func, &wrapper)); } break;
-                case 9: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 9, Extended>, (void *)func, &wrapper)); } break;
-                case 10: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 10, Extended>, (void *)func, &wrapper)); } break;
-                case 11: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 11, Extended>, (void *)func, &wrapper)); } break;
-                case 12: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 12, Extended>, (void *)func, &wrapper)); } break;
+                case 1: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 1, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 2: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 2, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 3: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 3, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 4: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 4, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 5: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 5, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 6: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 6, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 7: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 7, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 8: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 8, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 9: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 9, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 10: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 10, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 11: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 11, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 12: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 12, Wrapped, Extended>, (void *)func, &wrapper)); } break;
             }
         } else if (MayAllocate(func)) {
             switch (func->parameters.len) {
-                case 0: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 0, Extended>, (void *)func, &wrapper)); } break;
-                case 1: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 1, Extended>, (void *)func, &wrapper)); } break;
-                case 2: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 2, Extended>, (void *)func, &wrapper)); } break;
-                case 3: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 3, Extended>, (void *)func, &wrapper)); } break;
-                case 4: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 4, Extended>, (void *)func, &wrapper)); } break;
-                case 5: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 5, Extended>, (void *)func, &wrapper)); } break;
-                case 6: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 6, Extended>, (void *)func, &wrapper)); } break;
-                case 7: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 7, Extended>, (void *)func, &wrapper)); } break;
-                case 8: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 8, Extended>, (void *)func, &wrapper)); } break;
-                case 9: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 9, Extended>, (void *)func, &wrapper)); } break;
-                case 10: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 10, Extended>, (void *)func, &wrapper)); } break;
-                case 11: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 11, Extended>, (void *)func, &wrapper)); } break;
-                case 12: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 12, Extended>, (void *)func, &wrapper)); } break;
+                case 0: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 0, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 1: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 1, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 2: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 2, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 3: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 3, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 4: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 4, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 5: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 5, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 6: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 6, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 7: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 7, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 8: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 8, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 9: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 9, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 10: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 10, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 11: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 11, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 12: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 12, Wrapped, Extended>, (void *)func, &wrapper)); } break;
             }
         } else {
             switch (func->parameters.len) {
-                case 0: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateSimpleCall<C, 0, Extended>, (void *)func, &wrapper)); } break;
-                case 1: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateSimpleCall<C, 1, Extended>, (void *)func, &wrapper)); } break;
-                case 2: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateSimpleCall<C, 2, Extended>, (void *)func, &wrapper)); } break;
-                case 3: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateSimpleCall<C, 3, Extended>, (void *)func, &wrapper)); } break;
-                case 4: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateSimpleCall<C, 4, Extended>, (void *)func, &wrapper)); } break;
-                case 5: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateSimpleCall<C, 5, Extended>, (void *)func, &wrapper)); } break;
-                case 6: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateSimpleCall<C, 6, Extended>, (void *)func, &wrapper)); } break;
-                case 7: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateSimpleCall<C, 7, Extended>, (void *)func, &wrapper)); } break;
-                case 8: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateSimpleCall<C, 8, Extended>, (void *)func, &wrapper)); } break;
-                case 9: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateSimpleCall<C, 9, Extended>, (void *)func, &wrapper)); } break;
-                case 10: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateSimpleCall<C, 10, Extended>, (void *)func, &wrapper)); } break;
-                case 11: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateSimpleCall<C, 11, Extended>, (void *)func, &wrapper)); } break;
-                case 12: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateSimpleCall<C, 12, Extended>, (void *)func, &wrapper)); } break;
+                case 0: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateSimpleCall<C, 0, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 1: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateSimpleCall<C, 1, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 2: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateSimpleCall<C, 2, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 3: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateSimpleCall<C, 3, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 4: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateSimpleCall<C, 4, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 5: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateSimpleCall<C, 5, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 6: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateSimpleCall<C, 6, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 7: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateSimpleCall<C, 7, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 8: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateSimpleCall<C, 8, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 9: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateSimpleCall<C, 9, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 10: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateSimpleCall<C, 10, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 11: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateSimpleCall<C, 11, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 12: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateSimpleCall<C, 12, Wrapped, Extended>, (void *)func, &wrapper)); } break;
             }
         }
     } else {
         static_assert(MaxParameters >= 32);
 
         switch (func->parameters.len) {
-            case 13: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 13, Extended>, (void *)func, &wrapper)); } break;
-            case 14: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 14, Extended>, (void *)func, &wrapper)); } break;
-            case 15: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 15, Extended>, (void *)func, &wrapper)); } break;
-            case 16: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 16, Extended>, (void *)func, &wrapper)); } break;
-            case 17: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 17, Extended>, (void *)func, &wrapper)); } break;
-            case 18: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 18, Extended>, (void *)func, &wrapper)); } break;
-            case 19: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 19, Extended>, (void *)func, &wrapper)); } break;
-            case 20: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 20, Extended>, (void *)func, &wrapper)); } break;
-            case 21: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 21, Extended>, (void *)func, &wrapper)); } break;
-            case 22: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 22, Extended>, (void *)func, &wrapper)); } break;
-            case 23: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 23, Extended>, (void *)func, &wrapper)); } break;
-            case 24: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 24, Extended>, (void *)func, &wrapper)); } break;
-            case 25: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 25, Extended>, (void *)func, &wrapper)); } break;
-            case 26: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 26, Extended>, (void *)func, &wrapper)); } break;
-            case 27: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 27, Extended>, (void *)func, &wrapper)); } break;
-            case 28: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 28, Extended>, (void *)func, &wrapper)); } break;
-            case 29: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 29, Extended>, (void *)func, &wrapper)); } break;
-            case 30: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 30, Extended>, (void *)func, &wrapper)); } break;
-            case 31: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 31, Extended>, (void *)func, &wrapper)); } break;
-            case 32: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 32, Extended>, (void *)func, &wrapper)); } break;
+            case 13: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 13, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+            case 14: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 14, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+            case 15: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 15, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+            case 16: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 16, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+            case 17: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 17, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+            case 18: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 18, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+            case 19: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 19, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+            case 20: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 20, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+            case 21: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 21, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+            case 22: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 22, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+            case 23: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 23, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+            case 24: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 24, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+            case 25: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 25, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+            case 26: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 26, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+            case 27: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 27, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+            case 28: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 28, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+            case 29: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 29, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+            case 30: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 30, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+            case 31: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 31, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+            case 32: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFixedCall<C, 32, Wrapped, Extended>, (void *)func, &wrapper)); } break;
         }
     }
 
     return wrapper;
 }
 
-napi_value CreateSyncWrapper(InstanceData *instance, const FunctionInfo *func, bool extended)
+template <bool Wrapped, bool Extended>
+static napi_value CreateSyncWrapper(Napi::Env env, const FunctionInfo *func)
 {
-    Napi::Env env = instance->env;
-
     napi_value sync = nullptr;
 
-#if defined(EXTENDED_CALL_THRESHOLD)
-    static const bool UseExtendedMode = true;
-#else
-    static const bool UseExtendedMode = false;
-    K_ASSERT(!extended);
-#endif
-
     if (IsDebugAsyncEnabled()) {
-        NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDebugAsyncCall, (void *)func, &sync));
+        NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDebugAsyncCall<Wrapped>, (void *)func, &sync));
     } else {
         switch (sync_mode) {
-            case CallMode::Node26: { sync = extended ? SelectSyncWrapper<CallInfoNode26, UseExtendedMode>(env, func) : SelectSyncWrapper<CallInfoNode26, false>(env, func); } break;
-            case CallMode::Node22: { sync = extended ? SelectSyncWrapper<CallInfoNode22, UseExtendedMode>(env, func) : SelectSyncWrapper<CallInfoNode22, false>(env, func); } break;
-            case CallMode::Sequential: { sync = extended ? SelectSyncWrapper<CallInfoSequential, UseExtendedMode>(env, func) : SelectSyncWrapper<CallInfoSequential, false>(env, func); } break;
-            case CallMode::Napi: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateCompatCall, (void *)func, &sync)); } break;
+            case CallMode::Node26: { sync = SelectFastSyncWrapper<CallInfoNode26, Wrapped, Extended>(env, func); } break;
+            case CallMode::Node22: { sync = SelectFastSyncWrapper<CallInfoNode22, Wrapped, Extended>(env, func); } break;
+            case CallMode::Sequential: { sync = SelectFastSyncWrapper<CallInfoSequential, Wrapped, Extended>(env, func); } break;
+            case CallMode::Napi: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateCompatCall<Wrapped>, (void *)func, &sync)); } break;
         }
 
         if (!sync) {
             K_ASSERT(sync_mode != CallMode::Napi);
 
-            NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, extended ? TranslateNormalCall<UseExtendedMode> : TranslateNormalCall<false>, (void *)func, &sync));
+            NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateNormalCall<Wrapped, Extended>, (void *)func, &sync));
             K_ASSERT(sync);
         }
     }
@@ -2409,11 +2407,24 @@ napi_value CreateSyncWrapper(InstanceData *instance, const FunctionInfo *func, b
     return sync;
 }
 
-napi_value CreateSpecializeWrapper(InstanceData *instance, const FunctionInfo *func)
+napi_value CreateSyncWrapper(Napi::Env env, const FunctionInfo *func, bool wrap, bool extended)
+{
+    napi_value sync = nullptr;
+
+    if (wrap && extended) {
+        return CreateSyncWrapper<true, true>(env, func);
+    } else if (wrap) {
+        return CreateSyncWrapper<true, false>(env, func);
+    } else if (extended) {
+        return CreateSyncWrapper<false, true>(env, func);
+    } else {
+        return CreateSyncWrapper<false, false>(env, func);
+    }
+}
+
+napi_value CreateSpecializeWrapper(Napi::Env env, const FunctionInfo *func)
 {
     K_ASSERT(func->variadic);
-
-    Napi::Env env = instance->env;
 
     napi_value specialize;
     NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, SpecializeVariadicFunction, (void *)func, &specialize));
@@ -2421,11 +2432,9 @@ napi_value CreateSpecializeWrapper(InstanceData *instance, const FunctionInfo *f
     return specialize;
 }
 
-napi_value CreateAsyncWrapper(InstanceData *instance, const FunctionInfo *func)
+napi_value CreateAsyncWrapper(Napi::Env env, const FunctionInfo *func)
 {
     K_ASSERT(!func->variadic);
-
-    Napi::Env env = instance->env;
 
     napi_value async;
     NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateAsyncCall, (void *)func, &async));

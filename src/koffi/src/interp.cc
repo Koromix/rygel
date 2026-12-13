@@ -715,60 +715,61 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
         }
     }
 
-    napi_value wrapper = nullptr;
+    napi_value obj = nullptr;
 
     if (variadic) {
         K_ASSERT(!encodes);
         K_ASSERT(!decode);
 
         napi_value meta = DescribeFunction(instance, func);
-        napi_value specialize = CreateSpecializeWrapper(instance, func);
+        napi_value specialize = CreateSpecializeWrapper(env, func);
 
         napi_value args[] = { NewString(env, func->name), meta, specialize };
-        wrapper = instance->wrap_variadic.Call(env.Undefined(), K_LEN(args), args);
+        obj = instance->wrap_variadic.Call(env.Undefined(), K_LEN(args), args);
 
         if (!raw) {
-            NAPI_OK(napi_add_finalizer(env, wrapper, (void *)func->Ref(), [](node_api_basic_env, void *data, void *) { ((FunctionInfo *)data)->Unref(); }, nullptr, nullptr));
-            NAPI_OK(napi_set_named_property(env, wrapper, "info", meta));
-            NAPI_OK(napi_set_named_property(env, wrapper, "specialize", specialize));
+            NAPI_OK(napi_add_finalizer(env, obj, (void *)func->Ref(), [](node_api_basic_env, void *data, void *) { ((FunctionInfo *)data)->Unref(); }, nullptr, nullptr));
+            NAPI_OK(napi_set_named_property(env, obj, "info", meta));
+            NAPI_OK(napi_set_named_property(env, obj, "specialize", specialize));
             NAPI_OK(napi_add_finalizer(env, specialize, (void *)func->Ref(), [](node_api_basic_env, void *data, void *) { ((FunctionInfo *)data)->Unref(); }, nullptr, nullptr));
         }
-    } else {
-        wrapper = CreateSyncWrapper(instance, func, extended);
+    } else if (!raw) {
+        bool wrap = encodes || decode;
 
-        if (!raw) {
-            if (encodes || decode) {
-                napi_value undefined;
-                NAPI_OK(napi_get_undefined(env, &undefined));
+        obj = CreateSyncWrapper(env, func, wrap, extended);
 
-                encodes = encodes ? encodes : undefined;
-                offsets = offsets ? offsets : undefined;
-                decode = decode ? decode : undefined;
+        if (wrap) {
+            napi_value undefined;
+            NAPI_OK(napi_get_undefined(env, &undefined));
 
-                napi_value args[] = { NewString(env, func->name), wrapper, NewNumber(env, func->parameters.len), encodes, offsets, decode };
-                wrapper = instance->wrap_sync.Call(undefined, K_LEN(args), args);
-            } else {
-                SetFunctionArity(env, wrapper, func->parameters.len);
-            }
+            encodes = encodes ? encodes : undefined;
+            offsets = offsets ? offsets : undefined;
+            decode = decode ? decode : undefined;
 
-            napi_value meta = DescribeFunction(instance, func);
-
-            NAPI_OK(napi_add_finalizer(env, wrapper, (void *)func->Ref(), [](node_api_basic_env, void *data, void *) { ((FunctionInfo *)data)->Unref(); }, nullptr, nullptr));
-            NAPI_OK(napi_set_named_property(env, wrapper, "info", meta));
-
-            if (!func->variadic) {
-                napi_value async = CreateAsyncWrapper(instance, func);
-
-                NAPI_OK(napi_set_named_property(env, wrapper, "async", async));
-                NAPI_OK(napi_add_finalizer(env, async, (void *)func->Ref(), [](node_api_basic_env, void *data, void *) { ((FunctionInfo *)data)->Unref(); }, nullptr, nullptr));
-
-                SetFunctionArity(env, async, func->parameters.len + 1);
-            }
-
+            napi_value args[] = { NewString(env, func->name), obj, NewNumber(env, func->parameters.len), encodes, offsets, decode };
+            obj = instance->wrap_sync.Call(undefined, K_LEN(args), args);
+        } else {
+            SetFunctionArity(env, obj, func->parameters.len);
         }
+
+        napi_value meta = DescribeFunction(instance, func);
+
+        NAPI_OK(napi_add_finalizer(env, obj, (void *)func->Ref(), [](node_api_basic_env, void *data, void *) { ((FunctionInfo *)data)->Unref(); }, nullptr, nullptr));
+        NAPI_OK(napi_set_named_property(env, obj, "info", meta));
+
+        if (!func->variadic) {
+            napi_value async = CreateAsyncWrapper(env, func);
+
+            NAPI_OK(napi_set_named_property(env, obj, "async", async));
+            NAPI_OK(napi_add_finalizer(env, async, (void *)func->Ref(), [](node_api_basic_env, void *data, void *) { ((FunctionInfo *)data)->Unref(); }, nullptr, nullptr));
+
+            SetFunctionArity(env, async, func->parameters.len + 1);
+        }
+    } else {
+        obj = CreateSyncWrapper(env, func, false, extended);
     }
 
-    return wrapper;
+    return obj;
 }
 
 bool IsExtendedCall(const FunctionInfo *func)

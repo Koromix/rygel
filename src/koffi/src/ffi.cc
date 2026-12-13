@@ -2982,12 +2982,17 @@ static Napi::Object InitModule(Napi::Env env, Napi::Object exports)
                 let args = map(count, idx => `a${idx}`);
 
                 if (encodes != null) {
+                    let passthrough = args.filter((_, idx) => encodes[idx] == null);
+
                     let body = name => `
                         return function ${name}(${args.join(', ')}) {
+                            if (arguments.length < ${args.length})
+                                throw new TypeError('Expected ${args.length} arguments, got ' + arguments.length);
+
                             ${encodes.map((encode, idx) => encode != null ? `E${idx}(a${idx}, O${idx});` : '').join(' ')}
 
-                            ${decode == null ? `return func(${args.join(', ')});` : ''}
-                            ${decode != null ? `func(${args.join(', ')}); return decode();` : ``}
+                            ${decode == null ? `return func(${passthrough.join(', ')});` : ''}
+                            ${decode != null ? `func(${passthrough.join(', ')}); return decode();` : ``}
                         };
                     `;
 
@@ -3007,6 +3012,9 @@ static Napi::Object InitModule(Napi::Env env, Napi::Object exports)
                 } else {
                     let body = name => `
                         return function ${name}(${args.join(', ')}) {
+                            if (arguments.length < ${args.length})
+                                throw new TypeError('Expected ${args.length} arguments, got ' + arguments.length);
+
                             func(${args.join(', ')});
                             return decode();
                         };

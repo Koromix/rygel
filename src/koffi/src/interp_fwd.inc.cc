@@ -281,8 +281,6 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
     }
 
     FWD(PushBufferReg) {
-        (void)ARG();
-
         InstanceData *instance = call->instance;
         const uint8_t *src = instance->scratch->Access(op->b);
 
@@ -291,8 +289,6 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
         NEXT();
     }
     FWD(PushBufferPair) {
-        (void)ARG();
-
         InstanceData *instance = call->instance;
         const uintptr_t *src = (const uintptr_t *)instance->scratch->Access(op->b);
 
@@ -302,8 +298,6 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
         NEXT();
     }
     FWD(PushBufferSplit) {
-        (void)ARG();
-
         const TypeInfo *type = GetType(call->instance, op->b);
         int size = type->size;
         int split = op->a1l;
@@ -314,8 +308,6 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, ui
         NEXT();
     }
     FWD(PushBufferMem) {
-        (void)ARG();
-
         alignas(16) uint8_t buf[MaxTypeScratchSize];
 
         InstanceData *instance = call->instance;
