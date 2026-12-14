@@ -10,6 +10,6 @@
     "raylib": "^0.14.0"
   },
   "cnoke": {
-    "output": "../../../bin/Koffi/benchmark"
+    "output": "../../../../bin/Koffi/benchmark"
   }
 }

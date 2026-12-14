@@ -3,7 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Niels Martignène <niels.martignene@protonmail.com>
 
 const pkg = require('./package.json');
-const koffi = require('..');
+const koffi = require('../..');
 const koffi2 = optional('koffi');
 const r = optional('raylib');
 const ctypes = optional('node-ctypes');

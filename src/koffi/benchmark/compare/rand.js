@@ -3,8 +3,8 @@
 // SPDX-FileCopyrightText: 2026 Niels Martignène <niels.martignene@protonmail.com>
 
 const pkg = require('./package.json');
-const napi = require(pkg.cnoke.output + '/atoi_napi.node');
-const koffi = require('..');
+const napi = require(pkg.cnoke.output + '/rand_napi.node');
+const koffi = require('../..');
 const koffi2 = optional('koffi');
 const ctypes = optional('node-ctypes');
 const ffi_rs = optional('ffi-rs');
@@ -16,12 +16,6 @@ const { performance } = require('perf_hooks');
 
 const ITERATIONS = 8;
 const ITERATION_TIME = 250;
-
-const STRINGS = [
-    '424242',
-    'foobar',
-    '123456789'
-];
 
 main();
 
@@ -69,12 +63,14 @@ function main() {
 }
 
 function runNapi(time) {
+    napi.srand(42);
+
     let start = performance.now();
     let iterations = 0;
 
     while (performance.now() - start < time) {
         for (let i = 0; i < 100000; i++)
-            napi.atoi(STRINGS[i % STRINGS.length]);
+            napi.rand();
 
         iterations += 100000;
     }
@@ -86,14 +82,17 @@ function runNapi(time) {
 function runKoffi(koffi, time) {
     let lib = koffi.load(process.platform == 'win32' ? 'msvcrt.dll' : null);
 
-    const atoi = lib.func('atoi', 'int', ['str']);
+    const srand = lib.func('srand', 'void', ['uint']);
+    const rand = lib.func('rand', 'int', []);
+
+    srand(42);
 
     let start = performance.now();
     let iterations = 0;
 
     while (performance.now() - start < time) {
         for (let i = 0; i < 100000; i++)
-            atoi(STRINGS[i % STRINGS.length]);
+            rand();
 
         iterations += 100000;
     }
@@ -105,14 +104,17 @@ function runKoffi(koffi, time) {
 function runNodeCTypes(time) {
     let lib = new ctypes.CDLL(process.platform == 'win32' ? 'msvcrt.dll' : null);
 
-    const atoi = lib.func('atoi', ctypes.c_int32, [ctypes.c_char_p]);
+    const srand = lib.func('srand', ctypes.c_void, [ctypes.c_uint32]);
+    const rand = lib.func('rand', ctypes.c_int32, []);
+
+    srand(42);
 
     let start = performance.now();
     let iterations = 0;
 
     while (performance.now() - start < time) {
         for (let i = 0; i < 100000; i++)
-            atoi(STRINGS[i % STRINGS.length]);
+            rand();
 
         iterations += 100000;
     }
@@ -128,19 +130,26 @@ function runFfiRs(time) {
     });
 
     const lib = ffi_rs.define({
-        atoi: {
+        srand: {
+            library: 'libc',
+            retType: ffi_rs.DataType.Void,
+            paramsType: [ffi_rs.DataType.I32]
+        },
+        rand: {
             library: 'libc',
             retType: ffi_rs.DataType.I32,
-            paramsType: [ffi_rs.DataType.String]
+            paramsType: []
         }
     });
+
+    lib.srand([42]);
 
     let start = performance.now();
     let iterations = 0;
 
     while (performance.now() - start < time) {
         for (let i = 0; i < 100000; i++)
-            lib.atoi([STRINGS[i % STRINGS.length]]);
+            lib.rand([]);
 
         iterations += 100000;
     }
@@ -152,17 +161,23 @@ function runFfiRs(time) {
 function runNodeFfi(time) {
     const lib = new ffi.DynamicLibrary(process.platform == 'win32' ? 'msvcrt.dll' : null);
 
-    const atoi = lib.getFunction('atoi', {
-        arguments: ['string'],
+    const srand =  lib.getFunction('srand', {
+        arguments: ['u32'],
+        return: 'void'
+    });
+    const rand =  lib.getFunction('rand', {
+        arguments: [],
         return: 'i32'
     });
+
+    srand(42);
 
     let start = performance.now();
     let iterations = 0;
 
     while (performance.now() - start < time) {
         for (let i = 0; i < 100000; i++)
-            atoi(STRINGS[i % STRINGS.length]);
+            rand();
 
         iterations += 100000;
     }
@@ -173,15 +188,18 @@ function runNodeFfi(time) {
 
 function runFfiNapi(time) {
     const lib = ffi_napi.Library(process.platform == 'win32' ? 'msvcrt.dll' : null, {
-        atoi: ['int', ['string']]
+        srand: ['void', ['uint']],
+        rand: ['int', []]
     });
+
+    lib.srand(42);
 
     let start = performance.now();
     let iterations = 0;
 
     while (performance.now() - start < time) {
         for (let i = 0; i < 100000; i++)
-            lib.atoi(STRINGS[i % STRINGS.length]);
+            lib.rand();
 
         iterations += 100000;
     }

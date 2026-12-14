@@ -3,8 +3,8 @@
 // SPDX-FileCopyrightText: 2026 Niels Martignène <niels.martignene@protonmail.com>
 
 const pkg = require('./package.json');
-const napi = require(pkg.cnoke.output + '/rand_napi.node');
-const koffi = require('..');
+const napi = require(pkg.cnoke.output + '/memset_napi.node');
+const koffi = require('../..');
 const koffi2 = optional('koffi');
 const ctypes = optional('node-ctypes');
 const ffi_rs = optional('ffi-rs');
@@ -63,14 +63,14 @@ function main() {
 }
 
 function runNapi(time) {
-    napi.srand(42);
+    let buf = Buffer.alloc(8192);
 
     let start = performance.now();
     let iterations = 0;
 
     while (performance.now() - start < time) {
         for (let i = 0; i < 100000; i++)
-            napi.rand();
+            napi.memset(buf, 42, buf.length);
 
         iterations += 100000;
     }
@@ -82,17 +82,16 @@ function runNapi(time) {
 function runKoffi(koffi, time) {
     let lib = koffi.load(process.platform == 'win32' ? 'msvcrt.dll' : null);
 
-    const srand = lib.func('srand', 'void', ['uint']);
-    const rand = lib.func('rand', 'int', []);
+    const memset = lib.func('memset', 'void *', ['void *', 'int', 'size_t']);
 
-    srand(42);
+    let buf = Buffer.alloc(8192);
 
     let start = performance.now();
     let iterations = 0;
 
     while (performance.now() - start < time) {
         for (let i = 0; i < 100000; i++)
-            rand();
+            memset(buf, 42, buf.length);
 
         iterations += 100000;
     }
@@ -104,17 +103,16 @@ function runKoffi(koffi, time) {
 function runNodeCTypes(time) {
     let lib = new ctypes.CDLL(process.platform == 'win32' ? 'msvcrt.dll' : null);
 
-    const srand = lib.func('srand', ctypes.c_void, [ctypes.c_uint32]);
-    const rand = lib.func('rand', ctypes.c_int32, []);
+    const memset = lib.func('memset', ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_int32, ctypes.c_size_t]);
 
-    srand(42);
+    let buf = Buffer.alloc(8192);
 
     let start = performance.now();
     let iterations = 0;
 
     while (performance.now() - start < time) {
         for (let i = 0; i < 100000; i++)
-            rand();
+            memset(buf, 42, buf.length);
 
         iterations += 100000;
     }
@@ -129,27 +127,26 @@ function runFfiRs(time) {
         path: process.platform == 'win32' ? 'msvcrt.dll' : ''
     });
 
+    // I could not figure out how to simply pass a Buffer to a function that expects a pointer,
+    // or how node-ffi-rs pointers are supposed to work. I did not try for long.
+    // Instead, just use BigInt for the pointers, and use koffi.address() to get the address
+    // from the buffer.
     const lib = ffi_rs.define({
-        srand: {
+        memset: {
             library: 'libc',
-            retType: ffi_rs.DataType.Void,
-            paramsType: [ffi_rs.DataType.I32]
-        },
-        rand: {
-            library: 'libc',
-            retType: ffi_rs.DataType.I32,
-            paramsType: []
+            retType: ffi_rs.DataType.BigInt,
+            paramsType: [ffi_rs.DataType.BigInt, ffi_rs.DataType.I32, ffi_rs.DataType.U64]
         }
     });
 
-    lib.srand([42]);
+    let buf = Buffer.alloc(8192);
 
     let start = performance.now();
     let iterations = 0;
 
     while (performance.now() - start < time) {
         for (let i = 0; i < 100000; i++)
-            lib.rand([]);
+            lib.memset([koffi.address(buf), 42, buf.length]);
 
         iterations += 100000;
     }
@@ -161,23 +158,19 @@ function runFfiRs(time) {
 function runNodeFfi(time) {
     const lib = new ffi.DynamicLibrary(process.platform == 'win32' ? 'msvcrt.dll' : null);
 
-    const srand =  lib.getFunction('srand', {
-        arguments: ['u32'],
-        return: 'void'
-    });
-    const rand =  lib.getFunction('rand', {
-        arguments: [],
-        return: 'i32'
+    const memset = lib.getFunction('memset', {
+        arguments: ['ptr', 'i32', 'uint64'],
+        return: 'ptr'
     });
 
-    srand(42);
+    let buf = Buffer.alloc(8192);
 
     let start = performance.now();
     let iterations = 0;
 
     while (performance.now() - start < time) {
         for (let i = 0; i < 100000; i++)
-            rand();
+            memset(buf, 42, BigInt(buf.length));
 
         iterations += 100000;
     }
@@ -188,18 +181,17 @@ function runNodeFfi(time) {
 
 function runFfiNapi(time) {
     const lib = ffi_napi.Library(process.platform == 'win32' ? 'msvcrt.dll' : null, {
-        srand: ['void', ['uint']],
-        rand: ['int', []]
+        memset: ['void *', ['void *', 'int', 'size_t']]
     });
 
-    lib.srand(42);
+    let buf = Buffer.alloc(8192);
 
     let start = performance.now();
     let iterations = 0;
 
     while (performance.now() - start < time) {
         for (let i = 0; i < 100000; i++)
-            lib.rand();
+            lib.memset(buf, 42, buf.length);
 
         iterations += 100000;
     }

@@ -54,7 +54,7 @@ function run(basename, ref, engines = []) {
     if (engines.length)
         engines = [ref, ...engines];
 
-    let filename = path.join(__dirname, basename);
+    let filename = path.join(__dirname, 'compare', basename);
     let proc = spawnSync(process.execPath, [...process.execArgv, filename, ...engines]);
 
     if (proc.status === null)

@@ -4,7 +4,7 @@
 
 const pkg = require('./package.json');
 const napi = require(pkg.cnoke.output + '/qsort_napi.node');
-const koffi = require('..');
+const koffi = require('../..');
 const ctypes = optional('node-ctypes');
 const ffi = optional('node:ffi');
 const { performance } = require('perf_hooks');
