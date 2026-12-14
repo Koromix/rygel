@@ -154,3 +154,8 @@ function wrapVariadic(name, info, specialize) {
 
     return run;
 }
+
+module.exports = {
+    wrapCall,
+    wrapVariadic
+};

@@ -119,14 +119,11 @@ void InitInterp(InstanceData *instance)
 
     Napi::Function load = env.RunScript(R"(
         (function (script) {
-            const vm = process.getBuiltinModule?.('node:vm') ?? process.mainModule.require('node:vm');
+            let module = { exports: {} };
+            let load = new Function(['module'], script);
+            load(module);
 
-            let ctx = {};
-
-            vm.createContext(ctx);
-            vm.runInContext(script, ctx);
-
-            return ctx;
+            return module.exports;
         })
     )").As<Napi::Function>();
 
