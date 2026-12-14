@@ -1,0 +1,5 @@
+{
+  "dependencies": {
+    "tinybench": "^6.2.5"
+  }
+}
