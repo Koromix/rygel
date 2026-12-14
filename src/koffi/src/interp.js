@@ -91,7 +91,6 @@ function wrapVariadic(name, info, specialize) {
     let required = info.arguments.length;
     let fixed = map(required, idx => `f${idx}`);
 
-    let cache_types = [Symbol()];
     let cache_func = fallback;
 
     function fallback(...args) {
