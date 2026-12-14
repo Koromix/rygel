@@ -29,15 +29,16 @@ Async calls run on worker threads, the number of which depends on the number of 
 
 ## Default settings
 
-Setting              | Default | Maximum | Description
--------------------- | ------- | ------- | ----------------------------------------------------
-sync_stack_size      | 2 MiB   | 16 MiB  | Stack size for synchronous calls
-sync_heap_size       | 1 MiB   | 16 MiB  | Heap size for synchronous calls
-async_stack_size     | 128 kiB | 16 MiB  | Stack size for asynchronous calls
-async_heap_size      | 128 kiB | 16 MiB  | Heap size for asynchronous calls
-resident_async_pools | 8       | 32      | Number of resident pools for asynchronous calls
-max_async_calls      | 256     | 4096    | Maximum number of queued asynchronous calls
-max_type_size        | 64 MiB  | 512 MiB | Maximum size of Koffi types (for arrays and structs)
+Setting                | Default | Maximum | Description
+--------------------   | ------- | ------- | --------------------------------------------------------------
+sync_stack_size        | 2 MiB   | 16 MiB  | Stack size for synchronous calls
+sync_heap_size         | 1 MiB   | 16 MiB  | Heap size for synchronous calls
+async_stack_size       | 128 kiB | 16 MiB  | Stack size for asynchronous calls
+async_heap_size        | 128 kiB | 16 MiB  | Heap size for asynchronous calls
+resident_async_pools   | 8       | 32      | Number of resident pools for asynchronous calls
+max_async_calls        | 256     | 4096    | Maximum number of queued asynchronous calls
+max_type_size          | 64 MiB  | 512 MiB | Maximum size of Koffi types (for arrays and structs)
+variadic_cache_entries | 8       | 32      | Maximum number of cached specializations per variadic function
 
 # Usage statistics
 

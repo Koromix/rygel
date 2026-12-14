@@ -36,6 +36,7 @@ static const Size DefaultAsyncHeapSize = Kibibytes(128);
 static const int DefaultResidentAsyncPools = 8;
 static const int DefaultMaxAsyncCalls = 256;
 static const Size DefaultMaxTypeSize = Mebibytes(64);
+static const int DefaultVariadicCacheEntries = 8;
 
 static const int MaxResidentAsyncPools = 32;
 static const int MaxAsyncCalls = 4096;
@@ -43,6 +44,7 @@ static const Size MaxParameters = 64;
 static const Size MaxTrampolines = 8192;
 static const Size MaxDirectCallSize = 12;
 static const Size MaxTypeScratchSize = 128;
+static const int MaxVariadicCacheEntries = 32;
 
 enum class PrimitiveKind {
     #define PRIMITIVE(Name) Name,
@@ -403,6 +405,7 @@ struct InstanceData {
         int resident_async_pools = DefaultResidentAsyncPools;
         int max_temporaries = DefaultMaxAsyncCalls - DefaultResidentAsyncPools;
         Size max_type_size = DefaultMaxTypeSize;
+        int variadic_cache_entries = DefaultVariadicCacheEntries;
     } config;
 
     struct {

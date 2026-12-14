@@ -87,7 +87,7 @@ ${encodes.map((encode, idx) => encode != null ? `                E${idx}(a${idx}
     }
 }
 
-function wrapVariadic(name, info, specialize) {
+function wrapVariadic(name, info, specialize, cache) {
     let required = info.arguments.length;
     let fixed = map(required, idx => `f${idx}`);
 
@@ -116,7 +116,7 @@ function wrapVariadic(name, info, specialize) {
             guarded: null
         };
         specializations.unshift(spec);
-        specializations.length = Math.min(specializations.length, 4);
+        specializations.length = Math.min(specializations.length, cache);
 
         let guarded = guard(specializations);
 

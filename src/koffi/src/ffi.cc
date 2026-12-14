@@ -52,19 +52,17 @@ napi_status (NAPI_CDECL *node_api_create_property_key_utf8)(napi_env env, const 
 napi_status (NAPI_CDECL *node_api_create_object_with_properties)(napi_env env, napi_value prototype_or_null, const napi_value *property_names,
                                                                  const napi_value *property_values, size_t property_count, napi_value *result);
 
-static bool ChangeSize(InstanceData *instance, const char *name, Napi::Value value, Size min_size, Size max_size, Size *out_size)
+static bool ChangeSize(InstanceData *instance, const char *name, Napi::Value value, Size min, Size max, Size *out_size)
 {
     Napi::Env env = instance->env;
 
-    if (!value.IsNumber()) {
+    int64_t size;
+    if (!TryNumber(env, value, &size)) {
         ThrowError<Napi::TypeError>(env, "Unexpected %1 value for '%2', expected number", GetValueVariety(instance, value), name);
         return false;
     }
-
-    int64_t size = value.As<Napi::Number>().Int64Value();
-
-    if (size < min_size || size > max_size) {
-        ThrowError<Napi::Error>(env, "Setting '%1' must be between %2 and %3", name, FmtMemSize(min_size), FmtMemSize(max_size));
+    if (size < min || size > max) {
+        ThrowError<Napi::Error>(env, "Setting '%1' must be between %2 and %3", name, FmtMemSize(min), FmtMemSize(max));
         return false;
     }
 
@@ -72,23 +70,21 @@ static bool ChangeSize(InstanceData *instance, const char *name, Napi::Value val
     return true;
 }
 
-static bool ChangeAsyncLimit(InstanceData *instance, const char *name, Napi::Value value, int max, int *out_limit)
+static bool ChangeLimit(InstanceData *instance, const char *name, Napi::Value value, int min, int max, int *out_limit)
 {
-    Napi::Env env = value.Env();
+    Napi::Env env = instance->env;
 
-    if (!value.IsNumber()) {
+    int64_t limit;
+    if (!TryNumber(env, value, &limit)) {
         ThrowError<Napi::TypeError>(env, "Unexpected %1 value for '%2', expected number", GetValueVariety(instance, value), name);
         return false;
     }
-
-    int64_t n = value.As<Napi::Number>().Int64Value();
-
-    if (n < 0 || n > max) {
-        ThrowError<Napi::Error>(env, "Setting '%1' must be between 0 and %2", name, max);
+    if (limit < min || limit > max) {
+        ThrowError<Napi::Error>(env, "Setting '%1' must be between %2 and %3", name, min, max);
         return false;
     }
 
-    *out_limit = (int)n;
+    *out_limit = (int)limit;
     return true;
 }
 
@@ -134,13 +130,16 @@ static napi_value GetSetConfig(napi_env env, napi_callback_info info)
                 if (!ChangeSize(instance, key.c_str(), value, 0, Mebibytes(16), &new_config.async_heap_size))
                     return nullptr;
             } else if (key == "resident_async_pools") {
-                if (!ChangeAsyncLimit(instance, key.c_str(), value, MaxResidentAsyncPools, &new_config.resident_async_pools))
+                if (!ChangeLimit(instance, key.c_str(), value, 0, MaxResidentAsyncPools, &new_config.resident_async_pools))
                     return nullptr;
             } else if (key == "max_async_calls") {
-                if (!ChangeAsyncLimit(instance, key.c_str(), value, MaxAsyncCalls, &max_async_calls))
+                if (!ChangeLimit(instance, key.c_str(), value, 0, MaxAsyncCalls, &max_async_calls))
                     return nullptr;
             } else if (key == "max_type_size") {
                 if (!ChangeSize(instance, key.c_str(), value, 32, Mebibytes(512), &new_config.max_type_size))
+                    return nullptr;
+            } else if (key == "variadic_cache_entries") {
+                if (!ChangeLimit(instance, key.c_str(), value, 1, MaxVariadicCacheEntries, &new_config.variadic_cache_entries))
                     return nullptr;
             } else {
                 ThrowError<Napi::Error>(env, "Unexpected config member '%1'", key.c_str());
@@ -166,6 +165,7 @@ static napi_value GetSetConfig(napi_env env, napi_callback_info info)
     obj.Set("resident_async_pools", instance->config.resident_async_pools);
     obj.Set("max_async_calls", instance->config.resident_async_pools + instance->config.max_temporaries);
     obj.Set("max_type_size", instance->config.max_type_size);
+    obj.Set("variadic_cache_entries", instance->config.variadic_cache_entries);
 
     return obj;
 }

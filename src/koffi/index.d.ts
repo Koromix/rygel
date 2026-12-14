@@ -214,6 +214,7 @@ type KoffiConfig = {
     resident_async_pools?: number;
     max_async_calls?: number;
     max_type_size?: number;
+    variadic_cache_entries?: number;
 };
 type KoffiStats = {
     types: number,
