@@ -91,7 +91,8 @@ function wrapVariadic(name, info, specialize) {
     let required = info.arguments.length;
     let fixed = map(required, idx => `f${idx}`);
 
-    let cache_func = fallback;
+    let specializations = [];
+    let guarded_func = fallback;
 
     function fallback(...args) {
         let count = args.length;
@@ -107,28 +108,83 @@ function wrapVariadic(name, info, specialize) {
         }
 
         let specialized = specialize(...types);
-        let guarded = guard(specialized, types);
 
-        cache_func = guarded;
+        let spec = {
+            arity: required + types.length * 2,
+            types: types,
+            specialized: specialized,
+            guarded: null
+        };
+        specializations.unshift(spec);
+        specializations.length = Math.min(specializations.length, 4);
+
+        let guarded = guard(specializations);
+
+        guarded_func = guarded;
+        spec.guarded = guarded;
 
         return specialized(...args);
     }
 
-    function guard(specialized, types) {
+    function guard(specializations) {
+        let types = specializations[0].types;
         let parameters = [...fixed, ...map(types.length, idx => `t${idx}, a${idx}`)];
         let checks = [`arguments.length === ${required + types.length * 2}`, ...map(types.length, idx => `t${idx} === T${idx}`)];
         let args = [...fixed, ...map(types.length, idx => `a${idx}`)];
 
         let body = `
+            let hot = specializations[0].specialized;
+            let misses = 0;
+
             return function (${parameters.join(', ')}) {
-                if (${checks.join(' && ')})
-                    return specialized(${args.join(', ')});
+                if (${checks.join(' && ')}) {
+                    misses = 0;
+                    return hot(${args.join(', ')});
+                }
+
+                // Try cached specializations
+                {
+                    let types = [];
+                    let args = [];
+
+                    for (let i = 0; i < ${fixed.length}; i++)
+                        args.push(arguments[i]);
+                    for (let i = ${fixed.length}; i < arguments.length; i += 2) {
+                        types.push(arguments[i]);
+                        args.push(arguments[i + 1]);
+                    }
+
+                    for (let i = 1; i < specializations.length; i++) {
+                        let spec = specializations[i];
+
+                        misses++;
+
+                        if (spec.arity !== arguments.length)
+                            continue;
+                        if (spec.types.some((type, idx) => types[idx] !== type))
+                            continue;
+
+                        if (misses >= 12) {
+                            misses = 0;
+                            promote(i);
+                        }
+
+                        return spec.specialized(...args);
+                    }
+                }
+
                 return fallback.apply(this, arguments);
             };
         `;
 
-        let builder = new Function(['specialized', 'fallback', ...map(types.length, idx => `T${idx}`)], body);
-        return builder(specialized, fallback, ...types);
+        let builder = new Function(['specializations', 'fallback', 'promote', ...map(types.length, idx => `T${idx}`)], body);
+        return builder(specializations, fallback, promote, ...types);
+    }
+
+    function promote(i) {
+        let [spec] = specializations.splice(i, 1);
+        specializations.unshift(spec);
+        guarded_func = spec.guarded;
     }
 
     function map(length, func) {
@@ -143,9 +199,9 @@ function wrapVariadic(name, info, specialize) {
     let run = null;
 
     try {
-        run = eval(`(function ${name}(${fixed.join(', ')}, ...args) { return cache_func(${fixed.join(', ')}, ...args); })`);
+        run = eval(`(function ${name}(${fixed.join(', ')}, ...args) { return guarded_func(${fixed.join(', ')}, ...args); })`);
     } catch {
-        run = eval(`(function (${fixed.join(', ')}, ...args) { return cache_func(${fixed.join(', ')}, ...args); })`);
+        run = eval(`(function (${fixed.join(', ')}, ...args) { return guarded_func(${fixed.join(', ')}, ...args); })`);
         Object.defineProperty(run, 'name', { value: name, configurable: true });
     }
 

@@ -572,6 +572,34 @@ async function test() {
             }
         }
 
+        // Test variadic signature cache
+        {
+            const signatures = [
+                ['literal', 'literal'],
+                ['int 42', 'int %d', 'int', 42],
+                ['double 1.5', 'double %g', 'double', 1.5],
+                ['str BAR', 'str %s', 'str', 'BAR']
+            ];
+
+            for (let [expected, ...args] of signatures)
+                assert.equal(PrintFmt(...args), expected);
+
+            // Switch from the hot string signature to the first secondary entry
+            for (let i = 0; i < 16; i++)
+                assert.equal(PrintFmt('double %g', 'double', i + 0.5), `double ${i}.5`);
+
+            assert.throws(() => PrintFmt('int %d', 'int'), /Missing value argument for variadic call/);
+            assert.throws(() => PrintFmt('int %d', new String('int'), 42), /expected string or type/);
+
+            for (const [expected, ...args] of signatures)
+                assert.equal(PrintFmt(...args), expected);
+
+            // Insert a fifth signature and revisit the oldest one
+            assert.equal(PrintFmt('%s %d', 'str', 'mixed', 'int', 7), 'mixed 7');
+            assert.equal(PrintFmt('literal'), 'literal');
+            assert.equal(PrintFmt('%s %d', 'str', 'mixed', 'int', 8), 'mixed 8');
+        }
+
         // UTF-16LE strings
         {
             let disposed = koffi.stats().disposed;
