@@ -15,7 +15,7 @@ public CallDX
 .code
 
 ; Copy function pointer to EAX, in order to save it through argument forwarding.
-; Also make a copy of the SP to CallData::old_sp because the callback system might need it.
+; Also make a copy of the SP to CallContext::old_sp because the callback system might need it.
 ; Save ESP in EBX (non-volatile), and use carefully assembled stack provided by caller.
 prologue macro
     endbr32

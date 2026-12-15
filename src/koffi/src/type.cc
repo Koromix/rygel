@@ -599,7 +599,7 @@ static napi_value EncodeFallback(napi_env env, napi_callback_info info)
     NAPI_OK(napi_get_cb_info(env, info, &count, args, nullptr, (void **)&type));
 
     InstanceData *instance = type->instance;
-    CallData call(env, instance, nullptr);
+    CallContext call(env, instance, nullptr);
 
     int32_t offset;
     NAPI_OK(napi_get_value_int32(env, args[1], &offset));

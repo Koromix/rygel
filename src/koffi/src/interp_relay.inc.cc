@@ -15,7 +15,7 @@
 
 #if defined(INTERP_TAIL)
     #define RELAY(Code) \
-        static INTERP_TAIL int K_CONCAT(Relay ## Code, INTERP_SUFFIX)(CallData *call, uint8_t *base, napi_value *argp, const OpData *op)
+        static INTERP_TAIL int K_CONCAT(Relay ## Code, INTERP_SUFFIX)(CallContext *call, uint8_t *base, napi_value *argp, const OpData *op)
     #define NEXT() \
         do { \
             const OpData *next = op + 1; \
@@ -32,7 +32,7 @@
     #define ALIAS(From, To) \
         RELAY(From) { goto To; }
 
-int K_CONCAT(RunRelay, INTERP_SUFFIX)(CallData *call, uint8_t *base, napi_value *argp, const OpData *op)
+int K_CONCAT(RunRelay, INTERP_SUFFIX)(CallContext *call, uint8_t *base, napi_value *argp, const OpData *op)
 {
     for (;; ++op) {
         switch (Op2Code(op->o)) {

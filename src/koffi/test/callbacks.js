@@ -268,7 +268,7 @@ async function test() {
         assert.deepEqual(array, ['123', 'bar', 'foo', 'foobar']);
     }
 
-    // Make sure thread local CallData is restored after nested call inside callback
+    // Make sure thread local CallContext is restored after nested call inside callback
     // Regression test for issue #15
     {
         let chars = [97, 98];

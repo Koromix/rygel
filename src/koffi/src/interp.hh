@@ -29,7 +29,7 @@ struct InstanceData;
 struct FunctionInfo;
 struct TypeInfo;
 struct ParameterInfo;
-struct CallData;
+struct CallContext;
 struct TrampolineInfo;
 enum class CallMode;
 
@@ -97,29 +97,29 @@ bool IsExtendedCall(const FunctionInfo *func);
 
 #if defined(MUST_TAIL)
 
-typedef napi_value ForwardFuncNormal(CallData *call, uint8_t *base, uintptr_t *argp, const OpData *op);
-typedef napi_value ForwardFuncCompat(CallData *call, uint8_t *base, uintptr_t *argp, const OpData *op);
-typedef int RelayFunc(CallData *call, uint8_t *base, napi_value *argp, const OpData *op);
+typedef napi_value ForwardFuncNormal(CallContext *call, uint8_t *base, uintptr_t *argp, const OpData *op);
+typedef napi_value ForwardFuncCompat(CallContext *call, uint8_t *base, uintptr_t *argp, const OpData *op);
+typedef int RelayFunc(CallContext *call, uint8_t *base, napi_value *argp, const OpData *op);
 
-static K_FORCE_INLINE napi_value RunForwardNormal(CallData *call, uint8_t *base, uintptr_t *argp, const OpData *op)
+static K_FORCE_INLINE napi_value RunForwardNormal(CallContext *call, uint8_t *base, uintptr_t *argp, const OpData *op)
 {
     return ((ForwardFuncNormal *)op->o)(call, base, argp, op);
 }
-static K_FORCE_INLINE napi_value RunForwardCompat(CallData *call, uint8_t *base, uintptr_t *argp, const OpData *op)
+static K_FORCE_INLINE napi_value RunForwardCompat(CallContext *call, uint8_t *base, uintptr_t *argp, const OpData *op)
 {
     return ((ForwardFuncCompat *)op->o)(call, base, argp, op);
 }
 
-static K_FORCE_INLINE int RunRelay(CallData *call, uint8_t *base, napi_value *argp, const OpData *op)
+static K_FORCE_INLINE int RunRelay(CallContext *call, uint8_t *base, napi_value *argp, const OpData *op)
 {
     return ((RelayFunc *)op->o)(call, base, argp, op);
 }
 
 #if defined(EXTENDED_CALL_THRESHOLD)
 
-PRESERVE_NONE typedef napi_value ForwardFuncExtended(CallData *call, uint8_t *base, uintptr_t *argp, const OpData *op);
+PRESERVE_NONE typedef napi_value ForwardFuncExtended(CallContext *call, uint8_t *base, uintptr_t *argp, const OpData *op);
 
-static K_FORCE_INLINE napi_value RunForwardExtended(CallData *call, uint8_t *base, uintptr_t *argp, const OpData *op)
+static K_FORCE_INLINE napi_value RunForwardExtended(CallContext *call, uint8_t *base, uintptr_t *argp, const OpData *op)
 {
     return ((ForwardFuncExtended *)op->o)(call, base, argp, op);
 }
@@ -128,10 +128,10 @@ static K_FORCE_INLINE napi_value RunForwardExtended(CallData *call, uint8_t *bas
 
 #else
 
-napi_value RunForwardNormal(CallData *call, uint8_t *base, uintptr_t *argp, const OpData *op);
-napi_value RunForwardCompat(CallData *call, uint8_t *base, uintptr_t *argp, const OpData *op);
+napi_value RunForwardNormal(CallContext *call, uint8_t *base, uintptr_t *argp, const OpData *op);
+napi_value RunForwardCompat(CallContext *call, uint8_t *base, uintptr_t *argp, const OpData *op);
 
-int RunRelay(CallData *call, uint8_t *base, napi_value *argp, const OpData *op);
+int RunRelay(CallContext *call, uint8_t *base, napi_value *argp, const OpData *op);
 
 #endif
 

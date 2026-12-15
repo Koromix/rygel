@@ -22,7 +22,7 @@
 .global CallHfaX
 
 # Copy function pointer to t0, in order to save it through argument forwarding.
-# Also make a copy of the SP to CallData::old_sp because the callback system might need it.
+# Also make a copy of the SP to CallContext::old_sp because the callback system might need it.
 # Save SP in s1, and use carefully assembled stack provided by caller.
 .macro prologue
     mflr %r0

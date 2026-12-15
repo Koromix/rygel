@@ -16,7 +16,7 @@
 .global SehHandler
 
 # Copy function pointer to RAX, in order to save it through argument forwarding.
-# Also make a copy of the SP to CallData::old_sp because the callback system might need it.
+# Also make a copy of the SP to CallContext::old_sp because the callback system might need it.
 # Save RSP in RBX (non-volatile), and use carefully assembled stack provided by caller.
 .macro prologue
     endbr64

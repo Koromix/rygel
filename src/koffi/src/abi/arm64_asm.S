@@ -31,7 +31,7 @@
 .global SYMBOL(CallHfaX)
 
 # Copy function pointer to r9, in order to save it through argument forwarding.
-# Also make a copy of the SP to CallData::old_sp because the callback system might need it.
+# Also make a copy of the SP to CallContext::old_sp because the callback system might need it.
 # Save RSP in r29 (non-volatile), and use carefully assembled stack provided by caller.
 .macro prologue
     .cfi_startproc

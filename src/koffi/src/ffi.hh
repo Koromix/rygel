@@ -60,7 +60,7 @@ struct InstanceMemory;
 struct TypeInfo;
 struct RecordMember;
 struct FunctionInfo;
-struct CallData;
+struct CallContext;
 class AsyncCall;
 class BufferArena;
 
@@ -377,7 +377,7 @@ struct InstanceData {
     Napi::FunctionReference wrap_variadic;
 
     InstanceMemory sync_memory;
-    CallData *sync_call = nullptr;
+    CallContext *sync_call = nullptr;
     TransientAllocator sync_transient { this };
     bool pending_reclaim = false;
 

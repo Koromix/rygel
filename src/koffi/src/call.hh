@@ -13,9 +13,9 @@ namespace K {
 
 struct BackRegisters;
 
-// I'm not sure why the alignas(8), because alignof(CallData) is 8 without it.
+// I'm not sure why the alignas(8), because alignof(CallContext) is 8 without it.
 // But on Windows i386, without it, the alignment may not be correct (compiler bug?).
-struct alignas(8) CallData {
+struct alignas(8) CallContext {
     struct OutArgument {
         enum class Kind {
             Array,
@@ -59,20 +59,20 @@ struct alignas(8) CallData {
     OutArgument *out_args;
 #endif
 
-    CallData() = default;
-    CallData(napi_env env, InstanceData *instance, TransientAllocator *transient)
+    CallContext() = default;
+    CallContext(napi_env env, InstanceData *instance, TransientAllocator *transient)
         : env(env), instance(instance), heap({}), transient(transient) {}
 #if defined(K_DEBUG)
-    CallData(napi_env env, InstanceData *instance, MemoryRange<uint8_t> stack)
+    CallContext(napi_env env, InstanceData *instance, MemoryRange<uint8_t> stack)
         : env(env), instance(instance), stack(stack), heap({}), transient(nullptr) {}
-    CallData(napi_env env, InstanceData *instance, TransientAllocator *transient, InstanceMemory *mem)
+    CallContext(napi_env env, InstanceData *instance, TransientAllocator *transient, InstanceMemory *mem)
         : env(env), instance(instance), stack(mem->stack), heap(mem->heap), transient(transient),
           new_stack(mem->stack.end), prev_heap(mem->heap.ptr) {}
-    ~CallData();
+    ~CallContext();
 #else
-    CallData(napi_env env, InstanceData *instance, MemoryRange<uint8_t> stack)
+    CallContext(napi_env env, InstanceData *instance, MemoryRange<uint8_t> stack)
         : env(env), instance(instance), stack(stack) {}
-    CallData(napi_env env, InstanceData *instance, TransientAllocator *transient, InstanceMemory *mem)
+    CallContext(napi_env env, InstanceData *instance, TransientAllocator *transient, InstanceMemory *mem)
         : env(env), instance(instance), stack(mem->stack), heap(mem->heap), transient(transient) {}
 #endif
 
@@ -136,7 +136,7 @@ struct alignas(8) CallData {
 };
 
 template <typename T>
-inline T *CallData::AllocStack(Size size)
+inline T *CallContext::AllocStack(Size size)
 {
     K_ASSERT(AlignDown(stack.end, 16) == stack.end);
 
@@ -151,7 +151,7 @@ inline T *CallData::AllocStack(Size size)
 }
 
 template <typename T>
-inline T *CallData::AllocHeap(Size size)
+inline T *CallContext::AllocHeap(Size size)
 {
     K_ASSERT(AlignUp(heap.ptr, 16) == heap.ptr);
 
@@ -177,7 +177,7 @@ inline T *CallData::AllocHeap(Size size)
 }
 
 class AsyncCall {
-    CallData call = {};
+    CallContext call = {};
     bool resident = false;
 
     TransientAllocator transient;

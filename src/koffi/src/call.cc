@@ -16,7 +16,7 @@
 namespace K {
 
 struct RelayContext {
-    CallData *call;
+    CallContext *call;
 
     Size idx;
     uint8_t *base;
@@ -26,7 +26,7 @@ struct RelayContext {
     bool done = false;
 };
 
-extern "C" napi_value SwitchAndRelay(CallData *call, Size idx, uint8_t *sp, uint8_t *saved_sp, uint8_t **new_stack);
+extern "C" napi_value SwitchAndRelay(CallContext *call, Size idx, uint8_t *sp, uint8_t *saved_sp, uint8_t **new_stack);
 
 #if defined(_WIN32)
 
@@ -47,13 +47,13 @@ static const Size TrampolineSize = ((const uint8_t *)&TrampolineEnd - Trampoline
 #endif
 
 #if defined(K_DEBUG)
-CallData::~CallData()
+CallContext::~CallContext()
 {
     K_ASSERT(!out_count);
 }
 #endif
 
-napi_value CallData::RunNormal(const FunctionInfo *func, uintptr_t *argp, const OpData *inst)
+napi_value CallContext::RunNormal(const FunctionInfo *func, uintptr_t *argp, const OpData *inst)
 {
     DebugCall(func);
 
@@ -61,7 +61,7 @@ napi_value CallData::RunNormal(const FunctionInfo *func, uintptr_t *argp, const 
     return RunForwardNormal(this, base, argp, inst);
 }
 
-napi_value CallData::RunExtended(const FunctionInfo *func, uintptr_t *argp, const OpData *inst)
+napi_value CallContext::RunExtended(const FunctionInfo *func, uintptr_t *argp, const OpData *inst)
 {
 #if defined(EXTENDED_CALL_THRESHOLD)
     DebugCall(func);
@@ -73,7 +73,7 @@ napi_value CallData::RunExtended(const FunctionInfo *func, uintptr_t *argp, cons
 #endif
 }
 
-napi_value CallData::RunCompat(const FunctionInfo *func, uintptr_t *argp, const OpData *inst)
+napi_value CallContext::RunCompat(const FunctionInfo *func, uintptr_t *argp, const OpData *inst)
 {
     DebugCall(func);
 
@@ -81,7 +81,7 @@ napi_value CallData::RunCompat(const FunctionInfo *func, uintptr_t *argp, const 
     return RunForwardCompat(this, base, argp, inst);
 }
 
-bool CallData::PrepareAsync(const FunctionInfo *func, napi_value *args)
+bool CallContext::PrepareAsync(const FunctionInfo *func, napi_value *args)
 {
     DebugCall(func);
 
@@ -94,19 +94,19 @@ bool CallData::PrepareAsync(const FunctionInfo *func, napi_value *args)
     return ret == (napi_value)-1; // Should have reached Yield
 }
 
-void CallData::ExecuteAsync()
+void CallContext::ExecuteAsync()
 {
     const OpData *next = async_ip++;
     RunForwardCompat(this, async_base, nullptr, next);
 }
 
-napi_value CallData::EndAsync()
+napi_value CallContext::EndAsync()
 {
     const OpData *next = async_ip++;
     return RunForwardCompat(this, async_base, nullptr, next);
 }
 
-void CallData::Relay(Size idx, uint8_t *base)
+void CallContext::Relay(Size idx, uint8_t *base)
 {
     TrampolineInfo *trampoline = &shared.trampolines[idx];
     const FunctionInfo *proto = trampoline->proto;
@@ -166,7 +166,7 @@ static K_FORCE_INLINE void ConvertBuffer(BufferConversion conversion, void *ptr,
 #undef SWAP
 }
 
-CallData::OutArgument *CallData::AllocateOutputArgument()
+CallContext::OutArgument *CallContext::AllocateOutputArgument()
 {
     if (!out_count) {
         out_args = (OutArgument *)AllocHeap(MaxParameters * K_SIZE(OutArgument));
@@ -174,7 +174,7 @@ CallData::OutArgument *CallData::AllocateOutputArgument()
     return &out_args[out_count++];
 }
 
-void CallData::PopOutputArguments()
+void CallContext::PopOutputArguments()
 {
     if (out_count) {
         if (!env.IsExceptionPending()) {
@@ -253,7 +253,7 @@ void CallData::PopOutputArguments()
     }
 }
 
-void CallData::RelayAsync(Size idx, uint8_t *base)
+void CallContext::RelayAsync(Size idx, uint8_t *base)
 {
     // JS/V8 is single-threaded, and runs on main_thread_id. Forward the call
     // to the JS event loop.
@@ -273,7 +273,7 @@ void CallData::RelayAsync(Size idx, uint8_t *base)
     }
 }
 
-napi_value CallData::CallCallback(napi_value *argp, Size count)
+napi_value CallContext::CallCallback(napi_value *argp, Size count)
 {
     const TrampolineInfo *trampoline = (const TrampolineInfo *)*argp;
     napi_value *args = argp - count;
@@ -293,7 +293,7 @@ napi_value CallData::CallCallback(napi_value *argp, Size count)
     return value;
 }
 
-bool CallData::PushString(napi_value value, int directions, const char **out_str)
+bool CallContext::PushString(napi_value value, int directions, const char **out_str)
 {
     // Fast path
     if (PushStringValue(value, out_str) >= 0) [[likely]] {
@@ -308,7 +308,7 @@ bool CallData::PushString(napi_value value, int directions, const char **out_str
     return PushPointer(value, instance->str_type, directions, (void **)out_str);
 }
 
-bool CallData::PushString16(napi_value value, int directions, const char16_t **out_str16)
+bool CallContext::PushString16(napi_value value, int directions, const char16_t **out_str16)
 {
     // Fast path
     if (PushString16Value(value, out_str16) >= 0) [[likely]] {
@@ -323,7 +323,7 @@ bool CallData::PushString16(napi_value value, int directions, const char16_t **o
     return PushPointer(value, instance->str16_type, directions, (void **)out_str16);
 }
 
-bool CallData::PushString32(napi_value value, int directions, const char32_t **out_str32)
+bool CallContext::PushString32(napi_value value, int directions, const char32_t **out_str32)
 {
     // Fast path
     if (PushString32Value(value, out_str32) >= 0) [[likely]] {
@@ -338,7 +338,7 @@ bool CallData::PushString32(napi_value value, int directions, const char32_t **o
     return PushPointer(value, instance->str32_type, directions, (void **)out_str32);
 }
 
-Size CallData::PushStringValue(napi_value value, const char **out_str)
+Size CallContext::PushStringValue(napi_value value, const char **out_str)
 {
     size_t len;
 
@@ -379,7 +379,7 @@ Size CallData::PushStringValue(napi_value value, const char **out_str)
     return (Size)len;
 }
 
-Size CallData::PushString16Value(napi_value value, const char16_t **out_str16)
+Size CallContext::PushString16Value(napi_value value, const char16_t **out_str16)
 {
     size_t len = 0;
     Span<char16_t> buf;
@@ -409,7 +409,7 @@ Size CallData::PushString16Value(napi_value value, const char16_t **out_str16)
     return (Size)len;
 }
 
-Size CallData::PushString32Value(napi_value value, const char32_t **out_str32)
+Size CallContext::PushString32Value(napi_value value, const char32_t **out_str32)
 {
     static const char32_t ReplacementChar = 0x0000FFFD;
 
@@ -472,7 +472,7 @@ static K_FORCE_INLINE napi_value GetMemberValue(napi_env env, napi_value obj, co
     return value;
 }
 
-bool CallData::PushAggregate(napi_value obj, const TypeInfo *type, uint8_t *origin)
+bool CallContext::PushAggregate(napi_value obj, const TypeInfo *type, uint8_t *origin)
 {
     K_ASSERT(IsAggregate(type));
 
@@ -561,7 +561,7 @@ bool CallData::PushAggregate(napi_value obj, const TypeInfo *type, uint8_t *orig
     return PushMembers(obj, members, origin);
 }
 
-bool CallData::PushMembers(napi_value obj, Span<const RecordMember> members, uint8_t *origin)
+bool CallContext::PushMembers(napi_value obj, Span<const RecordMember> members, uint8_t *origin)
 {
     K_ASSERT(GetKindOf(env, obj) == napi_object);
 
@@ -783,7 +783,7 @@ bool CallData::PushMembers(napi_value obj, Span<const RecordMember> members, uin
     return true;
 }
 
-bool CallData::PushNormalArray(napi_value array, const TypeInfo *type, Size size, uint8_t *origin)
+bool CallContext::PushNormalArray(napi_value array, const TypeInfo *type, Size size, uint8_t *origin)
 {
     K_ASSERT(IsArray(env, array));
 
@@ -1013,7 +1013,7 @@ bool CallData::PushNormalArray(napi_value array, const TypeInfo *type, Size size
     return true;
 }
 
-void CallData::PushBuffer(Span<const uint8_t> buffer, const TypeInfo *type, uint8_t *origin)
+void CallContext::PushBuffer(Span<const uint8_t> buffer, const TypeInfo *type, uint8_t *origin)
 {
     buffer.len = std::min(buffer.len, (Size)type->size);
 
@@ -1040,7 +1040,7 @@ void CallData::PushBuffer(Span<const uint8_t> buffer, const TypeInfo *type, uint
     }
 }
 
-bool CallData::PushStringArray(napi_value value, const TypeInfo *type, uint8_t *origin)
+bool CallContext::PushStringArray(napi_value value, const TypeInfo *type, uint8_t *origin)
 {
     K_ASSERT(GetKindOf(env, value) == napi_string);
     K_ASSERT(type->primitive == PrimitiveKind::Array);
@@ -1066,7 +1066,7 @@ bool CallData::PushStringArray(napi_value value, const TypeInfo *type, uint8_t *
     return true;
 }
 
-bool CallData::PushPointer(napi_value value, const TypeInfo *type, int directions, void **out_ptr)
+bool CallContext::PushPointer(napi_value value, const TypeInfo *type, int directions, void **out_ptr)
 {
     // In the past we were naively using napi_typeof() and a switch to "reduce" branching,
     // but it did not match the common types very well (so there was still various if tests),
@@ -1115,7 +1115,7 @@ bool CallData::PushPointer(napi_value value, const TypeInfo *type, int direction
     return PushPointerFallback(value, kind, type, directions, out_ptr);
 }
 
-bool CallData::PushPointerFallback(napi_value value, napi_valuetype kind, const TypeInfo *type, int directions, void **out_ptr)
+bool CallContext::PushPointerFallback(napi_value value, napi_valuetype kind, const TypeInfo *type, int directions, void **out_ptr)
 {
     const TypeInfo *ref = type->ref.type;
 
@@ -1266,7 +1266,7 @@ unexpected:
     return false;
 }
 
-bool CallData::PushCallback(napi_value value, const TypeInfo *type, void **out_ptr)
+bool CallContext::PushCallback(napi_value value, const TypeInfo *type, void **out_ptr)
 {
     void *ptr = nullptr;
 
@@ -1304,7 +1304,7 @@ restart:
     return false;
 }
 
-Size CallData::PushIndirectString(napi_value array, const TypeInfo *ref, void **out_ptr)
+Size CallContext::PushIndirectString(napi_value array, const TypeInfo *ref, void **out_ptr)
 {
     if (GetArrayLength(env, array) != 1)
         return -1;
@@ -1325,7 +1325,7 @@ Size CallData::PushIndirectString(napi_value array, const TypeInfo *ref, void **
     }
 }
 
-void *CallData::ReserveTrampoline(const FunctionInfo *proto, Napi::Function func)
+void *CallContext::ReserveTrampoline(const FunctionInfo *proto, Napi::Function func)
 {
     if (!InitAsyncBroker(instance)) [[unlikely]]
         return nullptr;
@@ -1361,7 +1361,7 @@ void *CallData::ReserveTrampoline(const FunctionInfo *proto, Napi::Function func
     return GetTrampolinePointer(idx);
 }
 
-TransientAllocator *CallData::GetTransient()
+TransientAllocator *CallContext::GetTransient()
 {
     if (!transient) {
         transient = &instance->sync_transient;
@@ -1397,7 +1397,7 @@ TransientAllocator *CallData::GetTransient()
     return transient;
 }
 
-bool CallData::CheckDynamicLength(napi_value obj, Size element, const char *countedby, napi_value value)
+bool CallContext::CheckDynamicLength(napi_value obj, Size element, const char *countedby, napi_value value)
 {
     int64_t expected = -1;
     int64_t size = -1;
@@ -1440,7 +1440,7 @@ bool CallData::CheckDynamicLength(napi_value obj, Size element, const char *coun
 
 #if defined(K_DEBUG)
 
-void CallData::FillMemory(void *ptr, Size len)
+void CallContext::FillMemory(void *ptr, Size len)
 {
     static bool randomize = GetDebugFlag("RANDOMIZE_MEMORY");
 
@@ -1457,7 +1457,7 @@ static bool IsDebugCallsEnabled()
     return debug;
 }
 
-void CallData::DebugCall(const FunctionInfo *func)
+void CallContext::DebugCall(const FunctionInfo *func)
 {
     if (!IsDebugCallsEnabled())
         return;
@@ -1475,7 +1475,7 @@ void CallData::DebugCall(const FunctionInfo *func)
     PrintLn(StdErr, "Return: %1 (%2)", func->ret->name, FmtMemSize(func->ret->size));
 }
 
-void CallData::DebugForward()
+void CallContext::DebugForward()
 {
     if (!IsDebugCallsEnabled())
         return;
@@ -1636,7 +1636,7 @@ TRANSLATE_FUNC static napi_value TranslateSimpleCall(napi_env env, napi_callback
     }
 
     InstanceData *instance = func->instance;
-    CallData call(env, instance, *func->sync_stack);
+    CallContext call(env, instance, *func->sync_stack);
     call.native = func->native;
 
     instance->sync_call = &call;
@@ -1664,7 +1664,7 @@ TRANSLATE_FUNC static napi_value TranslateDirectCall(napi_env env, napi_callback
     }
 
     InstanceData *instance = func->instance;
-    CallData call(env, instance, nullptr, func->sync_memory);
+    CallContext call(env, instance, nullptr, func->sync_memory);
     call.native = func->native;
 
     instance->sync_call = &call;
@@ -1692,7 +1692,7 @@ TRANSLATE_FUNC static napi_value TranslateOutputCall(napi_env env, napi_callback
     }
 
     InstanceData *instance = func->instance;
-    CallData call(env, instance, nullptr, func->sync_memory);
+    CallContext call(env, instance, nullptr, func->sync_memory);
     call.native = func->native;
     call.out_count = 0;
 
@@ -1726,7 +1726,7 @@ TRANSLATE_FUNC static napi_value TranslateFixedCall(napi_env env, napi_callback_
     }
 
     InstanceData *instance = func->instance;
-    CallData call(env, instance, nullptr, func->sync_memory);
+    CallContext call(env, instance, nullptr, func->sync_memory);
     call.native = func->native;
     call.out_count = 0;
 
@@ -1749,7 +1749,7 @@ template <bool Extended>
 TRANSLATE_FUNC static K_FORCE_INLINE napi_value RunNormalCall(napi_env env, const FunctionInfo *func, napi_value argp, void *native)
 {
     InstanceData *instance = func->instance;
-    CallData call(env, instance, nullptr, func->sync_memory);
+    CallContext call(env, instance, nullptr, func->sync_memory);
     call.native = native;
     call.out_count = 0;
 
@@ -1788,7 +1788,7 @@ TRANSLATE_FUNC static napi_value TranslateNormalCall(napi_env env, napi_callback
 TRANSLATE_FUNC static K_FORCE_INLINE napi_value RunCompatCall(napi_env env, const FunctionInfo *func, napi_value *args, void *native)
 {
     InstanceData *instance = func->instance;
-    CallData call(env, instance, nullptr, func->sync_memory);
+    CallContext call(env, instance, nullptr, func->sync_memory);
     call.native = native;
     call.out_count = 0;
 
@@ -1848,7 +1848,7 @@ static TRANSLATE_FUNC napi_value TranslateDebugAsyncCall(napi_env env, napi_call
     }
 
     InstanceData *instance = func->instance;
-    CallData call(env, instance, nullptr, func->sync_memory);
+    CallContext call(env, instance, nullptr, func->sync_memory);
     call.native = func->native;
     call.out_count = 0;
 
@@ -2444,7 +2444,7 @@ napi_value CreateAsyncWrapper(Napi::Env env, const FunctionInfo *func, bool wrap
 static void PerformAsyncRelay(napi_env, napi_value, void *, void *udata)
 {
     RelayContext *ctx = (RelayContext *)udata;
-    CallData *call = ctx->call;
+    CallContext *call = ctx->call;
 
     call->Relay(ctx->idx, ctx->base);
     call->transient->Reclaim();
@@ -2564,7 +2564,7 @@ extern "C" void RelayCallback(Size idx, uint8_t *sp)
     // Node and V8, so we need to switch back to the normal/main stack.
     if (sp >= trampoline->stack.ptr && sp <= trampoline->stack.end) [[likely]] {
         InstanceMemory *mem0 = &instance->sync_memory;
-        CallData *call = instance->sync_call;
+        CallContext *call = instance->sync_call;
 
         K_DEFER_C(prev_stack = mem0->stack.end,
                   prev_heap = mem0->heap.ptr) {
@@ -2584,14 +2584,14 @@ extern "C" void RelayCallback(Size idx, uint8_t *sp)
         return;
 
     // Otherwise, we need to allocate memory to perform the callback.
-    // Since the necessary machinery live in CallData, just use a temporary instance.
+    // Since the necessary machinery live in CallContext, just use a temporary instance.
     // In some cases we would reuse the existing call, but it is rare so let's ignore
     // this for simplicity.
 
     Napi::Env env = trampoline->env;
 
     TransientAllocator transient(instance);
-    CallData call(env, instance, &transient);
+    CallContext call(env, instance, &transient);
 
     if (std::this_thread::get_id() == instance->main_thread_id) {
         napi_handle_scope scope;
@@ -2605,7 +2605,7 @@ extern "C" void RelayCallback(Size idx, uint8_t *sp)
     }
 }
 
-extern "C" void RelayDirect(CallData *call, Size idx, uint8_t *sp)
+extern "C" void RelayDirect(CallContext *call, Size idx, uint8_t *sp)
 {
     TrampolineInfo *trampoline = &shared.trampolines[idx];
 
@@ -2648,7 +2648,7 @@ bool Encode(InstanceData *instance, uint8_t *origin, napi_value value, const Typ
     TransientAllocator transient(instance);
     K_DEFER { transient.Reclaim(); };
 
-    CallData call(env, instance, &transient);
+    CallContext call(env, instance, &transient);
 
 #define PUSH_INTEGER(CType) \
         do { \

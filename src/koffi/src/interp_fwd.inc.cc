@@ -21,7 +21,7 @@
 
 #if defined(INTERP_TAIL)
     #define FWD(Code) \
-        static INTERP_TAIL napi_value K_CONCAT(Forward ## Code, INTERP_SUFFIX)(CallData *call, uint8_t *base, uintptr_t *argp, const OpData *op)
+        static INTERP_TAIL napi_value K_CONCAT(Forward ## Code, INTERP_SUFFIX)(CallContext *call, uint8_t *base, uintptr_t *argp, const OpData *op)
     #define NEXT() \
         do { \
             const OpData *next = op + 1; \
@@ -33,7 +33,7 @@
     #define NEXT() \
         break
 
-napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallData *call, uint8_t *base, uintptr_t *argp, const OpData *op)
+napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base, uintptr_t *argp, const OpData *op)
 {
     for (;; ++op) {
         switch (Op2Code(op->o)) {

@@ -26,7 +26,7 @@
 .global CallDDX
 
 # Copy function pointer to t7, in order to save it through argument forwarding.
-# Also make a copy of the SP to CallData::old_sp because the callback system might need it.
+# Also make a copy of the SP to CallContext::old_sp because the callback system might need it.
 # Save SP in FP, and use carefully assembled stack provided by caller.
 .macro prologue
     addi.d $sp, $sp, -16
