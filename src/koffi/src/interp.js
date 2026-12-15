@@ -137,10 +137,8 @@ function wrapVariadic(name, info, specialize, cache) {
             let misses = 0;
 
             return function (${parameters.join(', ')}) {
-                if (${checks.join(' && ')}) {
-                    misses = 0;
+                if (${checks.join(' && ')})
                     return hot(${args.join(', ')});
-                }
 
                 // Try cached specializations
                 {
