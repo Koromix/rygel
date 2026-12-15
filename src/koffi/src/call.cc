@@ -166,6 +166,14 @@ static K_FORCE_INLINE void ConvertBuffer(BufferConversion conversion, void *ptr,
 #undef SWAP
 }
 
+CallData::OutArgument *CallData::AllocateOutputArgument()
+{
+    if (!out_count) {
+        out_args = (OutArgument *)AllocHeap(MaxParameters * K_SIZE(OutArgument));
+    }
+    return &out_args[out_count++];
+}
+
 void CallData::PopOutputArguments()
 {
     if (out_count) {
@@ -1080,7 +1088,7 @@ bool CallData::PushPointer(napi_value value, const TypeInfo *type, int direction
                     ConvertBuffer(type->ref.conversion, ptr, len, type->ref.stride);
                 }
 
-                OutArgument *out = &out_args[out_count++];
+                OutArgument *out = AllocateOutputArgument();
 
                 out->ref = nullptr;
                 out->kind = OutArgument::Kind::Convert;
@@ -1195,7 +1203,7 @@ bool CallData::PushPointerFallback(napi_value value, napi_valuetype kind, const 
         }
 
         if (directions & 2) {
-            OutArgument *out = &out_args[out_count++];
+            OutArgument *out = AllocateOutputArgument();
 
             NAPI_OK(napi_create_reference(env, value, 1, &out->ref));
             out->kind = out_kind;
@@ -1226,7 +1234,7 @@ bool CallData::PushPointerFallback(napi_value value, napi_valuetype kind, const 
         }
 
         if (directions & 2) {
-            OutArgument *out = &out_args[out_count++];
+            OutArgument *out = AllocateOutputArgument();
 
             NAPI_OK(napi_create_reference(env, value, 1, &out->ref));
             out->kind = OutArgument::Kind::Object;

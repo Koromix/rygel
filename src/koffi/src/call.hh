@@ -53,10 +53,11 @@ struct alignas(8) CallData {
 
 #if defined(K_DEBUG)
     Size out_count = 0;
+    OutArgument *out_args = nullptr;
 #else
     Size out_count;
+    OutArgument *out_args;
 #endif
-    OutArgument out_args[MaxParameters];
 
     CallData() = default;
     CallData(napi_env env, InstanceData *instance, TransientAllocator *transient)
@@ -83,6 +84,7 @@ struct alignas(8) CallData {
     void ExecuteAsync();
     napi_value EndAsync();
 
+    OutArgument *AllocateOutputArgument();
     INLINE_UNITY void PopOutputArguments();
 
     INLINE_UNITY void Relay(Size idx, uint8_t *base);
