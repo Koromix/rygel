@@ -13,7 +13,7 @@ set(CMAKE_CXX_STANDARD 20)
 
 # ---- Vendor libraries ----
 
-include (../cmake/raylib.cmake)
+include(../../cmake/raylib.cmake)
 
 # ---- atoi ----
 

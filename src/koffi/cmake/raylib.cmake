@@ -2,14 +2,14 @@
 # SPDX-FileCopyrightText: 2026 Niels Martignène <niels.martignene@protonmail.com>
 
 add_library(raylib SHARED
-    ../../../vendor/raylib/src/rcore.c
-    ../../../vendor/raylib/src/rshapes.c
-    ../../../vendor/raylib/src/rtextures.c
-    ../../../vendor/raylib/src/rtext.c
-    ../../../vendor/raylib/src/rmodels.c
+    "${CMAKE_CURRENT_LIST_DIR}/../../../vendor/raylib/src/rcore.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../../vendor/raylib/src/rshapes.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../../vendor/raylib/src/rtextures.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../../vendor/raylib/src/rtext.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../../vendor/raylib/src/rmodels.c"
 )
 set_target_properties(raylib PROPERTIES PREFIX "")
-target_include_directories(raylib PRIVATE ../../../vendor/raylib/src/external/glfw/include)
+target_include_directories(raylib PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../../../vendor/raylib/src/external/glfw/include")
 target_compile_definitions(raylib PRIVATE PLATFORM_MEMORY GRAPHICS_API_OPENGL_SOFTWARE BUILD_LIBTYPE_SHARED NDEBUG)
 
 if(MSVC)
