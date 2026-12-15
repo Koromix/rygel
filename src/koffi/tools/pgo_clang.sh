@@ -25,15 +25,15 @@ mkdir -p "$PGO_DIR"
 node ../cnoke/cnoke.js clean --release
 node ../cnoke/cnoke.js -d "PGO_GENERATE=$PGO_DIR" --release -v
 
-node ../cnoke/cnoke.js -D benchmark --release -v
+node ../cnoke/cnoke.js -D benchmark/compare --release -v
 node ../cnoke/cnoke.js -D test --release -v
 
 echo "Running tests and benchmarks to generate profile data..."
-node benchmark/rand.js Koffi >/dev/null
-node benchmark/atoi.js Koffi >/dev/null
-node benchmark/memset.js Koffi >/dev/null
-node benchmark/qsort.js Koffi >/dev/null
-node benchmark/raylib.js Koffi >/dev/null
+node benchmark/compare/rand.js Koffi >/dev/null
+node benchmark/compare/atoi.js Koffi >/dev/null
+node benchmark/compare/memset.js Koffi >/dev/null
+node benchmark/compare/qsort.js Koffi >/dev/null
+node benchmark/compare/raylib.js Koffi >/dev/null
 for x in {1..100}; do
     node --no-deprecation test/sync.js --no_slow >/dev/null
 done
