@@ -66,7 +66,8 @@ class BufferArena;
 
 template <typename T>
 struct MemoryRange {
-    T *ptr;
+    // Ugly but CallContext::heap must always allocate at least this one
+    T *ptr = nullptr; 
     T *end;
 };
 
