@@ -1688,8 +1688,6 @@ Napi::Value LibraryHandle::Func(const Napi::CallbackInfo &info)
     }
 
     napi_value wrapper = PrepareExecution(instance, func, func->variadic ? (int)PrepareFlag::Variadic : 0);
-    if (!wrapper)
-        return env.Null();
 
 #if defined(_WIN32)
     if (func->ordinal_name < 0) {
@@ -1716,6 +1714,11 @@ Napi::Value LibraryHandle::Func(const Napi::CallbackInfo &info)
     if (!func->native) {
         ThrowError<Napi::Error>(env, "Cannot find function '%1' in shared library", func->name);
         return env.Null();
+    }
+
+    if (!func->variadic) {
+        PatchSyncNative(func, func->native);
+        PatchAsyncNative(func, func->native);
     }
 
     return Napi::Value(env, wrapper);

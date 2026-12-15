@@ -1637,7 +1637,6 @@ TRANSLATE_FUNC static napi_value TranslateSimpleCall(napi_env env, napi_callback
 
     InstanceData *instance = func->instance;
     CallContext call(env, instance, *func->sync_stack);
-    call.native = func->native;
 
     instance->sync_call = &call;
 
@@ -1665,7 +1664,6 @@ TRANSLATE_FUNC static napi_value TranslateDirectCall(napi_env env, napi_callback
 
     InstanceData *instance = func->instance;
     CallContext call(env, instance, nullptr, func->sync_memory);
-    call.native = func->native;
 
     instance->sync_call = &call;
 
@@ -1693,7 +1691,6 @@ TRANSLATE_FUNC static napi_value TranslateOutputCall(napi_env env, napi_callback
 
     InstanceData *instance = func->instance;
     CallContext call(env, instance, nullptr, func->sync_memory);
-    call.native = func->native;
     call.out_count = 0;
 
     instance->sync_call = &call;
@@ -1727,7 +1724,6 @@ TRANSLATE_FUNC static napi_value TranslateFixedCall(napi_env env, napi_callback_
 
     InstanceData *instance = func->instance;
     CallContext call(env, instance, nullptr, func->sync_memory);
-    call.native = func->native;
     call.out_count = 0;
 
     instance->sync_call = &call;
@@ -1746,11 +1742,10 @@ TRANSLATE_FUNC static napi_value TranslateFixedCall(napi_env env, napi_callback_
 }
 
 template <bool Extended>
-TRANSLATE_FUNC static K_FORCE_INLINE napi_value RunNormalCall(napi_env env, const FunctionInfo *func, napi_value argp, void *native)
+TRANSLATE_FUNC static K_FORCE_INLINE napi_value RunNormalCall(napi_env env, const FunctionInfo *func, napi_value argp)
 {
     InstanceData *instance = func->instance;
     CallContext call(env, instance, nullptr, func->sync_memory);
-    call.native = native;
     call.out_count = 0;
 
     instance->sync_call = &call;
@@ -1782,14 +1777,13 @@ TRANSLATE_FUNC static napi_value TranslateNormalCall(napi_env env, napi_callback
         return nullptr;
     }
 
-    return RunNormalCall<Extended>(env, func, arg, func->native);
+    return RunNormalCall<Extended>(env, func, arg);
 }
 
-TRANSLATE_FUNC static K_FORCE_INLINE napi_value RunCompatCall(napi_env env, const FunctionInfo *func, napi_value *args, void *native)
+TRANSLATE_FUNC static K_FORCE_INLINE napi_value RunCompatCall(napi_env env, const FunctionInfo *func, napi_value *args)
 {
     InstanceData *instance = func->instance;
     CallContext call(env, instance, nullptr, func->sync_memory);
-    call.native = native;
     call.out_count = 0;
 
     instance->sync_call = &call;
@@ -1822,7 +1816,7 @@ TRANSLATE_FUNC static napi_value TranslateCompatCall(napi_env env, napi_callback
         return nullptr;
     }
 
-    return RunCompatCall(env, func, args, func->native);
+    return RunCompatCall(env, func, args);
 }
 
 template <bool Wrapped>
@@ -1849,7 +1843,6 @@ static TRANSLATE_FUNC napi_value TranslateDebugAsyncCall(napi_env env, napi_call
 
     InstanceData *instance = func->instance;
     CallContext call(env, instance, nullptr, func->sync_memory);
-    call.native = func->native;
     call.out_count = 0;
 
     instance->sync_call = &call;
@@ -1912,7 +1905,6 @@ void AsyncCall::Queue(const FunctionInfo *func, napi_value* args, napi_value cal
     call.new_stack = mem.stack.end;
     call.prev_heap = mem.heap.ptr;
 #endif
-    call.native = func->native;
 
     if (!call.PrepareAsync(func, args)) [[unlikely]] {
         Napi::Error err = call.env.GetAndClearPendingException();
@@ -2266,6 +2258,9 @@ static napi_value SpecializeVariadicFunction(napi_env env, const FunctionInfo *f
 
     napi_value wrapper = PrepareExecution(instance, out_variadic, flags);
 
+    PatchSyncNative(out_variadic, func->native);
+    PatchAsyncNative(out_variadic, func->native);
+
     // Function is not really variadic now that we have specialized it, but the
     // ABI code (called by PrepareExecution) needs to think it is to follow proper conventions.
     out_variadic->variadic = false;
@@ -2299,10 +2294,8 @@ static napi_value SelectFastSyncWrapper(Napi::Env env, const FunctionInfo *func)
 {
     napi_value wrapper = nullptr;
 
-    if (func->parameters.len <= MaxDirectCallSize) {
+    if (func->parameters.len <= MaxDirectCallSize && func->small_sync[0].o) {
         static_assert(MaxDirectCallSize == 12);
-
-        K_ASSERT(func->plan.sync.len <= K_LEN(func->small_sync));
 
         if (func->output_parameters) {
             switch (func->parameters.len) {
@@ -2515,18 +2508,23 @@ napi_value CallPointer(Napi::Env env, const FunctionInfo *proto, Span<napi_value
                 return nullptr;
         }
 
-        return RunCompatCall(env, &variadic, args.ptr, native);
+        PatchSyncNative(&variadic, native);
+
+        return RunCompatCall(env, &variadic, args.ptr);
     } else {
+        void *prev = PatchSyncNative((FunctionInfo *)proto, native);
+        K_DEFER { PatchSyncNative((FunctionInfo *)proto, prev); };
+
         bool compat = (sync_mode == CallMode::Napi);
 
         if (compat) {
-            return RunCompatCall(env, proto, args.ptr, native);
+            return RunCompatCall(env, proto, args.ptr);
 #if defined(EXTENDED_CALL_THRESHOLD)
         } else if (IsExtendedCall(proto)) {
-            return RunNormalCall<true>(env, proto, args.len ? args[0] : nullptr, native);
+            return RunNormalCall<true>(env, proto, args.len ? args[0] : nullptr);
 #endif
         } else {
-            return RunNormalCall<false>(env, proto, args.len ? args[0] : nullptr, native);
+            return RunNormalCall<false>(env, proto, args.len ? args[0] : nullptr);
         }
     }
 }

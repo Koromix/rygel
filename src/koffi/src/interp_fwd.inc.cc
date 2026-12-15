@@ -362,21 +362,21 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
 
 #define INTEGER(Suffix, CType) \
         do { \
-            uint64_t ret = WRAP(Call ## Suffix(call->native, base, &call->saved_sp)); \
+            uint64_t ret = WRAP(Call ## Suffix(op[1].o, base, &call->saved_sp)); \
             return NewNumber(call->env, (CType)ret); \
         } while (false)
 #define INTEGER_SWAP(Suffix, CType) \
         do { \
-            uint64_t ret = WRAP(Call ## Suffix(call->native, base, &call->saved_sp)); \
+            uint64_t ret = WRAP(Call ## Suffix(op[1].o, base, &call->saved_sp)); \
             return NewNumber(call->env, ReverseBytes((CType)ret)); \
         } while (false)
 
     FWD(RunVoid) {
-        WRAP(CallG(call->native, base, &call->saved_sp));
+        WRAP(CallG(op[1].o, base, &call->saved_sp));
         return nullptr;
     }
     FWD(RunBool) {
-        uint64_t ret = WRAP(CallG(call->native, base, &call->saved_sp));
+        uint64_t ret = WRAP(CallG(op[1].o, base, &call->saved_sp));
         return NewBool(call->env, ret & 0x1);
     }
     FWD(RunInt8) { INTEGER(G, int8_t); }
@@ -394,97 +394,97 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
     FWD(RunUInt64) { INTEGER(G, uint64_t); }
     FWD(RunUInt64S) { INTEGER_SWAP(G, uint64_t); }
     FWD(RunString) {
-        uint64_t ret = WRAP(CallG(call->native, base, &call->saved_sp));
+        uint64_t ret = WRAP(CallG(op[1].o, base, &call->saved_sp));
         napi_value value = NewString(call->env, (const char *)ret);
         DISPOSE((void *)ret);
         return value;
     }
     FWD(RunString16) {
-        uint64_t ret = WRAP(CallG(call->native, base, &call->saved_sp));
+        uint64_t ret = WRAP(CallG(op[1].o, base, &call->saved_sp));
         napi_value value = NewString(call->env, (const char16_t *)ret);
         DISPOSE((void *)ret);
         return value;
     }
     FWD(RunString32) {
-        uint64_t ret = WRAP(CallG(call->native, base, &call->saved_sp));
+        uint64_t ret = WRAP(CallG(op[1].o, base, &call->saved_sp));
         napi_value value = NewString(call->env, (const char32_t *)ret);
         DISPOSE((void *)ret);
         return value;
     }
     FWD(RunPointer) {
-        uint64_t ret = WRAP(CallG(call->native, base, &call->saved_sp));
+        uint64_t ret = WRAP(CallG(op[1].o, base, &call->saved_sp));
         napi_value value = WrapPointer(call->env, (void *)ret);
         DISPOSE((void *)ret);
         return value;
     }
     FWD(RunCallback) {
-        uint64_t ret = WRAP(CallG(call->native, base, &call->saved_sp));
+        uint64_t ret = WRAP(CallG(op[1].o, base, &call->saved_sp));
         return WrapPointer(call->env, (void *)ret);
     }
     FWD(RunRecord) { K_UNREACHABLE(); return nullptr; }
     FWD(RunUnion) { K_UNREACHABLE(); return nullptr; }
     FWD(RunArray) { K_UNREACHABLE(); return nullptr; }
     FWD(RunFloat32) {
-        float f = WRAP(CallF(call->native, base, &call->saved_sp));
+        float f = WRAP(CallF(op[1].o, base, &call->saved_sp));
         return NewNumber(call->env, f);
     }
     FWD(RunFloat32Boxed) {
-        float f = WRAP(CallF(call->native, base, &call->saved_sp));
+        float f = WRAP(CallF(op[1].o, base, &call->saved_sp));
         return NewNumber(call->env, f);
     }
     FWD(RunFloat64) {
-        double d = WRAP(CallD(call->native, base, &call->saved_sp));
+        double d = WRAP(CallD(op[1].o, base, &call->saved_sp));
         return NewNumber(call->env, d);
     }
     FWD(RunFloat64Rounded) {
-        double d = WRAP(CallD(call->native, base, &call->saved_sp));
+        double d = WRAP(CallD(op[1].o, base, &call->saved_sp));
         return NewNumber(call->env, d);
     }
     FWD(RunPrototype) { K_UNREACHABLE(); return nullptr; }
     FWD(RunAggregateG) {
-        auto ret = WRAP(CallG(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallG(op[1].o, base, &call->saved_sp));
         const TypeInfo *type = GetType(call->instance, op->b);
 
         return DecodeObject(call->instance, (const uint8_t *)&ret, type);
     }
     FWD(RunAggregateF) {
-        auto ret = WRAP(CallF(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallF(op[1].o, base, &call->saved_sp));
         const TypeInfo *type = GetType(call->instance, op->b);
 
         return DecodeObject(call->instance, (const uint8_t *)&ret, type);
     }
     FWD(RunAggregateD) {
-        auto ret = WRAP(CallD(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallD(op[1].o, base, &call->saved_sp));
         const TypeInfo *type = GetType(call->instance, op->b);
 
         return DecodeObject(call->instance, (const uint8_t *)&ret, type);
     }
     FWD(RunAggregateGG) {
-        auto ret = WRAP(CallGG(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallGG(op[1].o, base, &call->saved_sp));
         const TypeInfo *type = GetType(call->instance, op->b);
 
         return DecodeObject(call->instance, (const uint8_t *)&ret, type);
     }
     FWD(RunAggregateDD) {
-        auto ret = WRAP(CallDD(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallDD(op[1].o, base, &call->saved_sp));
         const TypeInfo *type = GetType(call->instance, op->b);
 
         return DecodeObject(call->instance, (const uint8_t *)&ret, type);
     }
     FWD(RunAggregateGD) {
-        auto ret = WRAP(CallGD(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallGD(op[1].o, base, &call->saved_sp));
         const TypeInfo *type = GetType(call->instance, op->b);
 
         return DecodeObject(call->instance, (const uint8_t *)&ret, type);
     }
     FWD(RunAggregateDG) {
-        auto ret = WRAP(CallDG(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallDG(op[1].o, base, &call->saved_sp));
         const TypeInfo *type = GetType(call->instance, op->b);
 
         return DecodeObject(call->instance, (const uint8_t *)&ret, type);
     }
     FWD(RunAggregateHfa) {
-        WRAP(CallHfa(call->native, base, &call->saved_sp));
+        WRAP(CallHfa(op[1].o, base, &call->saved_sp));
         const TypeInfo *type = GetType(call->instance, op->b);
 
         return DecodeObject(call->instance, base, type);
@@ -494,12 +494,12 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
         uint8_t *ptr = call->AllocHeap(type->size);
 
         *(uint8_t **)(base + op->a1l) = ptr;
-        WRAP(CallG(call->native, base, &call->saved_sp));
+        WRAP(CallG(op[1].o, base, &call->saved_sp));
 
         return DecodeObject(call->instance, ptr, type);
     }
     FWD(RunFloat32Reg) {
-        uint64_t ret = WRAP(CallG(call->native, base, &call->saved_sp));
+        uint64_t ret = WRAP(CallG(op[1].o, base, &call->saved_sp));
 
         float f;
         memcpy(&f, &ret, 4);
@@ -507,7 +507,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
         return NewNumber(call->env, f);
     }
     FWD(RunFloat64Reg) {
-        uint64_t ret = WRAP(CallG(call->native, base, &call->saved_sp));
+        uint64_t ret = WRAP(CallG(op[1].o, base, &call->saved_sp));
 
         double d;
         memcpy(&d, &ret, 8);
@@ -515,11 +515,11 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
         return NewNumber(call->env, d);
     }
     FWD(RunVoidX) {
-        WRAP(CallGX(call->native, base, &call->saved_sp));
+        WRAP(CallGX(op[1].o, base, &call->saved_sp));
         return nullptr;
     }
     FWD(RunBoolX) {
-        uint64_t ret = WRAP(CallGX(call->native, base, &call->saved_sp));
+        uint64_t ret = WRAP(CallGX(op[1].o, base, &call->saved_sp));
         return NewBool(call->env, ret & 0x1);
     }
     FWD(RunInt8X) { INTEGER(GX, int8_t); }
@@ -537,97 +537,97 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
     FWD(RunUInt64X) { INTEGER(GX, uint64_t); }
     FWD(RunUInt64SX) { INTEGER_SWAP(GX, uint64_t); }
     FWD(RunStringX) {
-        uint64_t ret = WRAP(CallGX(call->native, base, &call->saved_sp));
+        uint64_t ret = WRAP(CallGX(op[1].o, base, &call->saved_sp));
         napi_value value = NewString(call->env, (const char *)ret);
         DISPOSE((void *)ret);
         return value;
     }
     FWD(RunString16X) {
-        uint64_t ret = WRAP(CallGX(call->native, base, &call->saved_sp));
+        uint64_t ret = WRAP(CallGX(op[1].o, base, &call->saved_sp));
         napi_value value = NewString(call->env, (const char16_t *)ret);
         DISPOSE((void *)ret);
         return value;
     }
     FWD(RunString32X) {
-        uint64_t ret = WRAP(CallGX(call->native, base, &call->saved_sp));
+        uint64_t ret = WRAP(CallGX(op[1].o, base, &call->saved_sp));
         napi_value value = NewString(call->env, (const char32_t *)ret);
         DISPOSE((void *)ret);
         return value;
     }
     FWD(RunPointerX) {
-        uint64_t ret = WRAP(CallGX(call->native, base, &call->saved_sp));
+        uint64_t ret = WRAP(CallGX(op[1].o, base, &call->saved_sp));
         napi_value value = WrapPointer(call->env, (void *)ret);
         DISPOSE((void *)ret);
         return value;
     }
     FWD(RunCallbackX) {
-        uint64_t ret = WRAP(CallGX(call->native, base, &call->saved_sp));
+        uint64_t ret = WRAP(CallGX(op[1].o, base, &call->saved_sp));
         return WrapPointer(call->env, (void *)ret);
     }
     FWD(RunRecordX) { K_UNREACHABLE(); return nullptr; }
     FWD(RunUnionX) { K_UNREACHABLE(); return nullptr; }
     FWD(RunArrayX) { K_UNREACHABLE(); return nullptr; }
     FWD(RunFloat32X) {
-        float f = WRAP(CallFX(call->native, base, &call->saved_sp));
+        float f = WRAP(CallFX(op[1].o, base, &call->saved_sp));
         return NewNumber(call->env, f);
     }
     FWD(RunFloat32BoxedX) {
-        float f = WRAP(CallFX(call->native, base, &call->saved_sp));
+        float f = WRAP(CallFX(op[1].o, base, &call->saved_sp));
         return NewNumber(call->env, f);
     }
     FWD(RunFloat64X) {
-        double d = WRAP(CallDX(call->native, base, &call->saved_sp));
+        double d = WRAP(CallDX(op[1].o, base, &call->saved_sp));
         return NewNumber(call->env, d);
     }
     FWD(RunFloat64RoundedX) {
-        double d = WRAP(CallDX(call->native, base, &call->saved_sp));
+        double d = WRAP(CallDX(op[1].o, base, &call->saved_sp));
         return NewNumber(call->env, d);
     }
     FWD(RunPrototypeX) { K_UNREACHABLE(); return nullptr; }
     FWD(RunAggregateGX) {
-        auto ret = WRAP(CallGX(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallGX(op[1].o, base, &call->saved_sp));
         const TypeInfo *type = GetType(call->instance, op->b);
 
         return DecodeObject(call->instance, (const uint8_t *)&ret, type);
     }
     FWD(RunAggregateFX) {
-        auto ret = WRAP(CallFX(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallFX(op[1].o, base, &call->saved_sp));
         const TypeInfo *type = GetType(call->instance, op->b);
 
         return DecodeObject(call->instance, (const uint8_t *)&ret, type);
     }
     FWD(RunAggregateDX) {
-        auto ret = WRAP(CallDX(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallDX(op[1].o, base, &call->saved_sp));
         const TypeInfo *type = GetType(call->instance, op->b);
 
         return DecodeObject(call->instance, (const uint8_t *)&ret, type);
     }
     FWD(RunAggregateGGX) {
-        auto ret = WRAP(CallGGX(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallGGX(op[1].o, base, &call->saved_sp));
         const TypeInfo *type = GetType(call->instance, op->b);
 
         return DecodeObject(call->instance, (const uint8_t *)&ret, type);
     }
     FWD(RunAggregateDDX) {
-        auto ret = WRAP(CallDDX(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallDDX(op[1].o, base, &call->saved_sp));
         const TypeInfo *type = GetType(call->instance, op->b);
 
         return DecodeObject(call->instance, (const uint8_t *)&ret, type);
     }
     FWD(RunAggregateGDX) {
-        auto ret = WRAP(CallGDX(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallGDX(op[1].o, base, &call->saved_sp));
         const TypeInfo *type = GetType(call->instance, op->b);
 
         return DecodeObject(call->instance, (const uint8_t *)&ret, type);
     }
     FWD(RunAggregateDGX) {
-        auto ret = WRAP(CallDGX(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallDGX(op[1].o, base, &call->saved_sp));
         const TypeInfo *type = GetType(call->instance, op->b);
 
         return DecodeObject(call->instance, (const uint8_t *)&ret, type);
     }
     FWD(RunAggregateHfaX) {
-        WRAP(CallHfaX(call->native, base, &call->saved_sp));
+        WRAP(CallHfaX(op[1].o, base, &call->saved_sp));
         const TypeInfo *type = GetType(call->instance, op->b);
 
         return DecodeObject(call->instance, base, type);
@@ -637,7 +637,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
         uint8_t *ptr = call->AllocHeap(type->size);
 
         *(uint8_t **)(base + op->a1l) = ptr;
-        WRAP(CallGX(call->native, base, &call->saved_sp));
+        WRAP(CallGX(op[1].o, base, &call->saved_sp));
 
         return DecodeObject(call->instance, ptr, type);
     }
@@ -656,7 +656,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
             } \
             *(uintptr_t *)(base + op->a) = ExtendInt32(v); \
              \
-            auto ret = WRAP(Call ## Suffix(call->native, base, &call->saved_sp)); \
+            auto ret = WRAP(Call ## Suffix(op[1].o, base, &call->saved_sp)); \
             return NewNumber(call->env, (DestType)ret); \
         } while (false)
 #define INTEGER64_TO_NUMBER(Suffix, SrcType, DestType) \
@@ -670,7 +670,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
             } \
             *(uint64_t *)(base + op->a) = (uint64_t)v; \
              \
-            auto ret = WRAP(Call ## Suffix(call->native, base, &call->saved_sp)); \
+            auto ret = WRAP(Call ## Suffix(op[1].o, base, &call->saved_sp)); \
             return NewNumber(call->env, (DestType)ret); \
         } while (false)
 #define FLOAT32_TO_NUMBER(Suffix, DestType) \
@@ -684,7 +684,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
             } \
             *(float *)(base + op->a) = f; \
              \
-            auto ret = WRAP(Call ## Suffix(call->native, base, &call->saved_sp)); \
+            auto ret = WRAP(Call ## Suffix(op[1].o, base, &call->saved_sp)); \
             return NewNumber(call->env, (DestType)ret); \
         } while (false)
 #define FLOAT64_TO_NUMBER(Suffix, DestType) \
@@ -698,7 +698,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
             } \
             *(double *)(base + op->a) = d; \
              \
-            auto ret = WRAP(Call ## Suffix(call->native, base, &call->saved_sp)); \
+            auto ret = WRAP(Call ## Suffix(op[1].o, base, &call->saved_sp)); \
             return NewNumber(call->env, (DestType)ret); \
         } while (false)
 
@@ -727,7 +727,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
         if (!call->PushString(arg, 1, (const char **)(base + op->a))) [[unlikely]]
             return nullptr;
 
-        uint64_t ret = WRAP(CallG(call->native, base, &call->saved_sp));
+        uint64_t ret = WRAP(CallG(op[1].o, base, &call->saved_sp));
         return NewNumber(call->env, (int32_t)ret);
     }
     FWD(Int32ToString) {
@@ -740,7 +740,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
         }
         *(uintptr_t *)(base + op->a) = ExtendInt32(v);
 
-        uint64_t ret = WRAP(CallG(call->native, base, &call->saved_sp));
+        uint64_t ret = WRAP(CallG(op[1].o, base, &call->saved_sp));
         napi_value value = NewString(call->env, (const char *)ret);
         DISPOSE((void *)ret);
         return value;
@@ -758,7 +758,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
                 return nullptr;
         }
 
-        uint64_t ret = WRAP(CallG(call->native, base, &call->saved_sp));
+        uint64_t ret = WRAP(CallG(op[1].o, base, &call->saved_sp));
         return NewNumber(call->env, (int32_t)ret);
     }
     FWD(Int32ToPointer) {
@@ -771,7 +771,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
         }
         *(uintptr_t *)(base + op->a) = ExtendInt32(v);
 
-        uint64_t ret = WRAP(CallG(call->native, base, &call->saved_sp));
+        uint64_t ret = WRAP(CallG(op[1].o, base, &call->saved_sp));
         napi_value value = WrapPointer(call->env, (void *)ret);
         DISPOSE((void *)ret);
         return value;
@@ -784,49 +784,49 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
 #undef DISPOSE
 
     FWD(RunBufferG) {
-        auto ret = WRAP(CallG(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallG(op[1].o, base, &call->saved_sp));
         MemCpy((void *)(uintptr_t)op->p, &ret, K_SIZE(ret));
 
         return nullptr;
     }
     FWD(RunBufferF) {
-        auto ret = WRAP(CallF(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallF(op[1].o, base, &call->saved_sp));
         MemCpy((void *)(uintptr_t)op->p, &ret, K_SIZE(ret));
 
         return nullptr;
     }
     FWD(RunBufferD) {
-        auto ret = WRAP(CallD(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallD(op[1].o, base, &call->saved_sp));
         MemCpy((void *)(uintptr_t)op->p, &ret, K_SIZE(ret));
 
         return nullptr;
     }
     FWD(RunBufferGG) {
-        auto ret = WRAP(CallGG(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallGG(op[1].o, base, &call->saved_sp));
         MemCpy((void *)(uintptr_t)op->p, &ret, K_SIZE(ret));
 
         return nullptr;
     }
     FWD(RunBufferDD) {
-        auto ret = WRAP(CallDD(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallDD(op[1].o, base, &call->saved_sp));
         MemCpy((void *)(uintptr_t)op->p, &ret, K_SIZE(ret));
 
         return nullptr;
     }
     FWD(RunBufferGD) {
-        auto ret = WRAP(CallGD(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallGD(op[1].o, base, &call->saved_sp));
         MemCpy((void *)(uintptr_t)op->p, &ret, K_SIZE(ret));
 
         return nullptr;
     }
     FWD(RunBufferDG) {
-        auto ret = WRAP(CallDG(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallDG(op[1].o, base, &call->saved_sp));
         MemCpy((void *)(uintptr_t)op->p, &ret, K_SIZE(ret));
 
         return nullptr;
     }
     FWD(RunBufferHfa) {
-        WRAP(CallHfa(call->native, base, &call->saved_sp));
+        WRAP(CallHfa(op[1].o, base, &call->saved_sp));
         MemCpy((void *)(uintptr_t)op->p, base, op->x);
 
         return nullptr;
@@ -835,7 +835,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
         alignas(16) uint8_t buf[MaxTypeScratchSize];
 
         *(uint8_t **)(base + op->a1l) = buf;
-        WRAP(CallG(call->native, base, &call->saved_sp));
+        WRAP(CallG(op[1].o, base, &call->saved_sp));
 
         const TypeInfo *type = GetType(call->instance, op->b);
         MemCpy(type->scratch_mem.ptr, buf, type->size);
@@ -843,49 +843,49 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
         return nullptr;
     }
     FWD(RunBufferGX) {
-        auto ret = WRAP(CallGX(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallGX(op[1].o, base, &call->saved_sp));
         MemCpy((void *)(uintptr_t)op->p, &ret, K_SIZE(ret));
 
         return nullptr;
     }
     FWD(RunBufferFX) {
-        auto ret = WRAP(CallFX(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallFX(op[1].o, base, &call->saved_sp));
         MemCpy((void *)(uintptr_t)op->p, &ret, K_SIZE(ret));
 
         return nullptr;
     }
     FWD(RunBufferDX) {
-        auto ret = WRAP(CallDX(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallDX(op[1].o, base, &call->saved_sp));
         MemCpy((void *)(uintptr_t)op->p, &ret, K_SIZE(ret));
 
         return nullptr;
     }
     FWD(RunBufferGGX) {
-        auto ret = WRAP(CallGGX(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallGGX(op[1].o, base, &call->saved_sp));
         MemCpy((void *)(uintptr_t)op->p, &ret, K_SIZE(ret));
 
         return nullptr;
     }
     FWD(RunBufferDDX) {
-        auto ret = WRAP(CallDDX(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallDDX(op[1].o, base, &call->saved_sp));
         MemCpy((void *)(uintptr_t)op->p, &ret, K_SIZE(ret));
 
         return nullptr;
     }
     FWD(RunBufferGDX) {
-        auto ret = WRAP(CallGDX(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallGDX(op[1].o, base, &call->saved_sp));
         MemCpy((void *)(uintptr_t)op->p, &ret, K_SIZE(ret));
 
         return nullptr;
     }
     FWD(RunBufferDGX) {
-        auto ret = WRAP(CallDGX(call->native, base, &call->saved_sp));
+        auto ret = WRAP(CallDGX(op[1].o, base, &call->saved_sp));
         MemCpy((void *)(uintptr_t)op->p, &ret, K_SIZE(ret));
 
         return nullptr;
     }
     FWD(RunBufferHfaX) {
-        WRAP(CallHfaX(call->native, base, &call->saved_sp));
+        WRAP(CallHfaX(op[1].o, base, &call->saved_sp));
         MemCpy((void *)(uintptr_t)op->p, base, op->x);
 
         return nullptr;
@@ -894,7 +894,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
         alignas(16) uint8_t buf[MaxTypeScratchSize];
 
         *(uint8_t **)(base + op->a1l) = buf;
-        WRAP(CallGX(call->native, base, &call->saved_sp));
+        WRAP(CallGX(op[1].o, base, &call->saved_sp));
 
         const TypeInfo *type = GetType(call->instance, op->b);
         MemCpy(type->scratch_mem.ptr, buf, type->size);
@@ -909,7 +909,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
 
 #define CALL(Suffix) \
         do { \
-            auto ret = WRAP(Call ## Suffix(call->native, base, &call->saved_sp)); \
+            auto ret = WRAP(Call ## Suffix(op[-1].ptr, base, &call->saved_sp)); \
             memcpy(base, &ret, K_SIZE(ret)); \
         } while (false)
 #define DISPOSE() \
@@ -939,12 +939,12 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
     FWD(CallDD) { CALL(DD); return nullptr; }
     FWD(CallGD) { CALL(GD); return nullptr; }
     FWD(CallDG) { CALL(DG); return nullptr; }
-    FWD(CallHfa) { WRAP(CallHfa(call->native, base, &call->saved_sp)); return nullptr; }
+    FWD(CallHfa) { WRAP(CallHfa(op[-1].ptr, base, &call->saved_sp)); return nullptr; }
     FWD(CallMem) {
         uint8_t *ptr = call->AllocHeap(op->b);
         *(uint8_t **)(base + op->a1l) = ptr;
 
-        WRAP(CallG(call->native, base, &call->saved_sp));
+        WRAP(CallG(op[-1].ptr, base, &call->saved_sp));
         *(uint8_t **)base = ptr;
 
         return nullptr;
@@ -956,12 +956,12 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
     FWD(CallDDX) { CALL(DDX); return nullptr; }
     FWD(CallGDX) { CALL(GDX); return nullptr; }
     FWD(CallDGX) { CALL(DGX); return nullptr; }
-    FWD(CallHfaX) { WRAP(CallHfaX(call->native, base, &call->saved_sp)); return nullptr; }
+    FWD(CallHfaX) { WRAP(CallHfaX(op[-1].ptr, base, &call->saved_sp)); return nullptr; }
     FWD(CallMemX) {
         uint8_t *ptr = call->AllocHeap(op->b);
         *(uint8_t **)(base + op->a1l) = ptr;
 
-        WRAP(CallGX(call->native, base, &call->saved_sp));
+        WRAP(CallGX(op[-1].ptr, base, &call->saved_sp));
         *(uint8_t **)base = ptr;
 
         return nullptr;

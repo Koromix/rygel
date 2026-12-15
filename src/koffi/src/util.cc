@@ -947,7 +947,12 @@ napi_value Decode(InstanceData *instance, const uint8_t *ptr, const TypeInfo *ty
             func->native = (void *)ptr;
             func->parameters = proto->parameters;
 
-            return PrepareExecution(instance, func, 0);
+            napi_value wrapper = PrepareExecution(instance, func, 0);
+
+            PatchSyncNative(func, (void *)ptr);
+            PatchAsyncNative(func, (void *)ptr);
+
+            return wrapper;
         } break;
     }
 

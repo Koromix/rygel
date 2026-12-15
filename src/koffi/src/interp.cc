@@ -365,8 +365,11 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
 
         // Create async plan
         for (OpData &op: func->plan.sync) {
+            static_assert((int)Opcode::PushVoid == 0);
+
             switch (Op2Code(op.o)) {
-                case Opcode::PushVoid:
+                case Opcode::PushVoid: {} break;
+
                 case Opcode::PushBool:
                 case Opcode::PushInt8:
                 case Opcode::PushUInt8:
@@ -731,6 +734,10 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
 #undef FUSE
         }
 
+        // Fake instruction where we will store the native pointer
+        func->plan.sync.Grow(1);
+        func->plan.sync.ptr[func->plan.sync.len].o = nullptr;
+
         // Convert opcodes to function pointers (if needed)
 #if defined(MUST_TAIL)
         if (compat || sync_mode == CallMode::Napi) {
@@ -758,7 +765,7 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
         (void)compat;
 #endif
 
-        if (func->plan.sync.len <= K_LEN(func->small_sync)) {
+        if (func->plan.sync.len < K_LEN(func->small_sync)) {
             MemCpy(func->small_sync, func->plan.sync.ptr, func->plan.sync.len * K_SIZE(OpData));
         } else {
             MemSet(func->small_sync, 0, K_SIZE(func->small_sync));
@@ -837,6 +844,29 @@ bool IsExtendedCall(const FunctionInfo *func)
 #else
     return false;
 #endif
+}
+
+void *PatchSyncNative(FunctionInfo *func, void *native)
+{
+    Size idx = func->plan.sync.len;
+    void *prev = func->plan.sync.ptr[idx].o;
+
+    func->plan.sync.ptr[idx].o = native;
+    if (func->small_sync[0].o) {
+        func->small_sync[idx].o = native;
+    }
+
+    return prev;
+}
+
+void *PatchAsyncNative(FunctionInfo *func, void *native)
+{
+    Size idx = func->plan.async.len - 3;
+    void *prev = func->plan.async.ptr[idx].ptr;
+
+    func->plan.async.ptr[idx].ptr = native;
+
+    return prev;
 }
 
 }

@@ -240,7 +240,7 @@ struct FunctionInfo {
     int ordinal_name = -1;
 #endif
 
-    void *native;
+    void *native = nullptr;
     CallConvention convention;
 
     const TypeInfo *ret;
@@ -257,7 +257,7 @@ struct FunctionInfo {
         HeapArray<OpData> async;
     } plan;
 
-    // One instruction per argument, one for the native call, and one spare (just in case)
+    // One instruction per argument, the call, and its target literal
     alignas(64) OpData small_sync[MaxDirectCallSize + 2];
 
     ~FunctionInfo();

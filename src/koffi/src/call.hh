@@ -44,7 +44,6 @@ struct alignas(8) CallContext {
     uint8_t *new_stack;
     uint8_t *prev_heap;
 #endif
-    void *native;
 
     uint8_t *saved_sp;
 

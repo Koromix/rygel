@@ -67,6 +67,7 @@ struct OpData {
             uint8_t x;
 #endif
         };
+        void *ptr;
     };
 };
 static_assert(K_SIZE(OpData) == K_SIZE(void *) + 8);
@@ -93,7 +94,11 @@ enum class PrepareFlag {
 };
 
 napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned int flags);
+
 bool IsExtendedCall(const FunctionInfo *func);
+
+void *PatchSyncNative(FunctionInfo *func, void *native);
+void *PatchAsyncNative(FunctionInfo *func, void *native);
 
 #if defined(MUST_TAIL)
 
