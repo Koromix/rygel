@@ -245,6 +245,7 @@ struct FunctionInfo {
     const TypeInfo *ret;
     HeapArray<ParameterInfo> parameters;
     int8_t required_parameters;
+    int8_t output_parameters;
     bool variadic;
 
     struct {

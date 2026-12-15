@@ -70,6 +70,9 @@ bool PrototypeParser::Parse(const char *str, bool concrete, FunctionInfo *out_fu
 
             out_func->parameters.Append(param);
 
+            out_func->required_parameters++;
+            out_func->output_parameters += !!(param.directions & 2);
+
             offset += (offset < tokens.len && IsIdentifier(tokens[offset]));
             if (offset >= tokens.len || tokens[offset] != ",")
                 break;
@@ -77,8 +80,6 @@ bool PrototypeParser::Parse(const char *str, bool concrete, FunctionInfo *out_fu
         }
     }
     Consume(")");
-
-    out_func->required_parameters = (int8_t)out_func->parameters.len;
 
     Match(";");
     if (offset < tokens.len) {

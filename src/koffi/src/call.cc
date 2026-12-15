@@ -2100,15 +2100,6 @@ static bool IsDebugAsyncEnabled()
     return debug;
 }
 
-static bool HasOutputArguments(const FunctionInfo *func)
-{
-    // Direct calls skip CallData::PopOutputArguments(), which handles output arguments.
-    // If the function does not use any output argument, we can skip that!
-
-    return std::any_of(func->parameters.begin(), func->parameters.end(),
-                       [](const ParameterInfo &param) { return param.directions & 2; });
-}
-
 static bool MayAllocate(const FunctionInfo *func)
 {
     if (std::any_of(func->parameters.begin(), func->parameters.end(),
@@ -2260,9 +2251,10 @@ static napi_value SpecializeVariadicFunction(napi_env env, const FunctionInfo *f
         param.variadic = true;
 
         out_variadic->parameters.Append(param);
-    }
 
-    out_variadic->required_parameters = out_variadic->parameters.len;
+        out_variadic->required_parameters++;
+        out_variadic->output_parameters += !!(param.directions & 2);
+    }
 
     napi_value wrapper = PrepareExecution(instance, out_variadic, flags);
 
@@ -2304,7 +2296,7 @@ static napi_value SelectFastSyncWrapper(Napi::Env env, const FunctionInfo *func)
 
         K_ASSERT(func->plan.sync.len <= K_LEN(func->small_sync));
 
-        if (HasOutputArguments(func)) {
+        if (func->output_parameters) {
             switch (func->parameters.len) {
                 case 1: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 1, Wrapped, Extended>, (void *)func, &wrapper)); } break;
                 case 2: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 2, Wrapped, Extended>, (void *)func, &wrapper)); } break;

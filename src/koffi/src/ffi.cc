@@ -1196,9 +1196,10 @@ static bool ParseClassicFunction(const Napi::CallbackInfo &info, bool concrete, 
         }
 
         out_func->parameters.Append(param);
-    }
 
-    out_func->required_parameters = (int8_t)out_func->parameters.len;
+        out_func->required_parameters++;
+        out_func->output_parameters += !!(param.directions & 2);
+    }
 
     return true;
 }
