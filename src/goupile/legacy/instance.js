@@ -668,7 +668,7 @@ function renderData() {
                                     }
                                 })}
                                 ${goupile.hasPermission('data_save') ?
-                                    html`<th><a @click=${UI.wrap(e => runDeleteRecordDialog(e, row))}>✕</a></th>` : ''}
+                                    html`<th><a @click=${UI.wrap(e => runDeleteRecordDialog(e, row.ulid, true))}>✕</a></th>` : ''}
                             </tr>
                         `;
                     })}
@@ -791,44 +791,51 @@ function makeFilterFunction(filter) {
     return func;
 }
 
-function runDeleteRecordDialog(e, target) {
-    if (typeof target == 'string') {
-        let ulid = target;
+async function runDeleteRecordDialog(e, ulid, detailed = false) {
+    if (detailed) {
+        let forms = Array.from(app.forms.values());
+        let record = await loadRecord(ulid);
 
-        return UI.confirm(e, 'Voulez-vous vraiment supprimer cet enregistrement ?',
-                             'Supprimer', () => deleteRecord(ulid));
-    } else {
-        let row = target;
+        forms.sort((form1, form2) => form1.chain.length - form2.chain.length);
+        forms = forms.filter(form => form.chain.length > 1);
+
+        await expandRecord(record, forms.map(form => form.key));
 
         return UI.dialog(e, 'Suppression', {}, (d, resolve, reject) => {
-            let children = data_form.forms.entries().flatMap(([key, form]) => {
-                let entries = row.children[key] ?? [];
+            let entries = forms.flatMap(form => {
+                let items = record.map[form.key] ?? [];
 
-                for (let i = 0; i < entries.length; i++) {
-                    let entry = entries[i];
-                    let title = form.title;
+                if (!Array.isArray(items))
+                    items = [items];
+
+                for (let i = 0; i < items.length; i++) {
+                    let item = items[i];
+                    let title = form.chain.slice(1).map(form => form.title).join(' / ');
 
                     if (form.multi)
-                        title += ` (${entry.ctime.toLocaleString()})`;
+                        title += ` (${item.ctime.toLocaleString()})`;
 
-                    entries[i] = [entry.ulid, title];
+                    items[i] = [item.ulid, title];
                 }
 
-                return entries;
+                return items;
             });
 
             let choices = [
-                [row.ulid, 'Supprimer toutes les pages'],
-                ...children
+                [record.ulid, 'Supprimer toutes les pages'],
+                ...entries
             ];
 
-            d.enumRadio('*ulid', 'Données à supprimer', choices, { value: row.ulid, untoggle: false });
+            d.enumRadio('*ulid', 'Données à supprimer', choices, { value: record.ulid, untoggle: false });
 
             d.action('Supprimer', {}, async e => {
                 await deleteRecord(d.values.ulid);
                 resolve();
             });
         });
+    } else {
+        return UI.confirm(e, 'Voulez-vous vraiment supprimer cet enregistrement ?',
+                             'Supprimer', () => deleteRecord(ulid));
     }
 }
 
