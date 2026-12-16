@@ -12,7 +12,6 @@ project(koffi C CXX ASM)
 find_package(CNoke)
 
 include(CheckCXXCompilerFlag)
-include(cmake/embed.cmake)
 
 set(CMAKE_CXX_STANDARD 20)
 if(MSVC)
