@@ -149,7 +149,7 @@ async function stress(promises)
         // Test fast JS conversion paths
         {
             let f2p = {};
-            let f2 = PackFloat2(1.5, 3.0, f2p);
+            let f2 = await util.promisify(PackFloat2.async)(1.5, 3.0, f2p);
             assert.deepEqual(f2, { a: 1.5, b: 3.0 });
             assert.deepEqual(f2, f2p);
 
