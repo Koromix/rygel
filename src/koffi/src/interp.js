@@ -45,10 +45,10 @@ function wrapCall(name, func, count, encodes, offsets, decode, asyncify) {
         let run = null;
 
         try {
-            let build = new Function(['func', ...encodes.map((_, idx) => `E${idx}`), ...offsets.map((_, idx) => `O${idx}`), 'decode'], body(name));
+            let build = compile(['func', ...encodes.map((_, idx) => `E${idx}`), ...offsets.map((_, idx) => `O${idx}`), 'decode'], body(name));
             run = build(func, ...encodes, ...offsets, decode);
         } catch {
-            let build = new Function(['func', ...encodes.map((_, idx) => `E${idx}`), ...offsets.map((_, idx) => `O${idx}`), 'decode'], body(''));
+            let build = compile(['func', ...encodes.map((_, idx) => `E${idx}`), ...offsets.map((_, idx) => `O${idx}`), 'decode'], body(''));
             run = build(func, ...encodes, ...offsets, decode);
         }
 
@@ -77,10 +77,10 @@ function wrapCall(name, func, count, encodes, offsets, decode, asyncify) {
         let run = null;
 
         try {
-            let build = new Function(['func', 'decode'], body(name));
+            let build = compile(['func', 'decode'], body(name));
             run = build(func, decode);
         } catch {
-            let build = new Function(['func', 'decode'], body(''));
+            let build = compile(['func', 'decode'], body(''));
             run = build(func, decode);
         }
 
@@ -104,7 +104,7 @@ function wrapVariadic(name, info, specialize, cache) {
     let fixed = map(required, idx => `f${idx}`);
 
     let specializations = [];
-    let guarded_func = fallback;
+    let ptr = { guarded: fallback };
 
     function fallback(...args) {
         let count = args.length;
@@ -132,8 +132,8 @@ function wrapVariadic(name, info, specialize, cache) {
 
         let guarded = guard(specializations);
 
-        guarded_func = guarded;
         spec.guarded = guarded;
+        ptr.guarded = guarded;
 
         return specialized(...args);
     }
@@ -187,14 +187,14 @@ function wrapVariadic(name, info, specialize, cache) {
             };
         `;
 
-        let builder = new Function(['specializations', 'fallback', 'promote', ...map(types.length, idx => `T${idx}`)], body);
+        let builder = compile(['specializations', 'fallback', 'promote', ...map(types.length, idx => `T${idx}`)], body);
         return builder(specializations, fallback, promote, ...types);
     }
 
     function promote(i) {
         let [spec] = specializations.splice(i, 1);
         specializations.unshift(spec);
-        guarded_func = spec.guarded;
+        ptr.guarded = spec.guarded;
     }
 
     function map(length, func) {
@@ -209,9 +209,12 @@ function wrapVariadic(name, info, specialize, cache) {
     let run = null;
 
     try {
-        run = eval(`(function ${name}(${fixed.join(', ')}, ...args) { return guarded_func(${fixed.join(', ')}, ...args); })`);
+        let build = compile(['ptr'], `return function ${name}(${fixed.join(', ')}, ...args) { return ptr.guarded(${fixed.join(', ')}, ...args); };`);
+        run = build(ptr);
     } catch {
-        run = eval(`(function (${fixed.join(', ')}, ...args) { return guarded_func(${fixed.join(', ')}, ...args); })`);
+        let build = compile(['ptr'], `return function (${fixed.join(', ')}, ...args) { return ptr.guarded(${fixed.join(', ')}, ...args); };`);
+        run = build(ptr);
+
         Object.defineProperty(run, 'name', { value: name, configurable: true });
     }
 

@@ -113,22 +113,41 @@ uint32_t PackType(InstanceData *instance, const TypeInfo *type, int directions)
     return packed;
 }
 
+static Napi::Value CompileFunction(const Napi::CallbackInfo &info)
+{
+    Napi::Env env = info.Env();
+
+    if (info.Length() < 2) {
+        ThrowError<Napi::TypeError>(env, "Expected 2 arguments, got %1", info.Length());
+        return env.Null();
+    }
+
+    Napi::String parameters = info[0].ToString();
+    Napi::String body = info[1].ToString();
+
+    HeapArray<char> code;
+    {
+        Fmt(&code, "(function (%1) {\n", parameters.Utf8Value().c_str());
+        Fmt(&code, "%1\n", body.Utf8Value().c_str());
+        Fmt(&code, "})");
+    }
+
+    return env.RunScript(Napi::String::New(env, code.ptr, (size_t)code.len));
+}
+
 void InitInterp(InstanceData *instance)
 {
     Napi::Env env = instance->env;
 
-    Napi::Function load = env.RunScript(R"(
-        (function (script) {
-            let module = { exports: {} };
-            let load = new Function(['module'], script);
-            load(module);
+    HeapArray<char> code;
+    {
+        Fmt(&code, "(function (module, compile) {\n");
+        code.Append(MakeSpan((const char *)InterpJs, K_SIZE(InterpJs)));
+        Fmt(&code, "\nreturn module.exports;\n})");
+    }
 
-            return module.exports;
-        })
-    )").As<Napi::Function>();
-
-    napi_value script = Napi::String::New(env, (const char *)InterpJs, K_SIZE(InterpJs));
-    Napi::Object lib = load.Call(1, &script).As<Napi::Object>();
+    Napi::Function load = env.RunScript(Napi::String::New(env, code.ptr, (size_t)code.len)).As<Napi::Function>();
+    Napi::Object lib = load.Call({ Napi::Object::New(env), Napi::Function::New(env, CompileFunction) }).As<Napi::Object>();
 
     instance->wrap_call = Napi::Persistent(Napi::Function(env, lib.Get("wrapCall")));
     instance->wrap_variadic = Napi::Persistent(Napi::Function(env, lib.Get("wrapVariadic")));

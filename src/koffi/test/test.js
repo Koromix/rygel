@@ -47,7 +47,7 @@ function test() {
         let env = scripts[key].env ?? {}
 
         let filename = path.join(__dirname, script);
-        success &= run('Test', key, ['--no-deprecation', '--expose-gc', filename, ...args], env);
+        success &= run('Test', key, ['--no-deprecation', '--expose-gc', '--disallow-code-generation-from-strings', filename, ...args], env);
     }
 
     // Make sure tests compile in TypeScript mode
