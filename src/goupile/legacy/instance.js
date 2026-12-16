@@ -1062,15 +1062,6 @@ function renderPage() {
                         run();
                     });
                 }
-
-                if (route.form.multi && form_record.saved) {
-                    form_builder.action('-');
-                    form_builder.action('Supprimer', {}, e => runDeleteRecordDialog(e, form_record.ulid));
-                    form_builder.action('Nouveau', {}, e => {
-                        let url = contextualizeURL(route.page.url, form_record.parent);
-                        return go(e, url);
-                    });
-                }
             }
 
             if (prev_actions.length) {
