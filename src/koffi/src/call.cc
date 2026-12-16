@@ -166,11 +166,25 @@ static K_FORCE_INLINE void ConvertBuffer(BufferConversion conversion, void *ptr,
 #undef SWAP
 }
 
+void CallContext::RegisterDispose(const TypeInfo *type, void *ptr)
+{
+    OutArgument *out = AllocateOutputArgument();
+
+    out->ref = nullptr;
+    out->kind = OutArgument::Kind::Dispose;
+    out->ptr = ptr;
+    out->len = 0;
+    out->type = type;
+}
+
 CallContext::OutArgument *CallContext::AllocateOutputArgument()
 {
     if (!out_count) {
-        out_args = (OutArgument *)AllocHeap(MaxParameters * K_SIZE(OutArgument));
+        // We need a slot for return dispose
+        Size slots = MaxParameters  + 1;
+        out_args = (OutArgument *)AllocHeap(slots * K_SIZE(OutArgument));
     }
+
     return &out_args[out_count++];
 }
 
@@ -242,6 +256,10 @@ void CallContext::PopOutputArguments()
 
                     case OutArgument::Kind::Convert: {
                         ConvertBuffer(out.type->ref.conversion, (uint8_t *)out.ptr, out.len, out.type->ref.stride);
+                    } break;
+
+                    case OutArgument::Kind::Dispose: {
+                        out.type->dispose(instance, out.type, out.ptr);
                     } break;
                 }
 
@@ -2299,7 +2317,7 @@ static napi_value SelectFastSyncWrapper(Napi::Env env, const FunctionInfo *func)
     if (func->parameters.len <= MaxDirectCallSize && func->small_sync[0].o) {
         static_assert(MaxDirectCallSize == 12);
 
-        if (func->output_parameters) {
+        if (func->output_parameters || func->ret->dispose) {
             switch (func->parameters.len) {
                 case 1: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 1, Wrapped, Extended>, (void *)func, &wrapper)); } break;
                 case 2: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 2, Wrapped, Extended>, (void *)func, &wrapper)); } break;

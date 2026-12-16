@@ -23,7 +23,8 @@ struct alignas(8) CallContext {
             String16,
             String32,
             Object,
-            Convert
+            Convert,
+            Dispose
         };
 
         Kind kind;
@@ -84,6 +85,7 @@ struct alignas(8) CallContext {
     napi_value EndAsync();
 
     OutArgument *AllocateOutputArgument();
+    void RegisterDispose(const TypeInfo *type, void *ptr);
     INLINE_UNITY void PopOutputArguments();
 
     INLINE_UNITY void Relay(Size idx, uint8_t *base);

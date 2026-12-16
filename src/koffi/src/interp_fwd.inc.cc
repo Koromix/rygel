@@ -356,7 +356,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
         do { \
             if (IsTypeDisposable(op->b)) { \
                 const TypeInfo *type = GetType(call->instance, op->b); \
-                type->dispose(call->instance, type, (Ptr)); \
+                call->RegisterDispose(type, (Ptr)); \
             } \
         } while (false)
 
@@ -916,9 +916,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
         do { \
             if (IsTypeDisposable(op->b)) { \
                 const TypeInfo *type = GetType(call->instance, op->b); \
-                void *ptr = *(void **)base; \
-                 \
-                type->dispose(call->instance, type, ptr); \
+                call->RegisterDispose(type, *(void **)base); \
             } \
         } while (false)
 #define INTEGER(CType) \
