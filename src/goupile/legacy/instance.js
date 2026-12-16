@@ -1130,7 +1130,9 @@ function renderPage() {
                             <ul>
                                 ${meta.siblings.map(sibling => {
                                     let url = route.page.url + `/${sibling.ulid}`;
-                                    return html`<li><a href=${url} class=${sibling.ulid === meta.ulid ? 'active' : ''}>${sibling.ctime.toLocaleString()}</a></li>`;
+                                    let title = isNaN(sibling.hid) ? sibling.hid : sibling.ctime.toLocaleString();
+
+                                    return html`<li><a href=${url} class=${sibling.ulid === meta.ulid ? 'active' : ''}>${title}</a></li>`;
                                 })}
                                 <li><a href=${contextualizeURL(route.page.url, meta.parent)} class=${!meta.saved ? 'active' : ''}>Nouvelle fiche</a></li>
                             </ul>
@@ -2520,7 +2522,7 @@ async function createRecord(form, ulid = null, parent_record = null) {
         record.parent = parent_record;
 
         if (form.multi) {
-            record.siblings = await listChildren(record.parent.ulid, record.form.key);
+            record.siblings = await loadRecords(record.parent.ulid, record.form.key);
             record.siblings.sort(Util.makeComparator(record => record.ulid));
         }
     }
@@ -2536,7 +2538,7 @@ async function loadRecord(ulid, version, error_missing = false) {
         let record = await decryptRecord(obj, version, false);
 
         if (record.form.multi && record.parent != null) {
-            record.siblings = await listChildren(record.parent.ulid, record.form.key);
+            record.siblings = await loadRecords(record.parent.ulid, record.form.key);
             record.siblings.sort(Util.makeComparator(record => record.ulid));
         }
 
