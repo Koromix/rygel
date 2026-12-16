@@ -108,16 +108,20 @@ async function start() {
 
         await initTasks();
     } catch (err) {
-        Log.error(err);
+        if (err != null)
+            Log.error(err);
 
-        if (hasPermission('build_code')) {
+        if (url.pathname != ENV.urls.instance) {
+            window.onbeforeunload = null;
+            window.location.href = ENV.urls.instance;
+            await Util.waitFor(2000);
+        } else if (hasPermission('build_code') && !profile.develop) {
             // Switch to dev mode for developers
-            if (!profile.develop) {
-                try {
-                    await changeDevelopMode(true);
-                } catch (err) {
-                    Log.error(err);
-                }
+
+            try {
+                await changeDevelopMode(true);
+            } catch (err) {
+                Log.error(err);
             }
         } else {
             await runLoginScreen(null, true);
