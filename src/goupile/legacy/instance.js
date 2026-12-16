@@ -668,7 +668,7 @@ function renderData() {
                                     }
                                 })}
                                 ${goupile.hasPermission('data_save') ?
-                                    html`<th><a @click=${UI.wrap(e => runDeleteRecordDialog(e, row.ulid))}>✕</a></th>` : ''}
+                                    html`<th><a @click=${UI.wrap(e => runDeleteRecordDialog(e, row))}>✕</a></th>` : ''}
                             </tr>
                         `;
                     })}
@@ -791,9 +791,45 @@ function makeFilterFunction(filter) {
     return func;
 }
 
-function runDeleteRecordDialog(e, ulid) {
-    return UI.confirm(e, 'Voulez-vous vraiment supprimer cet enregistrement ?',
-                         'Supprimer', () => deleteRecord(ulid));
+function runDeleteRecordDialog(e, target) {
+    if (typeof target == 'string') {
+        let ulid = target;
+
+        return UI.confirm(e, 'Voulez-vous vraiment supprimer cet enregistrement ?',
+                             'Supprimer', () => deleteRecord(ulid));
+    } else {
+        let row = target;
+
+        return UI.dialog(e, 'Suppression', {}, (d, resolve, reject) => {
+            let children = data_form.forms.entries().flatMap(([key, form]) => {
+                let entries = row.children[key] ?? [];
+
+                for (let i = 0; i < entries.length; i++) {
+                    let entry = entries[i];
+                    let title = form.title;
+
+                    if (form.multi)
+                        title += ` (${entry.ctime.toLocaleString()})`;
+
+                    entries[i] = [entry.ulid, title];
+                }
+
+                return entries;
+            });
+
+            let choices = [
+                [row.ulid, 'Supprimer toutes les pages'],
+                ...children
+            ];
+
+            d.enumRadio('*ulid', 'Données à supprimer', choices, { value: row.ulid, untoggle: false });
+
+            d.action('Supprimer', {}, async e => {
+                await deleteRecord(d.values.ulid);
+                resolve();
+            });
+        });
+    }
 }
 
 function renderPage() {
@@ -2701,7 +2737,7 @@ async function decryptRecord(obj, version, allow_deleted) {
         fragment.mtime = new Date(fragment.mtime);
 
     if (!allow_deleted && fragments.length && fragments[fragments.length - 1].type === 'delete')
-        throw new Error('L\'enregistrement demandé est supprimé');
+        throw null;
 
     let children_map = {};
     {
