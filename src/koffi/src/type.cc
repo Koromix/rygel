@@ -825,10 +825,12 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
     uint32_t scratch_idx;
     {
         // Make sure each scratch user (including last one) gets extra room
-        Size size3 = 3 * type->size;
+        // The first one is only for decoding and C++ encoding, and the three other
+        // ones are for JS encoders.
+        Size size4 = 4 * type->size;
 
-        scratch_idx = instance->scratch.Allocate(size3, &u8);
-        scratch_mem = MakeSpan(instance->scratch.Access(scratch_idx), size3);
+        scratch_idx = instance->scratch.Allocate(size4, &u8);
+        scratch_mem = MakeSpan(instance->scratch.Access(scratch_idx), size4);
     }
 
     napi_value decode;

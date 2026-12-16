@@ -302,8 +302,8 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
         int size = type->size;
         int split = op->a1l;
 
-        memcpy(base + op->a1h, type->scratch_mem.ptr, split);
-        memcpy(base + op->a2, type->scratch_mem.ptr + split, size - split);
+        memcpy(base + op->a1h, type->scratch_mem.ptr + size, split);
+        memcpy(base + op->a2, type->scratch_mem.ptr + size + split, size - split);
 
         NEXT();
     }

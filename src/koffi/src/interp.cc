@@ -296,7 +296,7 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
                         const TypeInfo *type = GetType(instance, op.b); \
                          \
                         if (type->primitive == PrimitiveKind::Record && type->encode) { \
-                            Size *ptr = used.InsertOrGet(type, 0); \
+                            Size *ptr = used.InsertOrGet(type, type->size); \
                             if (*ptr > type->scratch_mem.len - type->size) \
                                 break; \
                             int16_t offset = (int16_t)*ptr; \
@@ -343,7 +343,7 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
                     op.b = idx;
                 });
                 ENCODE(PushAggregateSplit, {
-                    if (offset)
+                    if (offset != type->size)
                         continue;
 
                     (void)idx;

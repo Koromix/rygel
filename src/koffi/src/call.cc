@@ -485,7 +485,9 @@ bool CallContext::PushAggregate(napi_value obj, const TypeInfo *type, uint8_t *o
 
         MemSet(type->scratch_mem.ptr, 0, type->size);
 
-        if (napi_call_function(env, undefined, encode, 1, &obj, nullptr) != napi_ok) [[unlikely]]
+        napi_value args[] = { obj, NewNumber(env, 0) };
+
+        if (napi_call_function(env, undefined, encode, K_LEN(args), args, nullptr) != napi_ok) [[unlikely]]
             return false;
 
         MemCpy(origin, type->scratch_mem.ptr, type->size);
