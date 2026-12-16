@@ -108,7 +108,7 @@ node ../../../cnoke/cnoke.js --clang --release
 Once everything is built and ready, run:
 
 ```sh
-node benchmark.js
+node compare.js
 ```
 
 <script src="{{ ASSET static/benchmarks.js }}"></script>
