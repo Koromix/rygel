@@ -719,36 +719,36 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
             OpData &a = func->plan.sync[func->plan.sync.len - 2];
             OpData &b = func->plan.sync[func->plan.sync.len - 1];
 
-#define FUSE(A, B, C) \
+#define FUSE(A, B, Cond, C) \
                 do { \
-                    if (Op2Code(a.o) == Opcode::A && Op2Code(b.o) == Opcode::B) { \
+                    if (Op2Code(a.o) == Opcode::A && Op2Code(b.o) == Opcode::B && (Cond)) { \
                         a.o = Code2Op(Opcode::C); \
                         func->plan.sync.len--; \
                     } \
                 } while (false)
 
-            FUSE(PushInt8, RunInt8, Int8ToInt8);
-            FUSE(PushUInt8, RunUInt8, UInt8ToUInt8);
-            FUSE(PushInt16, RunInt16, Int16ToInt16);
-            FUSE(PushUInt16, RunUInt16, UInt16ToUInt16);
-            FUSE(PushInt32, RunInt32, Int32ToInt32);
-            FUSE(PushUInt32, RunUInt32, UInt32ToUInt32);
-            FUSE(PushInt64, RunInt64, Int64ToInt64);
-            FUSE(PushUInt64, RunUInt64, UInt64ToUInt64);
-            FUSE(PushFloat32, RunFloat32, Float32ToFloat32);
-            FUSE(PushFloat64, RunFloat64, Float64ToFloat64);
-            FUSE(PushInt32, RunString, Int32ToString);
-            FUSE(PushStringFast, RunInt32, StringToInt32);
-            FUSE(PushInt32, RunPointer, Int32ToPointer);
-            FUSE(PushPointerFast, RunInt32, PointerToInt32);
-            FUSE(PushInt64, RunFloat64, Int64ToFloat64);
-            FUSE(PushFloat64, RunInt64, Float64ToInt64);
-            FUSE(PushInt32, RunFloat32, Int32ToFloat32);
-            FUSE(PushFloat32, RunInt32, Float32ToInt32);
-            FUSE(PushInt64, RunFloat32, Int64ToFloat32);
-            FUSE(PushFloat32, RunInt64, Float32ToInt64);
-            FUSE(PushInt32, RunFloat64, Int32ToFloat64);
-            FUSE(PushFloat64, RunInt32, Float64ToInt32);
+            FUSE(PushInt8, RunInt8, true, Int8ToInt8);
+            FUSE(PushUInt8, RunUInt8, true, UInt8ToUInt8);
+            FUSE(PushInt16, RunInt16, true, Int16ToInt16);
+            FUSE(PushUInt16, RunUInt16, true, UInt16ToUInt16);
+            FUSE(PushInt32, RunInt32, true, Int32ToInt32);
+            FUSE(PushUInt32, RunUInt32, true, UInt32ToUInt32);
+            FUSE(PushInt64, RunInt64, true, Int64ToInt64);
+            FUSE(PushUInt64, RunUInt64, true, UInt64ToUInt64);
+            FUSE(PushFloat32, RunFloat32, true, Float32ToFloat32);
+            FUSE(PushFloat64, RunFloat64, true, Float64ToFloat64);
+            FUSE(PushInt32, RunString, !IsTypeDisposable(b.b), Int32ToString);
+            FUSE(PushStringFast, RunInt32, true, StringToInt32);
+            FUSE(PushInt32, RunPointer,!IsTypeDisposable(b.b), Int32ToPointer);
+            FUSE(PushPointerFast, RunInt32, true, PointerToInt32);
+            FUSE(PushInt64, RunFloat64, true, Int64ToFloat64);
+            FUSE(PushFloat64, RunInt64, true, Float64ToInt64);
+            FUSE(PushInt32, RunFloat32, true, Int32ToFloat32);
+            FUSE(PushFloat32, RunInt32, true, Float32ToInt32);
+            FUSE(PushInt64, RunFloat32, true, Int64ToFloat32);
+            FUSE(PushFloat32, RunInt64, true, Float32ToInt64);
+            FUSE(PushInt32, RunFloat64, true, Int32ToFloat64);
+            FUSE(PushFloat64, RunInt32, true, Float64ToInt32);
 
 #undef FUSE
         }
