@@ -11,33 +11,33 @@ function wrapCall(name, func, count, encodes, offsets, decode, asyncify) {
     }
 
     if (encodes != null) {
-        let encoders = encodes.map((encode, idx) => encode != null ? `E${idx}(a${idx}, O${idx});` : null).filter(encoder => encoder != null);
+        let encoders = encodes.map((encode, idx) => encode != null ? `$$E${idx}(a${idx}, $$O${idx});` : null).filter(encoder => encoder != null);
 
         let body = name => `
             return function ${name}(${parameters.join(', ')}) {
                 if (arguments.length < ${parameters.length})
-                    throw new TypeError('Expected ${parameters.length} arguments, got ' + arguments.length);
+                    throw new $$TypeError('Expected ${parameters.length} arguments, got ' + arguments.length);
 
             ${asyncify ? `
                 try {
                     ${encoders.join('                    \n')}
                 } catch (err) {
-                    cb(err, undefined);
+                    cb(err, void 0);
                     return;
                 }
             ` : ''}
             ${!asyncify ? encoders.join('                \n') : ''}
 
-            ${decode == null ? `return func(${args.join(', ')});` : ''}
+            ${decode == null ? `return $$func(${args.join(', ')});` : ''}
             ${decode != null && !asyncify ? `
-                func(${args.join(', ')});
-                return decode();
+                $$func(${args.join(', ')});
+                return $$decode();
             ` : ``}
             ${decode != null && asyncify ? `
                 let cb0 = cb;
                 if (typeof cb == 'function')
-                    cb = (err, res) => cb0(err, err ? res : decode());
-                return func(${args.join(', ')});
+                    cb = (err, res) => cb0(err, err ? res : $$decode());
+                return $$func(${args.join(', ')});
             ` : ``}
             };
         `;
@@ -45,31 +45,31 @@ function wrapCall(name, func, count, encodes, offsets, decode, asyncify) {
         let run = null;
 
         try {
-            let build = compile(['func', ...encodes.map((_, idx) => `E${idx}`), ...offsets.map((_, idx) => `O${idx}`), 'decode'], body(name));
-            run = build(func, ...encodes, ...offsets, decode);
+            let build = compile(['$$func', ...encodes.map((_, idx) => `$$E${idx}`), ...offsets.map((_, idx) => `$$O${idx}`), '$$decode', '$$TypeError'], body(name));
+            run = build(func, ...encodes, ...offsets, decode, TypeError);
         } catch {
-            let build = compile(['func', ...encodes.map((_, idx) => `E${idx}`), ...offsets.map((_, idx) => `O${idx}`), 'decode'], body(''));
-            run = build(func, ...encodes, ...offsets, decode);
-        }
+            let build = compile(['$$func', ...encodes.map((_, idx) => `$$E${idx}`), ...offsets.map((_, idx) => `$$O${idx}`), '$$decode', '$$TypeError'], body(''));
+            run = build(func, ...encodes, ...offsets, decode, TypeError);
 
-        Object.defineProperty(run, 'name', { value: name, configurable: true });
+            Object.defineProperty(run, 'name', { value: name, configurable: true });
+        }
 
         return run;
     } else {
         let body = name => `
             return function ${name}(${parameters.join(', ')}) {
                 if (arguments.length < ${parameters.length})
-                    throw new TypeError('Expected ${parameters.length} arguments, got ' + arguments.length);
+                    throw new $$TypeError('Expected ${parameters.length} arguments, got ' + arguments.length);
 
             ${!asyncify ? `
-                func(${args.join(', ')});
-                return decode();
+                $$func(${args.join(', ')});
+                return $$decode();
             ` : ''}
             ${asyncify ? `
                 let cb0 = cb;
                 if (typeof cb == 'function')
-                    cb = (err, res) => cb0(err, err ? res : decode());
-                return func(${args.join(', ')});
+                    cb = (err, res) => cb0(err, err ? res : $$decode());
+                return $$func(${args.join(', ')});
             ` : ``}
             };
         `;
@@ -77,11 +77,11 @@ function wrapCall(name, func, count, encodes, offsets, decode, asyncify) {
         let run = null;
 
         try {
-            let build = compile(['func', 'decode'], body(name));
-            run = build(func, decode);
+            let build = compile(['$$func', '$$decode', '$$TypeError'], body(name));
+            run = build(func, decode, TypeError);
         } catch {
-            let build = compile(['func', 'decode'], body(''));
-            run = build(func, decode);
+            let build = compile(['$$func', '$$decode', '$$TypeError'], body(''));
+            run = build(func, decode, TypeError);
         }
 
         Object.defineProperty(run, 'name', { value: name, configurable: true });
@@ -209,10 +209,10 @@ function wrapVariadic(name, info, specialize, cache) {
     let run = null;
 
     try {
-        let build = compile(['ptr'], `return function ${name}(${fixed.join(', ')}, ...args) { return ptr.guarded(${fixed.join(', ')}, ...args); };`);
+        let build = compile(['$$ptr'], `return function ${name}(${fixed.join(', ')}, ...args) { return $$ptr.guarded(${fixed.join(', ')}, ...args); };`);
         run = build(ptr);
     } catch {
-        let build = compile(['ptr'], `return function (${fixed.join(', ')}, ...args) { return ptr.guarded(${fixed.join(', ')}, ...args); };`);
+        let build = compile(['$$ptr'], `return function (${fixed.join(', ')}, ...args) { return $$ptr.guarded(${fixed.join(', ')}, ...args); };`);
         run = build(ptr);
 
         Object.defineProperty(run, 'name', { value: name, configurable: true });
