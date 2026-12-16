@@ -308,7 +308,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
         NEXT();
     }
     FWD(PushBufferMem) {
-        alignas(16) uint8_t buf[MaxTypeScratchSize];
+        uint8_t *buf = call->AllocHeap(MaxTypeScratchSize);
 
         InstanceData *instance = call->instance;
         const uintptr_t *src = (const uintptr_t *)instance->scratch.Access(op->b);
@@ -832,7 +832,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
         return nullptr;
     }
     FWD(RunBufferMem) {
-        alignas(16) uint8_t buf[MaxTypeScratchSize];
+        uint8_t *buf = call->AllocHeap(MaxTypeScratchSize);
 
         *(uint8_t **)(base + op->a1l) = buf;
         WRAP(CallG(op[1].o, base, &call->saved_sp));
@@ -891,7 +891,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
         return nullptr;
     }
     FWD(RunBufferMemX) {
-        alignas(16) uint8_t buf[MaxTypeScratchSize];
+        uint8_t *buf = call->AllocHeap(MaxTypeScratchSize);
 
         *(uint8_t **)(base + op->a1l) = buf;
         WRAP(CallGX(op[1].o, base, &call->saved_sp));
