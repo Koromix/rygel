@@ -25,7 +25,8 @@ ${encodes.map((encode, idx) => encode != null ? `                E${idx}(a${idx}
             ` : ``}
             ${decode != null && asyncify ? `
                 let cb0 = cb;
-                cb = (err, res) => cb0(err, err ? res : decode());
+                if (typeof cb == 'function')
+                    cb = (err, res) => cb0(err, err ? res : decode());
                 return func(${args.join(', ')});
             ` : ``}
             };
@@ -56,7 +57,8 @@ ${encodes.map((encode, idx) => encode != null ? `                E${idx}(a${idx}
             ` : ''}
             ${asyncify ? `
                 let cb0 = cb;
-                cb = (err, res) => cb0(err, err ? res : decode());
+                if (typeof cb == 'function')
+                    cb = (err, res) => cb0(err, err ? res : decode());
                 return func(${args.join(', ')});
             ` : ``}
             };
