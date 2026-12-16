@@ -11,12 +11,22 @@ function wrapCall(name, func, count, encodes, offsets, decode, asyncify) {
     }
 
     if (encodes != null) {
+        let encoders = encodes.map((encode, idx) => encode != null ? `E${idx}(a${idx}, O${idx});` : null).filter(encoder => encoder != null);
+
         let body = name => `
             return function ${name}(${parameters.join(', ')}) {
                 if (arguments.length < ${parameters.length})
                     throw new TypeError('Expected ${parameters.length} arguments, got ' + arguments.length);
 
-${encodes.map((encode, idx) => encode != null ? `                E${idx}(a${idx}, O${idx});` : '').join('\n')}
+            ${asyncify ? `
+                try {
+                    ${encoders.join('                    \n')}
+                } catch (err) {
+                    cb(err, undefined);
+                    return;
+                }
+            ` : ''}
+            ${!asyncify ? encoders.join('                \n') : ''}
 
             ${decode == null ? `return func(${args.join(', ')});` : ''}
             ${decode != null && !asyncify ? `

@@ -158,6 +158,13 @@ async function stress(promises)
             assert.deepEqual(await util.promisify(AddFloat2Multi.async)({ a: 42 }, 2, { a: 1 }), { a: 85, b: 0 });
             assert.deepEqual(await util.promisify(AddFloat2Multi.async)({ a: 7, b: 15 }, 3, { a: 6, b: 11 }), { a: 27, b: 56 });
             assert.deepEqual(await util.promisify(AddFloat2Multi.async)({ a: 42 }, 2, { a: 1 }), { a: 85, b: 0 });
+
+            await new Promise((resolve, reject) => {
+                AddFloat2Multi.async({ a: 'string', b: 21 }, 2, { a: 1, b: 3 }, (err, res) => {
+                    assert.match(err.message, /expected number/);
+                    resolve();
+                });
+            });
         }
     }
 
