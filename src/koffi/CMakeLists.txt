@@ -168,9 +168,7 @@ option(PGO_GENERATE "Build with PGO profile generation" "")
 option(PGO_USE "Optimize with PGO profile" "")
 
 if(MSVC)
-    if (NOT CMAKE_C_COMPILER_ID MATCHES "[Cc]lang")
-        target_compile_options(koffi PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/EHsc>)
-    endif()
+    target_compile_options(koffi PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/EHs-c->)
 
     if(CMAKE_BUILD_TYPE STREQUAL "Release" OR CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo")
         target_compile_options(koffi PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/GS- /Ob2>)
