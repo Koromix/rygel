@@ -195,7 +195,7 @@ const char *Builder::AddEsbuildSource(const SourceFileInfo &src)
 
     // Build web bundle
     if (!meta_filename) {
-        const char *bundle_filename = BuildObjectPath(src.target->ns, src.filename, cache_directory, "", "");
+        const char *bundle_filename = BuildObjectPath(src.target->ns, src.filename, cache_directory, true, "", "");
 
         meta_filename = Fmt(&str_alloc, "%1.meta", bundle_filename).ptr;
 
