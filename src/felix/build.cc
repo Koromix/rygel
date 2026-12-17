@@ -506,7 +506,7 @@ bool Builder::AddCppSource(const SourceFileInfo &src, HeapArray<const char *> *o
             pch_filename = build_map.FindValue({ nullptr, pch->filename }, nullptr);
 
             if (!pch_filename) {
-                pch_filename = BuildObjectPath(nullptr, pch->filename, cache_directory, false, "", pch_ext);
+                pch_filename = BuildObjectPath(nullptr, pch->filename, cache_directory, "", pch_ext);
 
                 const char *cache_filename = build.compiler->GetPchCache(pch_filename, &str_alloc);
 
@@ -548,7 +548,7 @@ bool Builder::AddCppSource(const SourceFileInfo &src, HeapArray<const char *> *o
 
     // Build main object
     if (!obj_filename) {
-        obj_filename = BuildObjectPath(src.target->ns, src.filename, cache_directory, false, "", build.compiler->GetObjectExtension());
+        obj_filename = BuildObjectPath(src.target->ns, src.filename, cache_directory, "", build.compiler->GetObjectExtension());
 
         uint32_t features = src.CombineFeatures(build.features);
         const char *flags = GatherFlags(*src.target, src.type);
@@ -604,7 +604,7 @@ bool Builder::AddAssemblySource(const SourceFileInfo &src, HeapArray<const char 
 
     // Build main object
     if (!obj_filename) {
-        obj_filename = BuildObjectPath(src.target->ns, src.filename, cache_directory, false, "", build.compiler->GetObjectExtension());
+        obj_filename = BuildObjectPath(src.target->ns, src.filename, cache_directory, "", build.compiler->GetObjectExtension());
 
         uint32_t features = src.CombineFeatures(build.features);
         const char *flags = GatherFlags(*src.target, src.type);
@@ -1083,7 +1083,7 @@ void Builder::SaveCompileDatabase()
 }
 
 const char *Builder::BuildObjectPath(const char *ns, Span<const char> src_filename, const char *output_directory,
-                                     bool isolate, const char *prefix, const char *suffix)
+                                     const char *prefix, const char *suffix)
 {
     if (PathIsAbsolute(src_filename)) {
         SplitStrAny(src_filename, K_PATH_SEPARATORS, &src_filename);
@@ -1101,9 +1101,6 @@ const char *Builder::BuildObjectPath(const char *ns, Span<const char> src_filena
     }
     if (src_directory.len) {
         Fmt(&buf, "%1%/", src_directory);
-    }
-    if (isolate) {
-        Fmt(&buf, "%1.d%/", src_name);
     }
     Fmt(&buf, "%1%2%3", prefix, src_name, suffix);
 

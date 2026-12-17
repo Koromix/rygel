@@ -168,7 +168,7 @@ private:
     bool UpdateResourceFile(const char *target_name, const char *icon_filename, const char *dest_filename);
 
     const char *BuildObjectPath(const char *ns, Span<const char> src_filename, const char *output_directory,
-                                bool isolate, const char *prefix, const char *suffix);
+                                const char *prefix, const char *suffix);
     const char *GatherFlags(const TargetInfo& target, SourceType type);
 
     bool AppendNode(const char *text, const char *ns, const char *dest_filename, const Command &cmd,

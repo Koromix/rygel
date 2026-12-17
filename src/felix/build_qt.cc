@@ -44,7 +44,7 @@ const char *Builder::AddQtUiSource(const SourceFileInfo &src)
         Span<const char> filename_noext;
         SplitStrReverse(src.filename, '.', &filename_noext);
 
-        header_filename = BuildObjectPath(src.target->ns, filename_noext, cache_directory, false, "ui_", ".h");
+        header_filename = BuildObjectPath(src.target->ns, filename_noext, cache_directory, "ui_", ".h");
 
         Command cmd = {};
 
@@ -349,7 +349,7 @@ bool Builder::CompileMocHelper(const SourceFileInfo &src, Span<const char *const
             const char *header_filename = Fmt(&str_alloc, "%1%2", base, ext).ptr;
 
             if (TestFile(header_filename, FileType::File)) {
-                moc_filename = BuildObjectPath(src.target->ns, header_filename, cache_directory, false, "moc_", ".cpp");
+                moc_filename = BuildObjectPath(src.target->ns, header_filename, cache_directory, "moc_", ".cpp");
 
                 Command cmd = {};
 
