@@ -26,5 +26,6 @@ find . -type d -empty -delete
 rm -rf util/fipstools
 rm -rf third_party/googletest
 rm -rf third_party/wycheproof_testvectors
+rm crypto/hpke/test-vectors-pq.json
 
 ls ../_patches/aws-lc_*.patch | xargs -n1 git apply
