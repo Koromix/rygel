@@ -506,7 +506,7 @@ bool Builder::AddCppSource(const SourceFileInfo &src, HeapArray<const char *> *o
             pch_filename = build_map.FindValue({ nullptr, pch->filename }, nullptr);
 
             if (!pch_filename) {
-                pch_filename = BuildObjectPath(nullptr, pch->filename, cache_directory, "", pch_ext);
+                pch_filename = BuildObjectPath(nullptr, pch->filename, cache_directory, false, "", pch_ext);
 
                 const char *cache_filename = build.compiler->GetPchCache(pch_filename, &str_alloc);
 
@@ -548,7 +548,7 @@ bool Builder::AddCppSource(const SourceFileInfo &src, HeapArray<const char *> *o
 
     // Build main object
     if (!obj_filename) {
-        obj_filename = BuildObjectPath(src.target->ns, src.filename, cache_directory, "", build.compiler->GetObjectExtension());
+        obj_filename = BuildObjectPath(src.target->ns, src.filename, cache_directory, false, "", build.compiler->GetObjectExtension());
 
         uint32_t features = src.CombineFeatures(build.features);
         const char *flags = GatherFlags(*src.target, src.type);
@@ -604,7 +604,7 @@ bool Builder::AddAssemblySource(const SourceFileInfo &src, HeapArray<const char 
 
     // Build main object
     if (!obj_filename) {
-        obj_filename = BuildObjectPath(src.target->ns, src.filename, cache_directory, "", build.compiler->GetObjectExtension());
+        obj_filename = BuildObjectPath(src.target->ns, src.filename, cache_directory, false, "", build.compiler->GetObjectExtension());
 
         uint32_t features = src.CombineFeatures(build.features);
         const char *flags = GatherFlags(*src.target, src.type);
@@ -1083,7 +1083,7 @@ void Builder::SaveCompileDatabase()
 }
 
 const char *Builder::BuildObjectPath(const char *ns, Span<const char> src_filename, const char *output_directory,
-                                     const char *prefix, const char *suffix)
+                                     bool isolate, const char *prefix, const char *suffix)
 {
     if (PathIsAbsolute(src_filename)) {
         SplitStrAny(src_filename, K_PATH_SEPARATORS, &src_filename);
@@ -1101,6 +1101,9 @@ const char *Builder::BuildObjectPath(const char *ns, Span<const char> src_filena
     }
     if (src_directory.len) {
         Fmt(&buf, "%1%/", src_directory);
+    }
+    if (isolate) {
+        Fmt(&buf, "%1.d%/", src_name);
     }
     Fmt(&buf, "%1%2%3", prefix, src_name, suffix);
 
@@ -1428,6 +1431,17 @@ static Size ExtractShowIncludes(Span<char> buf, Allocator *alloc, HeapArray<cons
     return new_buf.len;
 }
 
+static Span<const char> RemoveLastDirectory(Span<const char> path, Allocator *alloc)
+{
+    Span<const char> dirname;
+    Span<const char> basename = SplitStrReverseAny(path, K_PATH_SEPARATORS, &dirname);
+
+    // Remove the component we don't want
+    SplitStrReverseAny(dirname, K_PATH_SEPARATORS, &dirname);
+
+    return dirname.len ? Fmt(alloc, "%1%/%2", dirname, basename) : basename;
+}
+
 static bool ParseEsbuildMeta(const char *filename, Allocator *alloc, HeapArray<const char *> *out_filenames)
 {
     K_ASSERT(alloc);
@@ -1470,8 +1484,18 @@ static bool ParseEsbuildMeta(const char *filename, Allocator *alloc, HeapArray<c
                         Span<const char> key = json.ParseKey();
 
                         if (key == "entryPoint") {
+                            // Each esbuild command outputs to a subdirectory to fix "mtime" rebuild loops,
+                            // when multiple bundle sources generate files in common (such as asset files).
+                            // But this means the output path contains an additional component, just before
+                            // the basename, that we need to remove.
+
                             Span<const char> entry = json.ParseString();
-                            prefix = output.Take(0, output.len - entry.len);
+                            Span<const char> rebased = RemoveLastDirectory(output, alloc);
+
+                            if (EndsWith(rebased, entry) && rebased.len > entry.len &&
+                                    IsPathSeparator(rebased[rebased.len - entry.len - 1])) {
+                                prefix = rebased.Take(0, rebased.len - entry.len);
+                            }
                         } else {
                             json.Skip();
                         }
@@ -1500,12 +1524,14 @@ static bool ParseEsbuildMeta(const char *filename, Allocator *alloc, HeapArray<c
         StreamWriter writer(filename, WriteBufferMode::Block, (int)WriteFileFlag::Atomic);
 
         for (Span<const char> output: outputs) {
-            if (!StartsWith(output, prefix)) [[unlikely]] {
-                LogWarning("Ignoring esbuild output file '%1' (prefix mismatch)", output);
+            Span<const char> rebased = RemoveLastDirectory(output, alloc);
+
+            if (!StartsWith(rebased, prefix)) [[unlikely]] {
+                LogWarning("Ignoring esbuild output file '%1' (prefix mismatch)", rebased);
                 continue;
             }
 
-            PrintLn(&writer, "[%1]", output.Take(prefix.len, output.len - prefix.len));
+            PrintLn(&writer, "[%1]", rebased.Take(prefix.len, rebased.len - prefix.len));
             PrintLn(&writer, "File = %1", output);
         }
 
