@@ -879,6 +879,7 @@ static int RunEmbed(Span<const char *> arguments)
     BlockAllocator temp_alloc;
 
     // Options
+    EmbedFormat format = EmbedFormat::C;
     unsigned int flags = 0;
     const char *output_path = nullptr;
     int strip_count = 0;
@@ -893,15 +894,19 @@ Options:
 
     %!..+-O, --output_file filename%!0     Redirect output to file or directory
 
-    %!..+-f, --flags flags%!0              Set embedding flags
+    %!..+-f, --format format%!0            Set embedding format
+                                   %!D..(default: %2)%!0
+    %!..+-o, --options options%!0          Set embedding options
     %!..+-s, --strip count%!0              Strip first count directory components, or 'All'
                                    %!D..(default: 0)%!0
 
     %!..+-c, --compress type%!0            Compress data, see below for available types
-                                   %!D..(default: %2)%!0
+                                   %!D..(default: %3)%!0
 
-Available embedding flags: %!..+%3%!0
-Available compression types: %!..+%4%!0)", FelixTarget, CompressionTypeNames[(int)compression_type],
+Available embedding formats: %!..+%4%!0
+Available embedding options: %!..+%5%!0
+Available compression types: %!..+%6%!0)", FelixTarget, EmbedFormatNames[(int)format],
+                                           CompressionTypeNames[(int)compression_type], FmtList(EmbedFormatNames),
                                            FmtList(EmbedFlagNames), FmtList(CompressionTypeNames));
     };
 
@@ -913,14 +918,19 @@ Available compression types: %!..+%4%!0)", FelixTarget, CompressionTypeNames[(in
             if (opt.Test("--help")) {
                 print_usage(StdOut);
                 return 0;
-            } else if (opt.Test("-f", "--flags", OptionType::Value)) {
+            } else if (opt.Test("-f", "--format", OptionType::Value)) {
+                if (!OptionToEnumI(EmbedFormatNames, opt.current_value, &format)) {
+                    LogError("Unknown format '%1'", opt.current_value);
+                    return 1;
+                }
+            } else if (opt.Test("-o", "--options", OptionType::Value)) {
                 const char *flags_str = opt.current_value;
 
                 while (flags_str[0]) {
                     Span<const char> part = TrimStr(SplitStrAny(flags_str, " ,", &flags_str), " ");
 
                     if (part.len && !OptionToFlagI(EmbedFlagNames, part, &flags)) {
-                        LogError("Unknown embedding flag '%1'", part);
+                        LogError("Unknown embedding option '%1'", part);
                         return 1;
                     }
                 }
@@ -962,7 +972,7 @@ Available compression types: %!..+%4%!0)", FelixTarget, CompressionTypeNames[(in
         return 1;
 
     // Generate output
-    if (!PackAssets(asset_set.assets, flags, output_path))
+    if (!PackAssets(asset_set.assets, format, flags, output_path))
         return 1;
 
     return 0;

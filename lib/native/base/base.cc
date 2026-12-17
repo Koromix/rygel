@@ -7,6 +7,9 @@
 #endif
 #include "unicode.inc"
 
+#if defined(FELIX_HOT_ASSETS)
+    #include "lib/native/wrap/json.hh"
+#endif
 #if __has_include("vendor/dragonbox/include/dragonbox/dragonbox.h")
     #include "vendor/dragonbox/include/dragonbox/dragonbox.h"
 #endif
@@ -9772,8 +9775,6 @@ static bool assets_ready;
 
 bool ReloadAssets()
 {
-    const Span<const AssetInfo> *lib_assets = nullptr;
-
     // Make asset library filename
     if (!assets_filename[0]) {
         Span<const char> prefix = GetApplicationExecutable();
@@ -9781,10 +9782,10 @@ bool ReloadAssets()
         SplitStrReverse(prefix, '.', &prefix);
 #endif
 
-        Fmt(assets_filename, "%1_assets%2", prefix, K_SHARED_LIBRARY_EXTENSION);
+        Fmt(assets_filename, "%1@assets.json", prefix);
     }
 
-    // Check library time
+    // Check manifest time
     {
         FileInfo file_info;
         if (StatFile(assets_filename, &file_info) != StatResult::Success)
@@ -9795,59 +9796,81 @@ bool ReloadAssets()
         assets_last_check = file_info.mtime;
     }
 
-#if defined(_WIN32)
-    HMODULE h;
-    if (win32_utf8) {
-        h = LoadLibraryA(assets_filename);
-    } else {
-        wchar_t filename_w[4096];
-        if (ConvertUtf8ToWin32Wide(assets_filename, filename_w) < 0)
+    HeapArray<const char *> new_sources;
+    HeapArray<AssetInfo> new_assets;
+    HashTable<const char *, const AssetInfo *> new_map;
+    BlockAllocator new_alloc;
+
+    // List new files
+    {
+        StreamReader st(assets_filename);
+        json_Parser json(&st, &new_alloc);
+
+        for (json.ParseArray(); json.InArray(); ) {
+            AssetInfo asset = {};
+            const char *src_filename = nullptr;
+
+            for (json.ParseObject(); json.InObject(); ) {
+                Span<const char> key = json.ParseKey();
+
+                if (key == "Name") {
+                    json.ParseString(&asset.name);
+                } else if (key == "CompressionType") {
+                    Span<const char> str = json.ParseString();
+
+                    if (str.ptr && !OptionToEnum(CompressionTypeNames, str, &asset.compression_type)) {
+                        LogError("Invalid compression type '%1'", str);
+                        return false;
+                    }
+                } else if (key == "Size") {
+                    // We would also read it and cross-check with real file size
+                    // Hot assets are a debug feature, we will be fine without that ;)
+
+                    json.Skip();
+                } else if (key == "SourceFile") {
+                    json.ParseString(&src_filename);
+                } else if (json.IsValid()) {
+                    LogError("Unexpected asset key '%1'", assets_filename);
+                    return false;
+                }
+            }
+
+            new_assets.Append(asset);
+            new_sources.Append(src_filename);
+        }
+        if (!json.IsValid())
             return false;
 
-        h = LoadLibraryW(filename_w);
-    }
-    if (!h) {
-        LogError("Cannot load library '%1'", assets_filename);
-        return false;
-    }
-    K_DEFER { FreeLibrary(h); };
+        for (Size i = 0; i < new_assets.len; i++) {
+            const AssetInfo &asset = new_assets[i];
+            const char *src = new_sources[i];
 
-    lib_assets = (const Span<const AssetInfo> *)(void *)GetProcAddress(h, "EmbedAssets");
-#else
-    void *h = dlopen(assets_filename, RTLD_LAZY | RTLD_LOCAL);
-    if (!h) {
-        LogError("Cannot load library '%1': %2", assets_filename, dlerror());
-        return false;
-    }
-    K_DEFER { dlclose(h); };
-
-    lib_assets = (const Span<const AssetInfo> *)dlsym(h, "EmbedAssets");
-#endif
-    if (!lib_assets) {
-        LogError("Cannot find symbol 'EmbedAssets' in library '%1'", assets_filename);
-        return false;
+            if (!asset.name || !src) {
+                LogError("Missing asset attributes or source information");
+                return false;
+            }
+        }
     }
 
-    // We are not allowed to fail from now on
-    assets.Clear();
-    assets_map.Clear();
-    assets_alloc.Reset();
+    // Load assets, skip size limit since this is for debug builds
+    for (Size i = 0; i < new_assets.len; i++) {
+        AssetInfo &asset = new_assets[i];
+        const char *src_filename = new_sources[i];
 
-    for (const AssetInfo &asset: *lib_assets) {
-        AssetInfo asset_copy;
+        HeapArray<uint8_t> buf(&new_alloc);
+        if (ReadFile(src_filename, -1, &buf) < 0)
+            return false;
+        asset.data = buf.Leak();
 
-        asset_copy.name = DuplicateString(asset.name, &assets_alloc).ptr;
-        asset_copy.data = AllocateSpan<uint8_t>(&assets_alloc, asset.data.len);
-        MemCpy((void *)asset_copy.data.ptr, asset.data.ptr, asset.data.len);
-        asset_copy.compression_type = asset.compression_type;
-
-        assets.Append(asset_copy);
-    }
-    for (const AssetInfo &asset: assets) {
-        assets_map.Set(&asset);
+        new_map.Set(&asset);
     }
 
+    // Commit
+    std::swap(assets, new_assets);
+    std::swap(assets_map, new_map);
+    std::swap(assets_alloc, new_alloc);
     assets_ready = true;
+
     return true;
 }
 
@@ -9855,7 +9878,7 @@ Span<const AssetInfo> GetEmbedAssets()
 {
     if (!assets_ready) {
         ReloadAssets();
-        K_ASSERT(assets_ready);
+        K_CRITICAL(assets_ready, "Failed to load assets from filesystem");
     }
 
     return assets;
@@ -9865,7 +9888,7 @@ const AssetInfo *FindEmbedAsset(const char *name)
 {
     if (!assets_ready) {
         ReloadAssets();
-        K_ASSERT(assets_ready);
+        K_CRITICAL(assets_ready, "Failed to load assets from filesystem");
     }
 
     return assets_map.FindValue(name, nullptr);

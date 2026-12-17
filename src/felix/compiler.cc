@@ -7,12 +7,6 @@
 
 namespace K {
 
-enum class EmbedMode {
-    Arrays,
-    Literals,
-    Embed
-};
-
 static bool SplitPrefixSuffix(const char *binary, const char *needle,
                               Span<const char> *out_prefix, Span<const char> *out_suffix,
                               Span<const char> *out_version)
@@ -33,35 +27,6 @@ static bool SplitPrefixSuffix(const char *binary, const char *needle,
     }
 
     return true;
-}
-
-static void MakeEmbedCommand(Span<const char *const> embed_filenames, EmbedMode mode, const char *embed_options,
-                             uint32_t features, const char *dest_filename, Allocator *alloc, Command *out_cmd)
-{
-    K_ASSERT(alloc);
-
-    HeapArray<char> buf(alloc);
-
-    Fmt(&buf, "\"%1\" embed -O \"%2\"", GetApplicationExecutable(), dest_filename);
-
-    switch (mode) {
-        case EmbedMode::Arrays: {} break;
-        case EmbedMode::Literals: { Fmt(&buf, " -fUseLiterals"); } break;
-        case EmbedMode::Embed: { Fmt(&buf, " -fUseEmbed"); } break;
-    }
-    if (features & (int)CompileFeature::MaxCompression) {
-        Fmt(&buf, " -fMaxCompression");
-    }
-    if (embed_options) {
-        Fmt(&buf, " %1", embed_options);
-    }
-
-    for (const char *embed_filename: embed_filenames) {
-        Fmt(&buf, " \"%1\"", embed_filename);
-    }
-
-    out_cmd->cache_len = buf.len;
-    out_cmd->cmd_line = buf.TrimAndLeak(1);
 }
 
 // Does not log anything it cannot find version
@@ -3066,6 +3031,36 @@ std::unique_ptr<const Compiler> PrepareCompiler(HostSpecifier spec)
                  HostPlatformNames[(int)spec.platform], HostArchitectureNames[(int)spec.architecture]);
         return nullptr;
     }
+}
+
+void MakeEmbedCommand(Span<const char *const> embed_filenames, EmbedMode mode, const char *embed_options,
+                      uint32_t features, const char *dest_filename, Allocator *alloc, Command *out_cmd)
+{
+    K_ASSERT(alloc);
+
+    HeapArray<char> buf(alloc);
+
+    Fmt(&buf, "\"%1\" embed -O \"%2\"", GetApplicationExecutable(), dest_filename);
+
+    switch (mode) {
+        case EmbedMode::Arrays: { Fmt(&buf, "-fC"); } break;
+        case EmbedMode::Literals: { Fmt(&buf, " -fC -oUseLiterals"); } break;
+        case EmbedMode::Embed: { Fmt(&buf, " -fC -oUseEmbed"); } break;
+        case EmbedMode::Json: { Fmt(&buf, " -fJson"); } break;
+    }
+    if (features & (int)CompileFeature::MaxCompression) {
+        Fmt(&buf, " -oMaxCompression");
+    }
+    if (embed_options) {
+        Fmt(&buf, " %1", embed_options);
+    }
+
+    for (const char *embed_filename: embed_filenames) {
+        Fmt(&buf, " \"%1\"", embed_filename);
+    }
+
+    out_cmd->cache_len = buf.len;
+    out_cmd->cmd_line = buf.TrimAndLeak(1);
 }
 
 bool DetermineSourceType(const char *filename, SourceType *out_type)

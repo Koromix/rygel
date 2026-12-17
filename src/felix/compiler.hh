@@ -278,9 +278,19 @@ struct HostSpecifier {
     const char *ld = nullptr;
 };
 
+enum class EmbedMode {
+    Arrays,
+    Literals,
+    Embed,
+    Json
+};
+
 extern const Span<const KnownCompiler> KnownCompilers;
 
 std::unique_ptr<const Compiler> PrepareCompiler(HostSpecifier spec);
+
+void MakeEmbedCommand(Span<const char *const> embed_filenames, EmbedMode mode, const char *embed_options,
+                      uint32_t features, const char *dest_filename, Allocator *alloc, Command *out_cmd);
 
 bool DetermineSourceType(const char *filename, SourceType *out_type = nullptr);
 

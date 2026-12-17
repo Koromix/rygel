@@ -1,6 +1,6 @@
 // Extracted from the Mozilla CA certificate store.
 // Update regularly from there: https://curl.se/docs/caextract.html
-// Generate with `felix embed -sAll -fNoArray cacert.pem > cacert_pem.c`
+// Generate with `felix embed -sAll -oNoArray cacert.pem > cacert_pem.c`
 
 #include <stdint.h>
 

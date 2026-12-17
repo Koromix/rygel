@@ -42,9 +42,10 @@ typedef struct AssetInfo {
 
 struct BlobInfo {
     const char *name;
-
     CompressionType compression_type;
     Size len;
+
+    const char *bin_filename;
 };
 
 static const char *StripDirectoryComponents(Span<const char> filename, int strip_count)
@@ -322,14 +323,9 @@ static const char *MakeVariableName(const char *name, Allocator *alloc)
     return buf.Leak().ptr;
 }
 
-bool PackAssets(Span<const EmbedAsset> assets, unsigned int flags, const char *output_path)
+static bool PackAssetsC(Span<const EmbedAsset> assets, unsigned int flags, const char *output_path)
 {
     BlockAllocator temp_alloc;
-
-    if ((flags & (int)EmbedFlag::UseEmbed) && (flags & (int)EmbedFlag::UseLiterals)) {
-        LogError("Cannot use both UseEmbed and UseLiterals flags");
-        return false;
-    }
 
     StreamWriter c;
     if (output_path) {
@@ -337,7 +333,7 @@ bool PackAssets(Span<const EmbedAsset> assets, unsigned int flags, const char *o
             return false;
     } else {
         if (flags & (int)EmbedFlag::UseEmbed) {
-            LogError("You must use an explicit output path for UseEmbed");
+            LogError("You must use an explicit output path with UseEmbed");
             return false;
         }
 
@@ -382,9 +378,6 @@ bool PackAssets(Span<const EmbedAsset> assets, unsigned int flags, const char *o
                         auto print = [&](Span<const uint8_t> buf) { writer.Write(buf); };
                         blob->len = WriteAsset(asset, speed, print);
 
-                        // Put NUL byte at the end to make it a valid C string
-                        print(0);
-
                         if (blob->len < 0)
                             return false;
                         if (!writer.Close())
@@ -393,18 +386,20 @@ bool PackAssets(Span<const EmbedAsset> assets, unsigned int flags, const char *o
                         return true;
                     });
 
-                    PrintLn(&c, "static const uint8_t raw%1[] = {\n    #embed <%2>\n};", i, bin_filename);
+                    blob->bin_filename = NormalizePath(bin_filename, GetWorkingDirectory(), &temp_alloc).ptr;
                 } else {
                     FileInfo file_info;
                     if (StatFile(asset.src_filename, &file_info) != StatResult::Success)
                         return false;
                     blob->len = file_info.size;
 
-                    if (file_info.size) {
-                        PrintLn(&c, "static const uint8_t raw%1[] = {\n    #embed <%2> suffix(, 0)\n};", i, asset.src_filename);
-                    } else {
-                        PrintLn(&c, "static const uint8_t raw%1[] = { 0 };", i, asset.src_filename);
-                    }
+                    blob->bin_filename = NormalizePath(asset.src_filename, GetWorkingDirectory(), &temp_alloc).ptr;
+                }
+
+                if (blob->len) {
+                    PrintLn(&c, "static const uint8_t raw%1[] = {\n    #embed <%2> suffix(, 0)\n};", i, blob->bin_filename);
+                } else {
+                    PrintLn(&c, "static const uint8_t raw%1[] = { 0 };", i, blob->bin_filename);
                 }
             }
 
@@ -472,6 +467,105 @@ bool PackAssets(Span<const EmbedAsset> assets, unsigned int flags, const char *o
         return false;
 
     return true;
+}
+
+static bool PackAssetsJson(Span<const EmbedAsset> assets, unsigned int flags, const char *output_path)
+{
+    BlockAllocator temp_alloc;
+
+    if (!output_path) {
+        LogError("You must use an explicit output path for JSON output");
+        return false;
+    }
+
+    CompressionSpeed speed = (flags & (int)EmbedFlag::MaxCompression) ? CompressionSpeed::Slow : CompressionSpeed::Default;
+
+    StreamWriter st(output_path, WriteBufferMode::Block, (int)WriteFileFlag::Atomic);
+    if (!st.IsValid())
+        return false;
+    json_PrettyWriter json(&st);
+
+    HeapArray<BlobInfo> blobs;
+    blobs.Reserve(assets.len);
+
+    // Prepare source files
+    {
+        Async async;
+
+        bool dir_ready = false;
+
+        for (Size i = 0; i < assets.len; i++) {
+            const EmbedAsset &asset = assets[i];
+            BlobInfo *blob = blobs.AppendDefault();
+
+            blob->name = asset.name;
+            blob->compression_type = asset.compression_type;
+
+            if (asset.compression_type != CompressionType::None) {
+                Span<const char> src_ext = GetPathExtension(asset.src_filename);
+                const char *comp_ext = CompressionTypeExtensions[(int)asset.compression_type];
+                const char *bin_filename = Fmt(&temp_alloc, "%1.d/%2%3%4", output_path, i, src_ext, comp_ext).ptr;
+
+                if (!dir_ready && !EnsureDirectoryExists(bin_filename))
+                    return false;
+                dir_ready = true;
+
+                async.Run([=]() {
+                    StreamWriter writer(bin_filename, WriteBufferMode::Block);
+
+                    auto print = [&](Span<const uint8_t> buf) { writer.Write(buf); };
+                    blob->len = WriteAsset(asset, speed, print);
+
+                    if (blob->len < 0)
+                        return false;
+                    if (!writer.Close())
+                        return false;
+
+                    return true;
+                });
+
+                blob->bin_filename = NormalizePath(bin_filename, GetWorkingDirectory(), &temp_alloc).ptr;
+            } else {
+                FileInfo file_info;
+                if (StatFile(asset.src_filename, &file_info) != StatResult::Success)
+                    return false;
+                blob->len = file_info.size;
+
+                blob->bin_filename = NormalizePath(asset.src_filename, GetWorkingDirectory(), &temp_alloc).ptr;
+            }
+        }
+
+        if (!async.Sync())
+            return false;
+    }
+
+    json.StartArray();
+    for (const BlobInfo &blob: blobs) {
+        json.StartObject();
+
+        json.Key("Name"); json.String(blob.name);
+        json.Key("CompressionType"); json.String(CompressionTypeNames[(int)blob.compression_type]);
+        json.Key("Size"); json.Int64(blob.len);
+        json.Key("SourceFile"); json.String(blob.bin_filename);
+
+        json.EndObject();
+    }
+    json.EndArray();
+
+    if (!st.Close())
+        return false;
+
+    return true;
+}
+
+bool PackAssets(Span<const EmbedAsset> assets, EmbedFormat format, unsigned int flags, const char *output_path)
+{
+    switch (format) {
+        case EmbedFormat::C: return PackAssetsC(assets, flags, output_path);
+        case EmbedFormat::Json: return PackAssetsJson(assets, flags, output_path);
+    }
+
+    K_UNREACHABLE();
 }
 
 }

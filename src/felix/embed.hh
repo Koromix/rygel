@@ -19,22 +19,31 @@ struct EmbedAssetSet {
     BlockAllocator str_alloc;
 };
 
+enum class EmbedFormat {
+    C,
+    Json
+};
+static const char *const EmbedFormatNames[] = {
+    "C",
+    "Json"
+};
+
 enum class EmbedFlag {
-    UseEmbed = 1 << 0,
-    UseLiterals = 1 << 1,
-    NoSymbols = 1 << 2,
-    NoArray = 1 << 3,
-    MaxCompression = 1 << 4
+    MaxCompression = 1 << 0,
+    UseEmbed = 1 << 1,
+    UseLiterals = 1 << 2,
+    NoSymbols = 1 << 3,
+    NoArray = 1 << 4
 };
 static const char *const EmbedFlagNames[] = {
+    "MaxCompression",
     "UseEmbed",
     "UseLiterals",
     "NoSymbols",
-    "NoArray",
-    "MaxCompression"
+    "NoArray"
 };
 
 bool ResolveAssets(Span<const char *const> filenames, int strip_count, CompressionType compression_type, EmbedAssetSet *out_set);
-bool PackAssets(Span<const EmbedAsset> assets, unsigned int flags, const char *output_path);
+bool PackAssets(Span<const EmbedAsset> assets, EmbedFormat format, unsigned int flags, const char *output_path);
 
 }

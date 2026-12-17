@@ -254,55 +254,44 @@ bool Builder::AddTarget(const TargetInfo &target, const char *version_str)
 
     // Assets
     if (embed_filenames.len) {
-        const char *src_filename = Fmt(&str_alloc, "%1%/%2_embed.c", gen_directory, target.name).ptr;
-        const char *obj_filename = Fmt(&str_alloc, "%1%2", src_filename, build.compiler->GetObjectExtension()).ptr;
-
         uint32_t features = target.CombineFeatures(build.features);
-        bool module = (features & (int)CompileFeature::HotAssets);
 
-        // Make C file
-        {
+        if (features & (int)CompileFeature::HotAssets) {
+            const char *json_filename = Fmt(&str_alloc, "%1%/%2@assets.json", build.output_directory, target.title).ptr;
+
             Command cmd = InitCommand();
-            build.compiler->MakeEmbedCommand(embed_filenames, target.embed_options, features, src_filename, &str_alloc, &cmd);
+            MakeEmbedCommand(embed_filenames, EmbedMode::Json, target.embed_options, features, json_filename, &str_alloc, &cmd);
 
             const char *text = Fmt(&str_alloc, StdErr->IsVt100(), "Embed %!..+%1%!0 assets", target.name).ptr;
-            AppendNode(text, nullptr, src_filename, cmd, embed_filenames);
-        }
+            AppendNode(text, nullptr, json_filename, cmd, embed_filenames);
+        } else {
+            const char *src_filename = Fmt(&str_alloc, "%1%/%2_embed.c", gen_directory, target.name).ptr;
+            const char *obj_filename = Fmt(&str_alloc, "%1%2", src_filename, build.compiler->GetObjectExtension()).ptr;
 
-        // Build object file
-        {
-            Command cmd = InitCommand();
+            // Make C file
+            {
+                Command cmd = InitCommand();
+                build.compiler->MakeEmbedCommand(embed_filenames, target.embed_options, features, src_filename, &str_alloc, &cmd);
 
-            const char *flags = GatherFlags(target, SourceType::C);
+                const char *text = Fmt(&str_alloc, StdErr->IsVt100(), "Embed %!..+%1%!0 assets", target.name).ptr;
+                AppendNode(text, nullptr, src_filename, cmd, embed_filenames);
+            }
 
-            if (module) {
-                build.compiler->MakeCppCommand(src_filename, SourceType::C,
-                                               nullptr, {"EXPORT"}, {}, {}, {}, flags, features,
-                                               obj_filename, &str_alloc, &cmd);
-            } else {
+            // Build C file
+            {
+                Command cmd = InitCommand();
+
+                const char *flags = GatherFlags(target, SourceType::C);
+
                 build.compiler->MakeCppCommand(src_filename, SourceType::C,
                                                nullptr, {}, {}, {}, {}, flags, features,
                                                obj_filename,  &str_alloc, &cmd);
+
+                const char *text = Fmt(&str_alloc, StdErr->IsVt100(), "Compile %!..+%1%!0 assets", target.name).ptr;
+                AppendNode(text, nullptr, obj_filename, cmd, src_filename);
+
+                obj_filenames.Append(obj_filename);
             }
-
-            const char *text = Fmt(&str_alloc, StdErr->IsVt100(), "Compile %!..+%1%!0 assets", target.name).ptr;
-            AppendNode(text, nullptr, obj_filename, cmd, src_filename);
-        }
-
-        // Build module if needed
-        if (module) {
-            const char *module_filename = Fmt(&str_alloc, "%1%/%2_assets%3", build.output_directory,
-                                              target.name, K_SHARED_LIBRARY_EXTENSION).ptr;
-            const char *flags = GatherFlags(target, SourceType::Object);
-
-            Command cmd = InitCommand();
-            build.compiler->MakeLinkCommand(obj_filename, {}, TargetType::Library,
-                                            flags, features, module_filename, &str_alloc, &cmd);
-
-            const char *text = Fmt(&str_alloc, StdErr->IsVt100(), "Link %!..+%1%!0", GetLastDirectoryAndName(module_filename)).ptr;
-            AppendNode(text, nullptr, module_filename, cmd, obj_filename);
-        } else {
-            obj_filenames.Append(obj_filename);
         }
     }
 
