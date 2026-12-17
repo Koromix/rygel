@@ -9882,6 +9882,7 @@ void InitEmbedMap(Span<const AssetInfo> assets)
         for (const AssetInfo &asset: assets) {
             EmbedAssetsMap.Set(&asset);
         }
+        assets_ready = true;
     }
 }
 
