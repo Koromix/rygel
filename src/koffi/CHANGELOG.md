@@ -7,6 +7,21 @@
 
 ### Koffi 3.5
 
+#### Koffi 3.5.1
+
+*Released on 2026-12-16*
+
+- Optimize variadic calls with cache of recent execution plans
+- Optimize small object conversion performance in async calls
+- Add global option `variadic_cache_entries` to configure per-function variadic cache
+- Fix stack use-after-free in indirect buffer memory instructions
+- Fix reentrancy risk with optimized indirect sret calls
+- Fix rare crash involving callbacks caused by uninitialized heap pointer
+- Fix missing return dispose with some call signatures (regression introduced in Koffi 3.4.0)
+- Reduce scratch memory reuse risk between various object conversion paths
+- Fix compatibility with Node flag `--disallow-code-generation-from-strings` (regression introduced in Koffi 3.5.0)
+- Reduce synchronous call overhead
+
 #### Koffi 3.5.0
 
 *Released on 2026-12-09*
