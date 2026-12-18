@@ -323,6 +323,66 @@ static const char *MakeVariableName(const char *name, Allocator *alloc)
     return buf.Leak().ptr;
 }
 
+static bool CollectAssets(Span<const EmbedAsset> assets, const char *output_dir, CompressionSpeed speed,
+                          Allocator *alloc, HeapArray<BlobInfo> *out_blobs)
+{
+    K_DEFER_NC(err_guard, len = out_blobs->len) { out_blobs->RemoveFrom(len); };
+
+    bool dir_ready = false;
+
+    Async async;
+
+    // We hand out pointers to individual items for async processin g
+    out_blobs->Reserve(assets.len);
+
+    for (Size i = 0; i < assets.len; i++) {
+        const EmbedAsset &asset = assets[i];
+        BlobInfo *blob = out_blobs->AppendDefault();
+
+        blob->name = asset.name;
+        blob->compression_type = asset.compression_type;
+
+        if (asset.compression_type != CompressionType::None) {
+            Span<const char> src_ext = GetPathExtension(asset.src_filename);
+            const char *comp_ext = CompressionTypeExtensions[(int)asset.compression_type];
+            const char *bin_filename = Fmt(alloc, "%1%/%2%3%4", output_dir, i, src_ext, comp_ext).ptr;
+
+            if (!dir_ready && !MakeDirectory(output_dir, false))
+                return false;
+            dir_ready = true;
+
+            async.Run([=]() {
+                StreamWriter writer(bin_filename, WriteBufferMode::Block);
+
+                auto print = [&](Span<const uint8_t> buf) { writer.Write(buf); };
+                blob->len = WriteAsset(asset, speed, print);
+
+                if (blob->len < 0)
+                    return false;
+                if (!writer.Close())
+                    return false;
+
+                return true;
+            });
+
+            blob->bin_filename = NormalizePath(bin_filename, GetWorkingDirectory(), alloc).ptr;
+        } else {
+            FileInfo file_info;
+            if (StatFile(asset.src_filename, &file_info) != StatResult::Success)
+                return false;
+            blob->len = file_info.size;
+
+            blob->bin_filename = NormalizePath(asset.src_filename, GetWorkingDirectory(), alloc).ptr;
+        }
+    }
+
+    if (!async.Sync())
+        return false;
+
+    err_guard.Disable();
+    return true;
+}
+
 static bool PackAssetsC(Span<const EmbedAsset> assets, unsigned int flags, const char *output_path)
 {
     BlockAllocator temp_alloc;
@@ -341,70 +401,31 @@ static bool PackAssetsC(Span<const EmbedAsset> assets, unsigned int flags, const
             return false;
     }
 
-    CompressionSpeed speed = (flags & (int)EmbedFlag::MaxCompression) ? CompressionSpeed::Slow : CompressionSpeed::Default;
-
     PrintLn(&c, CodePrefix);
 
     HeapArray<BlobInfo> blobs;
-    blobs.Reserve(assets.len);
+
+    // Maybe we should do this dynamically based on asset size instead of a global flag?
+    CompressionSpeed speed = (flags & (int)EmbedFlag::MaxCompression) ? CompressionSpeed::Slow : CompressionSpeed::Default;
 
     if (assets.len) {
         PrintLn(&c);
 
         if (flags & (int)EmbedFlag::UseEmbed) {
-            Async async;
+            const char *output_dir = Fmt(&temp_alloc, "%1.d", output_path).ptr;
 
-            bool dir_ready = false;
+            if (!CollectAssets(assets, output_dir, speed, &temp_alloc, &blobs))
+                return false;
 
-            for (Size i = 0; i < assets.len; i++) {
-                const EmbedAsset &asset = assets[i];
-                BlobInfo *blob = blobs.AppendDefault();
+            for (Size i = 0; i < blobs.len; i++) {
+                const BlobInfo &blob = blobs[i];
 
-                blob->name = asset.name;
-                blob->compression_type = asset.compression_type;
-
-                if (asset.compression_type != CompressionType::None) {
-                    Span<const char> src_ext = GetPathExtension(asset.src_filename);
-                    const char *comp_ext = CompressionTypeExtensions[(int)asset.compression_type];
-                    const char *bin_filename = Fmt(&temp_alloc, "%1.d/%2%3%4", output_path, i, src_ext, comp_ext).ptr;
-
-                    if (!dir_ready && !EnsureDirectoryExists(bin_filename))
-                        return false;
-                    dir_ready = true;
-
-                    async.Run([=]() {
-                        StreamWriter writer(bin_filename, WriteBufferMode::Block);
-
-                        auto print = [&](Span<const uint8_t> buf) { writer.Write(buf); };
-                        blob->len = WriteAsset(asset, speed, print);
-
-                        if (blob->len < 0)
-                            return false;
-                        if (!writer.Close())
-                            return false;
-
-                        return true;
-                    });
-
-                    blob->bin_filename = NormalizePath(bin_filename, GetWorkingDirectory(), &temp_alloc).ptr;
+                if (blob.len) {
+                    PrintLn(&c, "static const uint8_t raw%1[] = {\n    #embed <%2> suffix(, 0)\n};", i, blob.bin_filename);
                 } else {
-                    FileInfo file_info;
-                    if (StatFile(asset.src_filename, &file_info) != StatResult::Success)
-                        return false;
-                    blob->len = file_info.size;
-
-                    blob->bin_filename = NormalizePath(asset.src_filename, GetWorkingDirectory(), &temp_alloc).ptr;
-                }
-
-                if (blob->len) {
-                    PrintLn(&c, "static const uint8_t raw%1[] = {\n    #embed <%2> suffix(, 0)\n};", i, blob->bin_filename);
-                } else {
-                    PrintLn(&c, "static const uint8_t raw%1[] = { 0 };", i, blob->bin_filename);
+                    PrintLn(&c, "static const uint8_t raw%1[] = { 0 };", i, blob.bin_filename);
                 }
             }
-
-            if (!async.Sync())
-                return false;
         } else {
             auto func = (flags & (int)EmbedFlag::UseLiterals) ? PrintAsLiterals : PrintAsArray;
             auto print = [&](Span<const uint8_t> buf) { func(buf, &c); };
@@ -486,56 +507,12 @@ static bool PackAssetsJson(Span<const EmbedAsset> assets, unsigned int flags, co
     json_PrettyWriter json(&st);
 
     HeapArray<BlobInfo> blobs;
-    blobs.Reserve(assets.len);
 
-    // Prepare source files
+    // Prepare asset files
     {
-        Async async;
+        const char *output_dir = Fmt(&temp_alloc, "%1.d", output_path).ptr;
 
-        bool dir_ready = false;
-
-        for (Size i = 0; i < assets.len; i++) {
-            const EmbedAsset &asset = assets[i];
-            BlobInfo *blob = blobs.AppendDefault();
-
-            blob->name = asset.name;
-            blob->compression_type = asset.compression_type;
-
-            if (asset.compression_type != CompressionType::None) {
-                Span<const char> src_ext = GetPathExtension(asset.src_filename);
-                const char *comp_ext = CompressionTypeExtensions[(int)asset.compression_type];
-                const char *bin_filename = Fmt(&temp_alloc, "%1.d/%2%3%4", output_path, i, src_ext, comp_ext).ptr;
-
-                if (!dir_ready && !EnsureDirectoryExists(bin_filename))
-                    return false;
-                dir_ready = true;
-
-                async.Run([=]() {
-                    StreamWriter writer(bin_filename, WriteBufferMode::Block);
-
-                    auto print = [&](Span<const uint8_t> buf) { writer.Write(buf); };
-                    blob->len = WriteAsset(asset, speed, print);
-
-                    if (blob->len < 0)
-                        return false;
-                    if (!writer.Close())
-                        return false;
-
-                    return true;
-                });
-
-                blob->bin_filename = NormalizePath(bin_filename, GetWorkingDirectory(), &temp_alloc).ptr;
-            } else {
-                FileInfo file_info;
-                if (StatFile(asset.src_filename, &file_info) != StatResult::Success)
-                    return false;
-                blob->len = file_info.size;
-
-                blob->bin_filename = NormalizePath(asset.src_filename, GetWorkingDirectory(), &temp_alloc).ptr;
-            }
-        }
-
-        if (!async.Sync())
+        if (!CollectAssets(assets, output_dir, speed, &temp_alloc, &blobs))
             return false;
     }
 
