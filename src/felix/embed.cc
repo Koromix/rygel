@@ -143,14 +143,14 @@ bool ResolveAssets(Span<const char *const> filenames, int strip_count,
 
     // Deduplicate assets
     {
-        HashSet<const char *> known_filenames;
+        HashSet<const char *> know_names;
 
         Size j = prev_len;
         for (Size i = prev_len; i < out_set->assets.len; i++) {
             const EmbedAsset &asset = out_set->assets[i];
 
             out_set->assets[j] = out_set->assets[i];
-            j += known_filenames.InsertOrFail(asset.src_filename);
+            j += know_names.InsertOrFail(asset.name);
         }
         out_set->assets.len = j;
     }
