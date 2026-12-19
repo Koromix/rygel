@@ -8,14 +8,13 @@
 namespace K {
 
 union GitHash {
-    uint8_t raw[20] = {};
-    uint32_t u[5];
+    uint8_t raw[32] = {};
     uint64_t u64;
 
     uint64_t Hash() const { return u64; }
 
-    bool operator==(const GitHash &other) const { return u[0] == other.u[0] && u[1] == other.u[1] && u[2] == other.u[2] && u[3] == other.u[3] && u[4] == other.u[4]; }
-    bool operator!=(const GitHash &other) const { return u[0] != other.u[0] || u[1] != other.u[1] || u[2] != other.u[2] || u[3] != other.u[3] || u[4] != other.u[4]; }
+    bool operator==(const GitHash &other) const { return !memcmp(raw, other.raw, K_SIZE(raw)); }
+    bool operator!=(const GitHash &other) const { return !(*this == other); }
 };
 
 class GitVersioneer {
@@ -25,6 +24,7 @@ class GitVersioneer {
     };
 
     const char *repo_directory = nullptr;
+    Size hash_len = 20;
 
     // Prepared stuff
     HashMap<const char *, GitHash> ref_map;

@@ -52,28 +52,6 @@ static inline char FormatHexadecimalChar(int value)
     }
 }
 
-static bool EncodeHash(Span<const char> id, GitHash *out_hash)
-{
-    if (id.len != 40) [[unlikely]] {
-        LogError("Malformed Git Hash");
-        return false;
-    }
-
-    for (int i = 0, j = 0; i < 20; i++, j += 2) {
-        int high = ParseHexadecimalChar(id[j + 0]);
-        int low = ParseHexadecimalChar(id[j + 1]);
-
-        if (high < 0 || low < 0) [[unlikely]] {
-            LogError("Invalid Git Hash");
-            return false;
-        }
-
-        out_hash->raw[i] = (uint8_t)((high << 4) | low);
-    }
-
-    return true;
-}
-
 // Make sure there's enough space!
 static void DecodeHash(Span<const uint8_t> raw, char *out_id)
 {
@@ -83,6 +61,80 @@ static void DecodeHash(Span<const uint8_t> raw, char *out_id)
         out_id[j + 1] = FormatHexadecimalChar(raw[i] & 0xF);
     }
     out_id[j] = 0;
+}
+
+static bool EncodeHash(Span<const char> id, GitHash *out_hash)
+{
+    if (id.len != 40 && id.len != 64) {
+        LogError("Malformed Git Hash");
+        return false;
+    }
+
+    for (int i = 0, j = 0; i < id.len; i += 2, j++) {
+        int high = ParseHexadecimalChar(id[i + 0]);
+        int low = ParseHexadecimalChar(id[i + 1]);
+
+        if (high < 0 || low < 0) [[unlikely]] {
+            LogError("Invalid Git Hash");
+            return false;
+        }
+
+        out_hash->raw[j] = (uint8_t)((high << 4) | low);
+    }
+
+    return true;
+}
+
+static Size DetectHashFormat(const char *filename)
+{
+    StreamReader st(filename);
+    LineReader reader(&st);
+    reader.PushLogFilter();
+    K_DEFER { PopLogFilter(); };
+
+    Span<const char> section = {};
+
+    int version = 0;
+    char format[256] = {};
+
+    Span<const char> line;
+    while (reader.Next(&line)) {
+        line = TrimStr(SplitStrAny(line, ";#"));
+
+        if (StartsWith(line, "[")) {
+            if (TestStrI(line, "[core]")) {
+                section = "core";
+            } else if (TestStrI(line, "[extensions]")) {
+                section = "extensions";
+            } else {
+                section = {};
+            }
+        } else {
+            Span<const char> value;
+            Span<const char> key = TrimStr(SplitStr(line, '=', &value));
+            value = TrimStr(value);
+
+            if (section == "core" && TestStrI(key, "repositoryformatversion")) {
+                if (!ParseInt(value, &version))
+                    return -1;
+            } else if (section == "extensions" && TestStrI(key, "objectformat")) {
+                CopyString(value, format);
+            }
+        }
+    }
+
+    if (version == 1 && format[0]) {
+        if (TestStr(format, "sha1")) {
+            return 20;
+        } else if (TestStr(format, "sha256")) {
+            return 32;
+        } else {
+            LogError("Unsupported Git hash format '%1'", format);
+            return -1;
+        }
+    } else {
+        return 20;
+    }
 }
 
 GitVersioneer::~GitVersioneer()
@@ -109,11 +161,20 @@ bool GitVersioneer::Prepare(const char *root_directory)
         return false;
     }
 
-    repo_directory = Fmt(&str_alloc, "%1%/.git", root_directory).ptr;
+    repo_directory = Fmt(&str_alloc, "%1%/.git", TrimStrRight(root_directory, K_PATH_SEPARATORS)).ptr;
 
+    const char *config_filename = Fmt(&str_alloc, "%1%/config", repo_directory).ptr;
     const char *packed_filename = Fmt(&str_alloc, "%1%/packed-refs", repo_directory).ptr;
-    const char *head_filename = Fmt(&str_alloc, "%1%/HEAD", repo_directory).ptr;
     const char *unpacked_directory = Fmt(&str_alloc, "%1%/refs/tags", repo_directory).ptr;
+    const char *head_filename = Fmt(&str_alloc, "%1%/HEAD", repo_directory).ptr;
+
+    // Read hash format
+    if (TestFile(config_filename)) {
+        Size len = DetectHashFormat(config_filename);
+        if (len < 0)
+            return false;
+        hash_len = len;
+    }
 
     // Prepare base object directories
     HeapArray<const char *> object_directories;
@@ -160,7 +221,7 @@ bool GitVersioneer::Prepare(const char *root_directory)
             pack_files.Append(-1);
         }
 
-        Span<char> loose_filename = Fmt(&str_alloc, "%1%/_________________________________________", obj_directory);
+        Span<char> loose_filename = Fmt(&str_alloc, "%1%/%2", obj_directory, FmtRepeat("_", hash_len * 2 + 1));
         loose_filenames.Append(loose_filename);
     }
 
@@ -226,7 +287,7 @@ bool GitVersioneer::Prepare(const char *root_directory)
         }
     }
 
-    // Find HEAD commit
+    // Parse HEAD commit
     if (TestFile(head_filename)) {
         LocalArray<char, 512> buf;
         buf.len = ReadFile(head_filename, buf.data);
@@ -246,6 +307,8 @@ bool GitVersioneer::Prepare(const char *root_directory)
                 GitHash hash = {};
                 if (!EncodeHash(TrimStr(buf.As()), &hash))
                     return false;
+
+                hash_len = buf.len / 2;
                 commits.Append(hash);
             } else {
                 const GitHash *hash = ref_map.Find(ref);
@@ -255,12 +318,15 @@ bool GitVersioneer::Prepare(const char *root_directory)
                     return false;
                 }
 
+                hash_len = buf.len / 2;
                 commits.Append(*hash);
             }
         } else {
             GitHash hash = {};
             if (!EncodeHash(TrimStr(buf.As()), &hash))
                 return false;
+
+            hash_len = buf.len / 2;
             commits.Append(hash);
         }
     }
@@ -389,8 +455,8 @@ bool GitVersioneer::CacheTagInfo(Span<const char> tag, Span<const char> id)
     if (!success)
         return false;
     if (date < 0) {
-        char id[41];
-        DecodeHash(hash.raw, id);
+        char id[65];
+        DecodeHash(MakeSpan(hash.raw, hash_len), id);
 
         LogError("Cannot find commit date for '%1'", id);
         return false;
@@ -431,11 +497,15 @@ bool GitVersioneer::ReadAttributes(Span<const char> id, FunctionRef<bool(Span<co
 
 bool GitVersioneer::ReadAttributes(const GitHash &hash, FunctionRef<bool(Span<const char> key, Span<const char> value)> func)
 {
+    Size suffix_len = 2 * hash_len + 1;
+
     // Try loose files
     for (Span<char> loose_filename: loose_filenames) {
-        DecodeHash(hash.raw[0], loose_filename.end() - 41);
-        loose_filename[loose_filename.len - 39] = *K_PATH_SEPARATORS;
-        DecodeHash(MakeSpan(hash.raw + 1, 19), loose_filename.end() - 38);
+        char *ptr = loose_filename.end() - suffix_len;
+
+        DecodeHash(hash.raw[0], ptr);
+        ptr[2] = *K_PATH_SEPARATORS;
+        DecodeHash(MakeSpan(hash.raw + 1, hash_len - 1), ptr + 3);
 
         if (!TestFile(loose_filename.ptr))
             continue;
@@ -544,8 +614,8 @@ bool GitVersioneer::FindInIndexes(Size start_idx, const GitHash &hash, PackLocat
             return false;
         }
 
-        int64_t from = 20 * (hash.raw[0] ? BigEndian(header.fanout[hash.raw[0] - 1]) : 0);
-        int64_t to = 20 * BigEndian(header.fanout[hash.raw[0]]);
+        int64_t from = hash_len * (hash.raw[0] ? BigEndian(header.fanout[hash.raw[0] - 1]) : 0);
+        int64_t to = hash_len * BigEndian(header.fanout[hash.raw[0]]);
         int64_t total = BigEndian(header.fanout[255]);
 
         // Load compact names
@@ -566,15 +636,15 @@ bool GitVersioneer::FindInIndexes(Size start_idx, const GitHash &hash, PackLocat
 
         // XXX: Switch to binary search
         int64_t offset1 = -1;
-        for (int64_t j = 0; j < names.len; j += 20) {
-            if (!memcmp(names.ptr + j, hash.raw, 20)) {
-                offset1 = (from + j) / 20;
+        for (int64_t j = 0; j < names.len; j += hash_len) {
+            if (!memcmp(names.ptr + j, hash.raw, hash_len)) {
+                offset1 = (from + j) / hash_len;
                 break;
             }
         }
         if (offset1 < 0)
             continue;
-        offset1 = K_SIZE(header) + 24 * total + 4 * offset1;
+        offset1 = K_SIZE(header) + (hash_len + 4) * total + 4 * offset1;
 
         // Read offset into PACK file
         int32_t offset2 = 0;
@@ -593,8 +663,8 @@ bool GitVersioneer::FindInIndexes(Size start_idx, const GitHash &hash, PackLocat
         return true;
     }
 
-    char id[41];
-    DecodeHash(hash.raw, id);
+    char id[65];
+    DecodeHash(MakeSpan(hash.raw, hash_len), id);
 
     return false;
 }
@@ -681,7 +751,7 @@ bool GitVersioneer::ReadPackAttributes(Size idx, int64_t offset, FunctionRef<boo
             remain = obj.Take(K_SIZE(offset), obj.len - K_SIZE(offset));
         } else if (type == 7) { // OBJ_REF_DELTA
             GitHash hash = {};
-            MemCpy(hash.raw, obj.ptr, 20);
+            MemCpy(hash.raw, obj.ptr, hash_len);
 
             PackLocation location = {};
             if (!FindInIndexes(idx, hash, &location))
@@ -692,7 +762,7 @@ bool GitVersioneer::ReadPackAttributes(Size idx, int64_t offset, FunctionRef<boo
             }
             offset = location.offset;
 
-            remain = obj.Take(20, obj.len - 20);
+            remain = obj.Take(hash_len, obj.len - hash_len);
         }
 
         DeltaInfo *delta = deltas.AppendDefault();
@@ -832,12 +902,12 @@ bool GitVersioneer::ReadPackObject(int fd, int64_t offset, int *out_type, HeapAr
         if (!SeekFile(fd, offset))
             return false;
     } else if (type == 7) { // OBJ_REF_DELTA
-        uint8_t hash[20];
-        if (!ReadSection(fd, offset, K_SIZE(hash), hash))
+        uint8_t hash[32];
+        if (!ReadSection(fd, offset, hash_len, hash))
             return false;
-        offset += 20;
+        offset += hash_len;
 
-        out_obj->Append(hash);
+        out_obj->Append(MakeSpan(hash, hash_len));
     }
 
     StreamReader reader(fd, "<pack>", CompressionType::Zlib);
