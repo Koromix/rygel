@@ -186,16 +186,16 @@ static bool ParseFeatureString(Span<const char> str, uint32_t *out_features, uin
     return true;
 }
 
-static bool LoadPresetFile(const char *basename, Allocator *alloc,
+static bool LoadPresetFile(const char *filename, Allocator *alloc,
                            const char **out_preset_name, HostSpecifier *out_spec,
                            int *out_jobs, HeapArray<BuildPreset> *out_presets)
 {
-    // This function assumes the file is in the current working directory
-    K_ASSERT(!strpbrk(basename, K_PATH_SEPARATORS));
-
-    StreamReader st(basename);
+    StreamReader st(filename);
     if (!st.IsValid())
         return false;
+
+    Span<const char> root_directory = GetPathDirectory(st.GetFileName());
+    root_directory = NormalizePath(root_directory, GetWorkingDirectory(), alloc);
 
     IniParser ini(&st);
     ini.PushLogFilter();
@@ -262,7 +262,7 @@ static bool LoadPresetFile(const char *basename, Allocator *alloc,
                         LogError("Preset template cannot be changed");
                         valid = false;
                     } else if (prop.key == "Directory") {
-                        preset->build.output_directory = NormalizePath(prop.value, GetWorkingDirectory(), alloc).ptr;
+                        preset->build.output_directory = NormalizePath(prop.value, root_directory, alloc).ptr;
                     } else if (prop.key == "Host") {
                         valid &= ParseHostString(prop.value, alloc, &preset->host_spec);
                         preset->changed_spec = true;
