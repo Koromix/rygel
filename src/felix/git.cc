@@ -208,7 +208,7 @@ bool GitVersioneer::Prepare(const char *root_directory)
             LocalArray<char, 512> buf;
             buf.len = ReadFile(filename, buf.data);
             if (buf.len < 0)
-                return true;
+                return false;
 
             Span<const char> id = TrimStr(buf.As());
             const char *ref = filename + prefix_len;
