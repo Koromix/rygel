@@ -5799,6 +5799,14 @@ public:
     Size ReadFill(Span<char> out_buf) { return ReadFill(out_buf.As<uint8_t>()); }
     Size ReadFill(Size buf_len, void *out_buf) { return ReadFill(MakeSpan((uint8_t *)out_buf, buf_len)); }
 
+    // Thread safe methods
+    template <typename T>
+    bool ReadBlock(T *out)
+    {
+        Span<uint8_t> view = MakeSpan((uint8_t *)out, K_SIZE(*out));
+        return ReadFill(view) == K_SIZE(*out);
+    }
+
     Size ReadAll(Size max_len, HeapArray<uint8_t> *out_buf);
     Size ReadAll(Size max_len, HeapArray<char> *out_buf)
         { return ReadAll(max_len, (HeapArray<uint8_t> *)out_buf); }

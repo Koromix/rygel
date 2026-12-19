@@ -61,6 +61,7 @@ public:
     const char *Version(Span<const char> key, Allocator *alloc);
 
 private:
+    bool CacheTagInfo(Span<const char> tag, const GitHash &id);
     bool CacheTagInfo(Span<const char> tag, Span<const char> id);
 
     bool ReadAttributes(Span<const char> id, FunctionRef<bool(Span<const char> key, Span<const char> value)> func);
@@ -71,6 +72,13 @@ private:
     bool FindInIndexes(Size start_idx, const GitHash &hash, PackLocation *out_location);
     bool ReadPackAttributes(Size idx, int64_t offset, FunctionRef<bool(Span<const char> key, Span<const char> value)> func);
     bool ReadPackObject(int fd, int64_t offset, int *out_type, HeapArray<uint8_t> *out_obj);
+
+    bool ReadPackedRefs(const char *filename);
+    bool ReadUnpackedRefs(const char *directory);
+    bool ReadHead(const char *filename);
+
+    bool ReadReftables(const char *filename);
+    bool ReadReftable(const char *filename, HashMap<const char *, const char *> *links);
 };
 
 }

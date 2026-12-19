@@ -22,6 +22,14 @@ struct PackHeader {
     uint32_t version;
     uint32_t objects;
 };
+
+struct RefHeader {
+    uint8_t magic[4];
+    uint8_t version;
+    uint8_t block_size[3];
+    uint64_t min_update_index;
+    uint64_t max_update_index;
+};
 #pragma pack(pop)
 
 struct DeltaInfo {
@@ -83,6 +91,50 @@ static bool EncodeHash(Span<const char> id, GitHash *out_hash)
     }
 
     return true;
+}
+
+static int64_t ParseVarOffset(Span<const uint8_t> buf, Span<const uint8_t> *out_remain)
+{
+    int64_t offset = 0;
+    Size used = 0;
+
+    if (buf.len) [[likely]] {
+        offset = buf[0] & 0x7F;
+        used = 1;
+
+        Size max = std::min(buf.len, (Size)6);
+
+        if (buf[0] & 0x80) {
+            do {
+                offset = ((offset + 1) << 7) + (buf[used] & 0x7F);
+            } while (buf[used++] & 0x80 && used < max);
+        }
+    }
+
+    *out_remain = buf.Take(used, buf.len - used);
+    return offset;
+}
+
+static Size ParseVarLength(Span<const uint8_t> buf, Span<const uint8_t> *out_remain)
+{
+    Size len = 0;
+    Size used = 0;
+
+    if (buf.len) [[likely]] {
+        len = buf[0] & 0x7F;
+        used = 1;
+
+        if (buf[0] & 0x80) {
+            int shift = 7;
+            do {
+                len |= (Size)(buf[used] << shift);
+                shift += 7;
+            } while ((buf[used++] & 0x80) && used < buf.len);
+        }
+    }
+
+    *out_remain = buf.Take(used, buf.len - used);
+    return len;
 }
 
 static Size DetectHashFormat(const char *filename)
@@ -164,6 +216,7 @@ bool GitVersioneer::Prepare(const char *root_directory)
     repo_directory = Fmt(&str_alloc, "%1%/.git", TrimStrRight(root_directory, K_PATH_SEPARATORS)).ptr;
 
     const char *config_filename = Fmt(&str_alloc, "%1%/config", repo_directory).ptr;
+    const char *tables_filename = Fmt(&str_alloc, "%1%/reftable/tables.list", repo_directory).ptr;
     const char *packed_filename = Fmt(&str_alloc, "%1%/packed-refs", repo_directory).ptr;
     const char *unpacked_directory = Fmt(&str_alloc, "%1%/refs/tags", repo_directory).ptr;
     const char *head_filename = Fmt(&str_alloc, "%1%/HEAD", repo_directory).ptr;
@@ -225,110 +278,17 @@ bool GitVersioneer::Prepare(const char *root_directory)
         loose_filenames.Append(loose_filename);
     }
 
-    // First, read packed references
-    if (TestFile(packed_filename)) {
-        StreamReader st(packed_filename);
-        LineReader reader(&st);
-
-        Span<const char> line = {};
-        while (reader.Next(&line)) {
-            if (!line.len || ParseHexadecimalChar(line[0]) < 0)
-                continue;
-
-            Span<const char> ref = {};
-            Span<const char> id = SplitStr(line, ' ', &ref);
-
-            if (StartsWith(ref, "refs/tags/")) {
-                if (!CacheTagInfo(ref, id))
-                    return false;
-            } else if (StartsWith(ref, "refs/heads/")) {
-                const char *head = DuplicateString(ref, &str_alloc).ptr;
-
-                GitHash hash = {};
-                if (!EncodeHash(id, &hash))
-                    return false;
-
-                ref_map.Set(head, hash);
-            }
-
-        }
-
-        if (!reader.IsValid())
+    // Read reftable files
+    if (TestFile(tables_filename)) {
+        if (!ReadReftables(tables_filename))
             return false;
-    }
-
-    // Read unpacked tags (no need for others)
-    if (TestFile(unpacked_directory)) {
-        HeapArray<const char *> filenames;
-        if (!EnumerateFiles(unpacked_directory, nullptr, 3, 4096, &str_alloc, &filenames))
+    } else {
+        if (TestFile(packed_filename) && !ReadPackedRefs(packed_filename))
             return false;
-
-        Size prefix_len = strlen(repo_directory) + 1;
-
-        for (const char *filename: filenames) {
-            LocalArray<char, 512> buf;
-            buf.len = ReadFile(filename, buf.data);
-            if (buf.len < 0)
-                return false;
-
-            Span<const char> id = TrimStr(buf.As());
-            const char *ref = filename + prefix_len;
-
-#if defined(_WIN32)
-            char *ptr = (char *)ref;
-
-            for (Size i = 0; ptr[i]; i++) {
-                ptr[i] = (ptr[i] == '\\' ? '/' : ptr[i]);
-            }
-#endif
-
-            if (StartsWith(ref, "refs/tags/") && !CacheTagInfo(ref, id))
-                return false;
-        }
-    }
-
-    // Parse HEAD commit
-    if (TestFile(head_filename)) {
-        LocalArray<char, 512> buf;
-        buf.len = ReadFile(head_filename, buf.data);
-        if (buf.len < 0)
+        if (TestFile(unpacked_directory) && !ReadUnpackedRefs(unpacked_directory))
             return false;
-
-        if (StartsWith(buf, "ref: ")) {
-            Span<const char> ref = TrimStr(buf.Take(4, buf.len - 4));
-
-            const char *filename = Fmt(&str_alloc, "%1%/%2", repo_directory, TrimStr(buf.Take(4, buf.len - 4))).ptr;
-
-            if (TestFile(filename)) {
-                buf.len = ReadFile(filename, buf.data);
-                if (buf.len < 0)
-                    return false;
-
-                GitHash hash = {};
-                if (!EncodeHash(TrimStr(buf.As()), &hash))
-                    return false;
-
-                hash_len = buf.len / 2;
-                commits.Append(hash);
-            } else {
-                const GitHash *hash = ref_map.Find(ref);
-
-                if (!hash) {
-                    LogError("Current branch does not seem to contain any commit");
-                    return false;
-                }
-
-                hash_len = buf.len / 2;
-                commits.Append(*hash);
-            }
-        } else {
-            GitHash hash = {};
-            if (!EncodeHash(TrimStr(buf.As()), &hash))
-                return false;
-
-            hash_len = buf.len / 2;
-            commits.Append(hash);
-        }
+        if (TestFile(head_filename) && !ReadHead(head_filename))
+            return false;
     }
 
     return true;
@@ -414,17 +374,17 @@ const char *GitVersioneer::Version(Span<const char> key, Allocator *alloc)
     return version;
 }
 
-bool GitVersioneer::CacheTagInfo(Span<const char> tag, Span<const char> id)
+bool GitVersioneer::CacheTagInfo(Span<const char> tag, const GitHash &id)
 {
     K_ASSERT(StartsWith(tag, "refs/tags/"));
 
-    GitHash hash = {};
+    GitHash target = {};
     {
         bool found = false;
 
         bool success = ReadAttributes(id, [&](Span<const char> key, Span<const char> value) {
             if (key == "object") {
-                if (!EncodeHash(value, &hash))
+                if (!EncodeHash(value, &target))
                     return false;
                 found = true;
             }
@@ -439,7 +399,7 @@ bool GitVersioneer::CacheTagInfo(Span<const char> tag, Span<const char> id)
     }
 
     int64_t date = -1;
-    bool success = ReadAttributes(hash, [&](Span<const char> key, Span<const char> value) {
+    bool success = ReadAttributes(target, [&](Span<const char> key, Span<const char> value) {
         if (key == "committer") {
             SplitStrReverse(value, ' ', &value);
             Span<const char> utc = SplitStrReverse(value, ' ', &value);
@@ -456,7 +416,7 @@ bool GitVersioneer::CacheTagInfo(Span<const char> tag, Span<const char> id)
         return false;
     if (date < 0) {
         char id[65];
-        DecodeHash(MakeSpan(hash.raw, hash_len), id);
+        DecodeHash(MakeSpan(target.raw, hash_len), id);
 
         LogError("Cannot find commit date for '%1'", id);
         return false;
@@ -465,16 +425,16 @@ bool GitVersioneer::CacheTagInfo(Span<const char> tag, Span<const char> id)
     Span<const char> copy = DuplicateString(tag, &str_alloc);
     Span<const char> prefix = SplitStr(copy.Take(10, copy.len - 10), '/');
 
-    ref_map.Set(copy.ptr, hash);
+    ref_map.Set(copy.ptr, target);
 
     // A commit hash can map to zero, one or more tags
     {
-        LocalArray<const char *, 8> *tags = hash_map.InsertOrGet(hash, {});
+        LocalArray<const char *, 8> *tags = hash_map.InsertOrGet(target, {});
 
         if (tags->Available()) [[likely]] {
             tags->Append(copy.ptr);
         } else {
-            LogWarning("Too many tags on commit %1", id);
+            LogWarning("Too many tags on commit");
         }
     }
 
@@ -485,6 +445,14 @@ bool GitVersioneer::CacheTagInfo(Span<const char> tag, Span<const char> id)
     }
 
     return true;
+}
+
+bool GitVersioneer::CacheTagInfo(Span<const char> tag, Span<const char> id)
+{
+    GitHash hash = {};
+    if (!EncodeHash(id, &hash))
+        return false;
+    return CacheTagInfo(tag, hash);
 }
 
 bool GitVersioneer::ReadAttributes(Span<const char> id, FunctionRef<bool(Span<const char> key, Span<const char> value)> func)
@@ -679,45 +647,6 @@ bool GitVersioneer::FindInIndexes(Size start_idx, const GitHash &hash, PackLocat
     return false;
 }
 
-static Span<const uint8_t> ParseLength(Span<const uint8_t> buf, Size *out_len)
-{
-    if (!buf.len) [[unlikely]]
-        return 0;
-
-    Size len = buf[0] & 0x7F;
-
-    Size used = 1;
-    if (buf[0] & 0x80) {
-        int shift = 7;
-        do {
-            len |= (Size)(buf[used] << shift);
-            shift += 7;
-        } while ((buf[used++] & 0x80) && used < buf.len);
-    }
-
-    *out_len = len;
-    return buf.Take(used, buf.len - used);
-}
-
-static Span<const uint8_t> ParseOffset(Span<const uint8_t> buf, int64_t *out_offset)
-{
-    if (!buf.len) [[unlikely]]
-        return 0;
-
-    Size max = std::min(buf.len, (Size)6);
-    Size used = 1;
-    int64_t offset = buf[0] & 0x7F;
-
-    if (buf[0] & 0x80) {
-        do {
-            offset = ((offset + 1) << 7) + (buf[used] & 0x7F);
-        } while (buf[used++] & 0x80 && used < max);
-    }
-
-    *out_offset = offset;
-    return buf.Take(used, buf.len - used);
-}
-
 bool GitVersioneer::ReadPackAttributes(Size idx, int64_t offset, FunctionRef<bool(Span<const char> key, Span<const char> value)> func)
 {
     int fd = pack_files[idx];
@@ -777,8 +706,8 @@ bool GitVersioneer::ReadPackAttributes(Size idx, int64_t offset, FunctionRef<boo
 
         DeltaInfo *delta = deltas.AppendDefault();
 
-        remain = ParseLength(remain, &delta->base_len);
-        remain = ParseLength(remain, &delta->final_len);
+        delta->base_len = ParseVarLength(remain, &remain);
+        delta->final_len = ParseVarLength(remain, &remain);
         if (!remain.len) [[unlikely]] {
             LogError("Corrupt object delta");
             return false;
@@ -903,9 +832,9 @@ bool GitVersioneer::ReadPackObject(int fd, int64_t offset, int *out_type, HeapAr
         if (!ReadSection(fd, offset, K_SIZE(chunk), chunk))
             return false;
 
-        int64_t negative = 0;
-        offset += ParseOffset(chunk, &negative).ptr - chunk;
-        negative = base - negative;
+        Span<const uint8_t> remain;
+        int64_t negative = base - ParseVarOffset(chunk, &remain);
+        offset += remain.ptr - chunk;
 
         out_obj->Append(MakeSpan((const uint8_t *)&negative, K_SIZE(negative)));
 
@@ -933,6 +862,337 @@ bool GitVersioneer::ReadPackObject(int fd, int64_t offset, int *out_type, HeapAr
     *out_type = type;
 
     return true;
+}
+
+bool GitVersioneer::ReadPackedRefs(const char *filename)
+{
+    StreamReader st(filename);
+    LineReader reader(&st);
+
+    Span<const char> line = {};
+    while (reader.Next(&line)) {
+        if (!line.len || ParseHexadecimalChar(line[0]) < 0)
+            continue;
+
+        Span<const char> ref = {};
+        Span<const char> id = SplitStr(line, ' ', &ref);
+
+        if (StartsWith(ref, "refs/tags/")) {
+            if (!CacheTagInfo(ref, id))
+                return false;
+        } else if (StartsWith(ref, "refs/heads/")) {
+            const char *head = DuplicateString(ref, &str_alloc).ptr;
+
+            GitHash hash = {};
+            if (!EncodeHash(id, &hash))
+                return false;
+
+            ref_map.Set(head, hash);
+        }
+
+    }
+    if (!reader.IsValid())
+        return false;
+
+    return true;
+}
+
+bool GitVersioneer::ReadUnpackedRefs(const char *directory)
+{
+    HeapArray<const char *> filenames;
+    if (!EnumerateFiles(directory, nullptr, 3, 4096, &str_alloc, &filenames))
+        return false;
+
+    Size prefix_len = strlen(repo_directory) + 1;
+
+    for (const char *filename: filenames) {
+        LocalArray<char, 512> buf;
+        buf.len = ReadFile(filename, buf.data);
+        if (buf.len < 0)
+            return false;
+
+        Span<const char> id = TrimStr(buf.As());
+        const char *ref = filename + prefix_len;
+
+#if defined(_WIN32)
+        char *ptr = (char *)ref;
+
+        for (Size i = 0; ptr[i]; i++) {
+            ptr[i] = (ptr[i] == '\\' ? '/' : ptr[i]);
+        }
+#endif
+
+        if (StartsWith(ref, "refs/tags/") && !CacheTagInfo(ref, id))
+            return false;
+    }
+
+    return true;
+}
+
+bool GitVersioneer::ReadHead(const char *filename)
+{
+    LocalArray<char, 512> buf;
+    buf.len = ReadFile(filename, buf.data);
+    if (buf.len < 0)
+        return false;
+
+    if (StartsWith(buf, "ref: ")) {
+        Span<const char> ref = TrimStr(buf.Take(4, buf.len - 4));
+
+        const char *filename = Fmt(&str_alloc, "%1%/%2", repo_directory, TrimStr(buf.Take(4, buf.len - 4))).ptr;
+
+        if (TestFile(filename)) {
+            buf.len = ReadFile(filename, buf.data);
+            if (buf.len < 0)
+                return false;
+
+            GitHash hash = {};
+            if (!EncodeHash(TrimStr(buf.As()), &hash))
+                return false;
+
+            hash_len = buf.len / 2;
+            commits.Append(hash);
+        } else {
+            const GitHash *hash = ref_map.Find(ref);
+
+            if (!hash) {
+                LogError("Current branch does not seem to contain any commit");
+                return false;
+            }
+
+            hash_len = buf.len / 2;
+            commits.Append(*hash);
+        }
+    } else {
+        GitHash hash = {};
+        if (!EncodeHash(TrimStr(buf.As()), &hash))
+            return false;
+
+        hash_len = buf.len / 2;
+        commits.Append(hash);
+    }
+
+    return true;
+}
+
+static int ReadUInt16(const uint8_t ptr[2]) { return ((int)ptr[0] << 8) | (int)ptr[1]; }
+static int ReadUInt24(const uint8_t ptr[3]) { return ((int)ptr[0] << 16) | ((int)ptr[1] << 8) | (int)ptr[2]; }
+
+bool GitVersioneer::ReadReftables(const char *filename)
+{
+    HashMap<const char *, const char *> links;
+
+    // Read all tables
+    {
+        StreamReader st(filename);
+        LineReader reader(&st);
+
+        Span<const char> line = {};
+        while (reader.Next(&line)) {
+            const char *filename = Fmt(&str_alloc, "%1%/reftable%/%2", repo_directory, line).ptr;
+
+            if (TestFile(filename) && !ReadReftable(filename, &links))
+                return false;
+        }
+    }
+
+    // Resolve HEAD through ref links
+    {
+        const char *target = links.FindValue("HEAD", nullptr);
+
+        for (Size i = 0; target && i < 6; i++) {
+            GitHash *hash = ref_map.Find(target);
+
+            if (hash) {
+                commits.Append(*hash);
+                break;
+            }
+
+            target = links.FindValue(target, nullptr);
+        }
+    }
+
+    return true;
+}
+
+bool GitVersioneer::ReadReftable(const char *filename, HashMap<const char *, const char *> *links)
+{
+    StreamReader st(filename);
+
+    // Reuse for performance
+    HeapArray<uint8_t> buf;
+    HeapArray<char> name;
+
+    buf.Reserve(512);
+    buf.len = st.ReadFill(buf.TakeAvailable());
+    if (buf.len < 0)
+        return false;
+
+    // Handle header
+    Size block_size;
+    Size skip_len;
+    {
+        if (buf.len < K_SIZE(RefHeader))
+            goto error;
+
+        const RefHeader *header = (RefHeader *)buf.ptr;
+
+        if (memcmp(header->magic, "REFT", 4))
+            goto error;
+        if (header->version == 1) {
+            if (hash_len != 20)
+                goto error;
+
+            skip_len = K_SIZE(RefHeader);
+        } else if (header->version == 2) {
+            if (buf.len < K_SIZE(RefHeader) + 4)
+                goto error;
+
+            const char *type = (const char *)buf.ptr + K_SIZE(RefHeader);
+
+            if (!memcmp(type, "sha1", 4)) {
+                if (hash_len != 20)
+                    goto error;
+            } else if (!memcmp(type, "s256", 4)) {
+                if (hash_len != 32)
+                    goto error;
+            } else {
+                goto error;
+            }
+
+            skip_len = K_SIZE(RefHeader) + 4;
+        } else {
+            goto error;
+        }
+
+        block_size = (uint32_t)ReadUInt24(header->block_size);
+
+        if (block_size) {
+            if (block_size > (2 << 23))
+                goto error;
+
+            buf.Reserve(block_size);
+        }
+    }
+
+    // Parse ref blocks
+    for (;;) {
+        if (buf.Available()) {
+            Size read = st.ReadFill(buf.TakeAvailable());
+            if (read < 0)
+                return false;
+            buf.len += read;
+        }
+
+        if (buf.len <= skip_len + 9)
+            goto error;
+        if (buf[skip_len] != 'r')
+            break;
+
+        Size block_len = ReadUInt24(buf.ptr + skip_len + 1);
+        Size use_len = block_size ? block_size : block_len;
+
+        if (buf.len < use_len) {
+            if (block_size) {
+                if (buf.len < block_len)
+                    goto error;
+
+                use_len = block_len;
+            } else {
+                buf.Grow(use_len - buf.len);
+
+                Size read = st.ReadFill(buf.TakeAvailable());
+                if (read < 0)
+                    return false;
+                buf.len += read;
+
+                if (buf.len < use_len)
+                    goto error;
+            }
+        }
+
+        Span<const uint8_t> block = buf.Take(skip_len + 4, block_len - skip_len - 4);
+
+        // Remove restart offsets from the end
+        {
+            int count = ReadUInt16(block.end() - 2);
+            block.len -= 2 + count * 3;
+
+            if (block.len < 0)
+                goto error;
+        }
+
+        name.len = 0;
+
+        // Parse ref records, consuming block in the process
+        while (block.len) {
+            Size prefix_len = ParseVarOffset(block, &block);
+            Size suffix_len = ParseVarOffset(block, &block);
+
+            int type = (int)(suffix_len & 0x7);
+            suffix_len >>= 3;
+
+            if (prefix_len > name.len || suffix_len >= block.len)
+                goto error;
+
+            name.len = prefix_len;
+            name.Append(MakeSpan((const char *)block.ptr, suffix_len));
+            name.Grow(1);
+            name.ptr[name.len] = 0;
+
+            block = block.Take((Size)suffix_len, block.len - (Size)suffix_len);
+
+            // Skip update index
+            ParseVarOffset(block, &block);
+
+            if (type == 0) {
+                ref_map.Remove(name.ptr);
+                links->Remove(name.ptr);
+            } else if (type == 1 || type == 2) {
+                Size len = type * hash_len;
+                if (len > block.len)
+                    goto error;
+
+                const GitHash *hash = (const GitHash *)block.ptr;
+
+                if (StartsWith(name, "refs/tags/")) {
+                    if (!CacheTagInfo(name, *hash))
+                        return false;
+                } else {
+                    const char *name2 = DuplicateString(name, &str_alloc).ptr;
+                    ref_map.Set(name2, *hash);
+                }
+
+                block = block.Take(len, block.len - len);
+            } else if (type == 3) {
+                Size len = ParseVarOffset(block, &block);
+                if (len > block.len)
+                    goto error;
+
+                const char *from = DuplicateString(name, &str_alloc).ptr;
+                const char *target = DuplicateString(block.Take(0, len).As<const char>(), &str_alloc).ptr;
+
+                links->Set(from, target);
+
+                block = block.Take(len, block.len - len);
+            } else {
+                goto error;
+            }
+        }
+
+        if (buf.len > use_len) {
+            MemMove(buf.ptr, buf.ptr + use_len, buf.len - use_len);
+        }
+        buf.len -= use_len;
+
+        skip_len = 0;
+    }
+
+    return true;
+
+error:
+    LogError("Failed to parse reftable '%1'", filename);
+    return false;
 }
 
 }
