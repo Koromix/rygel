@@ -270,7 +270,8 @@ bool GitVersioneer::Prepare(const char *root_directory)
 
 const char *GitVersioneer::Version(Span<const char> key, Allocator *alloc)
 {
-    K_ASSERT(commits.len);
+    if (!commits.len)
+        return "dev";
 
     // Mimic git short hashes
     char id[12];
