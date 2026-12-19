@@ -20,7 +20,7 @@ union GitHash {
 class GitVersioneer {
     struct PackLocation {
         Size idx;
-        Size offset;
+        int64_t offset;
     };
 
     const char *repo_directory = nullptr;

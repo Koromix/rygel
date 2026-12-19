@@ -560,7 +560,7 @@ static bool SeekFile(int fd, int64_t offset)
 #if defined(_WIN32)
     int64_t ret = _lseeki64(fd, (int64_t)offset, SEEK_SET);
 #else
-    int ret = lseek(fd, (off_t)offset, SEEK_SET);
+    off_t ret = lseek(fd, (off_t)offset, SEEK_SET);
 #endif
 
     if (ret < 0) {
@@ -614,8 +614,8 @@ bool GitVersioneer::FindInIndexes(Size start_idx, const GitHash &hash, PackLocat
             return false;
         }
 
-        int64_t from = hash_len * (hash.raw[0] ? BigEndian(header.fanout[hash.raw[0] - 1]) : 0);
-        int64_t to = hash_len * BigEndian(header.fanout[hash.raw[0]]);
+        int64_t from = (int64_t)hash_len * (hash.raw[0] ? BigEndian(header.fanout[hash.raw[0] - 1]) : 0);
+        int64_t to = (int64_t)hash_len * BigEndian(header.fanout[hash.raw[0]]);
         int64_t total = BigEndian(header.fanout[255]);
 
         // Load compact names
@@ -635,30 +635,40 @@ bool GitVersioneer::FindInIndexes(Size start_idx, const GitHash &hash, PackLocat
         }
 
         // XXX: Switch to binary search
-        int64_t offset1 = -1;
+        int64_t name = -1;
         for (int64_t j = 0; j < names.len; j += hash_len) {
             if (!memcmp(names.ptr + j, hash.raw, hash_len)) {
-                offset1 = (from + j) / hash_len;
+                name = (from + j) / hash_len;
                 break;
             }
         }
-        if (offset1 < 0)
+        if (name < 0)
             continue;
-        offset1 = K_SIZE(header) + (hash_len + 4) * total + 4 * offset1;
-
-        // Read offset into PACK file
-        int32_t offset2 = 0;
-        if (!ReadSection(fd, offset1, 4, &offset2))
-            return false;
-        offset2 = BigEndian(offset2);
-
-        if (offset2 < 0) {
-            LogError("8-byte IDX offsets are not supported");
-            return false;
-        }
 
         out_location->idx = idx;
-        out_location->offset = offset2;
+
+        // Read offset
+        {
+            int64_t offsets = K_SIZE(header) + (hash_len + 4) * total;
+
+            // Read offset into PACK file
+            uint32_t offset4 = 0;
+            if (!ReadSection(fd, offsets + 4 * name, 4, &offset4))
+                return false;
+            offset4 = BigEndian(offset4);
+
+            if (offset4 & 0x80000000u) {
+                int64_t idx8 = offset4 & 0x7FFFFFFFu;
+                int64_t pos8 = offsets + 4 * total + 8 * idx8;
+
+                int64_t offset8 = 0;
+                if (!ReadSection(fd, pos8, 8, &offset8))
+                    return false;
+                out_location->offset = BigEndian(offset8);
+            } else {
+                out_location->offset = offset4;
+            }
+        }
 
         return true;
     }
