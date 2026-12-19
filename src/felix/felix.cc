@@ -790,10 +790,9 @@ For help about those commands, type: %!..+%1 command --help%!0)", FelixTarget);
         }
     } else {
         for (int i = 0; i < 4; i++) {
-            LocalArray<char, 256> git;
-            git.len = Fmt(git.data, ".%1/.git", FmtRepeat("/..", i)).len;
+            Span<char> git = Fmt(&temp_alloc, "%1%2/.git", target_set.root_directory, FmtRepeat("/..", i));
 
-            if (TestFile(git.data)) {
+            if (TestFile(git.ptr)) {
                 git[git.len - 4] = 0;
 
                 if (!quiet) {
@@ -802,7 +801,7 @@ For help about those commands, type: %!..+%1 command --help%!0)", FelixTarget);
                 if (GitVersioneer::IsAvailable()) {
                     GitVersioneer versioneer;
 
-                    if (versioneer.Prepare(git.data)) {
+                    if (versioneer.Prepare(git.ptr)) {
                         for (Size i = 0; i < enabled_targets.len; i++) {
                             EnabledTarget *it = &enabled_targets[i];
 
