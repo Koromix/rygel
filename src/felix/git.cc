@@ -1150,14 +1150,15 @@ bool GitVersioneer::ReadReftable(const char *filename, HashMap<const char *, con
                 if (len > block.len)
                     goto error;
 
-                const GitHash *hash = (const GitHash *)block.ptr;
+                GitHash hash = {};
+                MemCpy(hash.raw, block.ptr, hash_len);
 
                 if (StartsWith(name, "refs/tags/")) {
-                    if (!CacheTagInfo(name, *hash))
+                    if (!CacheTagInfo(name, hash))
                         return false;
                 } else {
                     const char *name2 = DuplicateString(name, &str_alloc).ptr;
-                    ref_map.Set(name2, *hash);
+                    ref_map.Set(name2, hash);
                 }
 
                 block = block.Take(len, block.len - len);
