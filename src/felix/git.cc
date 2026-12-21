@@ -950,7 +950,6 @@ bool GitVersioneer::ReadHead(const char *filename)
             if (!EncodeHash(TrimStr(buf.As()), &hash))
                 return false;
 
-            hash_len = buf.len / 2;
             commits.Append(hash);
         } else {
             const GitHash *hash = ref_map.Find(ref);
@@ -960,7 +959,6 @@ bool GitVersioneer::ReadHead(const char *filename)
                 return false;
             }
 
-            hash_len = buf.len / 2;
             commits.Append(*hash);
         }
     } else {
@@ -968,7 +966,6 @@ bool GitVersioneer::ReadHead(const char *filename)
         if (!EncodeHash(TrimStr(buf.As()), &hash))
             return false;
 
-        hash_len = buf.len / 2;
         commits.Append(hash);
     }
 
