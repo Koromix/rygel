@@ -1143,7 +1143,25 @@ bool GitVersioneer::ReadReftable(const char *filename, HashMap<const char *, con
             ParseVarOffset(block, &block);
 
             if (type == 0) {
-                ref_map.Remove(name.ptr);
+                GitHash *ptr = ref_map.Find(name.ptr);
+
+                if (ptr) {
+                    if (StartsWith(name, "refs/tags/")) {
+                        LocalArray<const char *, 8> *tags = hash_map.Find(*ptr);
+
+                        if (tags) {
+                            Size j = 0;
+                            for (Size i = 0; i < tags->len; i++) {
+                                (*tags)[j] = (*tags)[i];
+                                j += !TestStr((*tags)[i], name);
+                            }
+                            tags->len = j;
+                        }
+                    }
+
+                    ref_map.Remove(ptr);
+                }
+
                 links->Remove(name.ptr);
             } else if (type == 1 || type == 2) {
                 Size len = type * hash_len;
