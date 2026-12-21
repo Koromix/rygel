@@ -1188,6 +1188,8 @@ bool GitVersioneer::ReadReftable(const char *filename, HashMap<const char *, con
                     ref_map.Set(name2, hash);
                 }
 
+                links->Remove(name.ptr);
+
                 block = block.Take(len, block.len - len);
             } else if (type == 3) {
                 Size len = ParseVarOffset(block, &block);
@@ -1197,6 +1199,7 @@ bool GitVersioneer::ReadReftable(const char *filename, HashMap<const char *, con
                 const char *from = DuplicateString(name, &str_alloc).ptr;
                 const char *target = DuplicateString(block.Take(0, len).As<const char>(), &str_alloc).ptr;
 
+                ref_map.Remove(name.ptr);
                 links->Set(from, target);
 
                 block = block.Take(len, block.len - len);
