@@ -1,5 +1,5 @@
 AC_PREREQ([2.69])
-AC_INIT([libsodium],[1.0.22],[https://github.com/jedisct1/libsodium/issues],[libsodium],[https://libsodium.org])
+AC_INIT([libsodium],[1.0.23],[https://github.com/jedisct1/libsodium/issues],[libsodium],[https://libsodium.org])
 AC_CONFIG_AUX_DIR([build-aux])
 AC_CONFIG_MACRO_DIR([m4])
 AC_CONFIG_SRCDIR([src/libsodium/sodium/version.c])
@@ -13,9 +13,9 @@ AM_DEP_TRACK
 AC_SUBST(VERSION)
 
 SODIUM_LIBRARY_VERSION_MAJOR=26
-SODIUM_LIBRARY_VERSION_MINOR=4
+SODIUM_LIBRARY_VERSION_MINOR=5
 DLL_VERSION=26
-SODIUM_LIBRARY_VERSION=30:0:4
+SODIUM_LIBRARY_VERSION=31:0:5
 #                       | | |
 #                +------+ | +---+
 #                |        |     |
@@ -107,6 +107,25 @@ AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[
    enable_asm="no"
    AC_MSG_WARN([compiling with FilC - asm implementations disabled])],
   [AC_MSG_RESULT(no)])
+
+AC_MSG_CHECKING([if we are using CompCert])
+AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[
+#ifndef __COMPCERT__
+# error __COMPCERT__ is not defined
+#endif
+]], [[]])],
+  [AC_MSG_RESULT(yes)
+   using_compcert="yes"
+   enable_asm="no"
+   CFLAGS="$CFLAGS -fstruct-passing"
+   dnl CompCert rejects -pthread, and AX_PTHREAD requires _REENTRANT
+   AS_IF([test "x$PTHREAD_CFLAGS$PTHREAD_LIBS" = "x"], [
+     PTHREAD_CFLAGS="-D_REENTRANT"
+     PTHREAD_LIBS="-lpthread"
+   ])
+   AC_MSG_WARN([compiling with CompCert - asm implementations disabled])],
+  [using_compcert="no"
+   AC_MSG_RESULT(no)])
 
 AC_ARG_ENABLE(pie,
 [AS_HELP_STRING(--disable-pie,Do not produce position independent executables)],
@@ -236,8 +255,6 @@ AX_VALGRIND_CHECK
 dnl Checks
 
 AC_C_VARARRAYS
-
-AC_CHECK_DEFINE([__wasi__], [WASI="yes"], [])
 
 AS_CASE([$host_os], [linux-gnu], [AX_ADD_FORTIFY_SOURCE], [ ])
 
@@ -404,19 +421,8 @@ AS_IF([test "x$with_threads" = "xyes"], [
 
 LT_INIT
 
-dnl CompCert compiler support
-AC_MSG_CHECKING([if we are using CompCert])
-AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[
-#ifndef __COMPCERT__
-# error __COMPCERT__ is not defined
-#endif
-]], [[]])],
-  [AC_MSG_RESULT(yes)
-   lt_prog_compiler_wl='-Wl,'
-   enable_asm="no"
-   CFLAGS="$CFLAGS -fstruct-passing"
-   AC_MSG_WARN([compiling with CompCert - asm implementations disabled])],
-  [AC_MSG_RESULT(no)])
+dnl libtool doesn't know how CompCert passes flags to the linker
+AS_IF([test "x$using_compcert" = "xyes"], [lt_prog_compiler_wl='-Wl,'])
 
 AC_SUBST(LIBTOOL_DEPS)
 
@@ -451,11 +457,14 @@ AS_IF([test "x$EMSCRIPTEN" = "x"], [
       #ifndef __ARM_FEATURE_AES
       #  define __ARM_FEATURE_AES 1
       #endif
+      #ifndef __ARM_FEATURE_SHA2
+      #  define __ARM_FEATURE_SHA2 1
+      #endif
 
       #include <arm_neon.h>
 
       #ifdef __clang__
-      #  pragma clang attribute push(__attribute__((target("neon,crypto,aes"))), apply_to = function)
+      #  pragma clang attribute push(__attribute__((target("neon,crypto,aes,sha2"))), apply_to = function)
       #elif defined(__GNUC__)
       #  pragma GCC target("+simd+crypto")
       #endif
@@ -463,6 +472,7 @@ AS_IF([test "x$EMSCRIPTEN" = "x"], [
       int64x2_t x = { 0, 0 };
       vaeseq_u8(vmovq_n_u8(0), vmovq_n_u8(0));
       vmull_high_p64(vreinterpretq_p64_s64(x), vreinterpretq_p64_s64(x));
+      vsha256hq_u32(vmovq_n_u32(0), vmovq_n_u32(0), vmovq_n_u32(0));
 
       #ifdef __clang__
       #  pragma clang attribute pop
@@ -481,7 +491,7 @@ AS_IF([test "x$EMSCRIPTEN" = "x"], [
           AC_MSG_CHECKING(for ARM crypto instructions set with -march=armv8-a+crypto+aes)
           AC_LINK_IFELSE([AC_LANG_PROGRAM([[
             #ifdef __clang__
-            #  pragma clang attribute push(__attribute__((target("neon,crypto,aes"))), apply_to = function)
+            #  pragma clang attribute push(__attribute__((target("neon,crypto,aes,sha2"))), apply_to = function)
             #elif defined(__GNUC__)
             #  pragma GCC target("+simd+crypto")
             #endif
@@ -491,12 +501,16 @@ AS_IF([test "x$EMSCRIPTEN" = "x"], [
             #ifndef __ARM_FEATURE_AES
             #  define __ARM_FEATURE_AES 1
             #endif
+            #ifndef __ARM_FEATURE_SHA2
+            #  define __ARM_FEATURE_SHA2 1
+            #endif
 
             #include <arm_neon.h>
           ]], [[
             int64x2_t x = { 0, 0 };
             vaeseq_u8(vmovq_n_u8(0), vmovq_n_u8(0));
             vmull_high_p64(vreinterpretq_p64_s64(x), vreinterpretq_p64_s64(x));
+            vsha256hq_u32(vmovq_n_u32(0), vmovq_n_u32(0), vmovq_n_u32(0));
 
             #ifdef __clang__
             #  pragma clang attribute pop
@@ -676,6 +690,20 @@ __m512i y = _mm512_permutexvar_epi64(_mm512_setr_epi64(0, 1, 4, 5, 2, 3, 6, 7), 
   CFLAGS="$oldcflags"
 
   oldcflags="$CFLAGS"
+  AX_CHECK_COMPILE_FLAG([-msha], [CFLAGS="$CFLAGS -msha"])
+  AC_MSG_CHECKING(for SHA instructions set)
+  AC_LINK_IFELSE([AC_LANG_PROGRAM([[
+#pragma GCC target("sha")
+#include <immintrin.h>
+]], [[ __m128i x = _mm_sha256rnds2_epu32(_mm_setzero_si128(), _mm_setzero_si128(), _mm_setzero_si128()); ]])],
+    [AC_MSG_RESULT(yes)
+     AC_DEFINE([HAVE_SHAINTRIN_H], [1], [SHA extensions are available])
+     AX_CHECK_COMPILE_FLAG([-msha], [CFLAGS_SHANI="-msha"])
+     ],
+    [AC_MSG_RESULT(no)])
+  CFLAGS="$oldcflags"
+
+  oldcflags="$CFLAGS"
   AX_CHECK_COMPILE_FLAG([-mrdrnd], [CFLAGS="$CFLAGS -mrdrnd"])
   AC_MSG_CHECKING(for RDRAND)
   AC_LINK_IFELSE([AC_LANG_PROGRAM([[
@@ -702,6 +730,7 @@ AC_SUBST(CFLAGS_AVX2)
 AC_SUBST(CFLAGS_AVX512F)
 AC_SUBST(CFLAGS_AESNI)
 AC_SUBST(CFLAGS_PCLMUL)
+AC_SUBST(CFLAGS_SHANI)
 AC_SUBST(CFLAGS_RDRAND)
 
 AC_CHECK_HEADERS([sys/mman.h sys/param.h sys/random.h intrin.h sys/auxv.h])
@@ -753,7 +782,7 @@ int *pnt = &a;
 __asm__ __volatile__ ("" : : "r"(pnt) : "memory");
 ]])],
   [AC_MSG_RESULT(yes)
-   AC_DEFINE([HAVE_INLINE_ASM], [1], [inline asm code can be used])]
+   AC_DEFINE([HAVE_INLINE_ASM], [1], [inline asm code can be used])],
   [AC_MSG_RESULT(no)]
 )
 
@@ -968,11 +997,9 @@ dnl Checks for functions and headers
 AC_FUNC_ALLOCA
 AS_IF([test "x$EMSCRIPTEN" = "x"],[
   AC_CHECK_FUNCS([arc4random arc4random_buf])
-  AS_IF([test "x$WASI" = "x"],[
-    AC_CHECK_FUNCS([mmap mlock madvise mprotect])
-    AC_CHECK_FUNCS([raise])
-    AC_CHECK_FUNCS([sysconf])
-  ])
+  AC_CHECK_FUNCS([mmap mlock madvise mprotect])
+  AC_CHECK_FUNCS([raise])
+  AC_CHECK_FUNCS([sysconf])
   AC_MSG_CHECKING(for getrandom with a standard API)
   AC_LINK_IFELSE([AC_LANG_PROGRAM([[
 #include <stdlib.h>
@@ -1010,16 +1037,12 @@ if (&getentropy != NULL) {
   ])
 ])
 
-AS_IF([test "x$WASI" = "x"],[
-  AC_CHECK_FUNCS([getpid])
-  AC_CHECK_FUNCS([getauxval elf_aux_info])
-])
+AC_CHECK_FUNCS([getpid])
+AC_CHECK_FUNCS([getauxval elf_aux_info])
 
 AC_CHECK_FUNCS([posix_memalign nanosleep clock_gettime])
 
-AS_IF([test "x$WASI" = "x"],[
-  AC_CHECK_FUNCS([memset_s explicit_bzero memset_explicit explicit_memset])
-])
+AC_CHECK_FUNCS([memset_s explicit_bzero memset_explicit explicit_memset])
 
 AC_SUBST([LIBTOOL_EXTRA_FLAGS])
 
@@ -1030,7 +1053,6 @@ AS_IF([test "x$EMSCRIPTEN" != "x"],[
 ])
 AC_SUBST(TEST_LDFLAGS)
 AM_CONDITIONAL([EMSCRIPTEN], [test "x$EMSCRIPTEN" != "x"])
-AM_CONDITIONAL([WASI], [test "x$WASI" != "x"])
 
 AC_DEFINE([CONFIGURED], [1], [the build system was properly configured])
 

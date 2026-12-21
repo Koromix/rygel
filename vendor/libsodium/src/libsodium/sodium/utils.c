@@ -253,7 +253,7 @@ sodium_compare(const unsigned char *b1_, const unsigned char *b2_, size_t len)
         gt |= (((unsigned int) x2 - (unsigned int) x1) >> 8) & eq;
         eq &= (((unsigned int) (x2 ^ x1)) - 1) >> 8;
     }
-    return (int) (gt + gt + eq) - 1;
+    return (int) ((gt << 1) + eq) - 1;
 }
 
 int
@@ -611,7 +611,7 @@ _sodium_malloc(const size_t size)
     size_t         total_size;
     size_t         unprotected_size;
 
-    if (size >= (size_t) SIZE_MAX - page_size * 4U) {
+    if (size >= (size_t) SIZE_MAX - (sizeof canary) - page_size * 4U) {
         errno = ENOMEM;
         return NULL;
     }

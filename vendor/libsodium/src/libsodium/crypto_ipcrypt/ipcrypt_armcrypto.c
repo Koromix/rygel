@@ -31,8 +31,8 @@
 
 typedef uint64x2_t BlockVec;
 
-#    define LOAD128(a)        vld1q_u64((const uint64_t *) (const void *) (a))
-#    define STORE128(a, b)    vst1q_u64((uint64_t *) (void *) (a), (b))
+#    define LOAD128(a)        vreinterpretq_u64_u8(vld1q_u8(a))
+#    define STORE128(a, b)    vst1q_u8((a), vreinterpretq_u8_u64(b))
 #    define XOR128(a, b)      veorq_u64((a), (b))
 #    define XOR128_3(a, b, c) veorq_u64(veorq_u64((a), (b)), (c))
 #    define SET64x2(a, b)     vsetq_lane_u64((uint64_t) (a), vmovq_n_u64((uint64_t) (b)), 1)
@@ -150,7 +150,7 @@ aes_decrypt(uint8_t out[16], const uint8_t in[16], const BlockVec *rkeys)
 static BlockVec
 tweak_expand(const uint8_t tweak[8])
 {
-    return vreinterpretq_u64_u32(vmovl_u16(vld1_u16((const uint16_t *) (tweak))));
+    return vreinterpretq_u64_u32(vmovl_u16(vreinterpret_u16_u8(vld1_u8(tweak))));
 }
 
 static void
@@ -249,10 +249,12 @@ static void
 nd_encrypt(uint8_t *out, const uint8_t *in, const uint8_t *t, const uint8_t *k)
 {
     KeySchedule rkeys;
+    uint8_t     tweak[8];
 
+    memcpy(tweak, t, sizeof tweak);
     expand_key(rkeys, k);
-    memcpy(out, t, 8);
     aes_encrypt_with_tweak(out + 8, in, t, rkeys);
+    memcpy(out, tweak, sizeof tweak);
     sodium_memzero(rkeys, sizeof rkeys);
 }
 
@@ -272,9 +274,11 @@ ndx_encrypt(uint8_t *out, const uint8_t *in, const uint8_t *t, const uint8_t *k)
     KeySchedule tkeys;
     KeySchedule rkeys;
     uint8_t     diff[16];
+    uint8_t     tweak[16];
     size_t      i;
     uint8_t     d;
 
+    memcpy(tweak, t, sizeof tweak);
     expand_key(tkeys, k + 16);
     expand_key(rkeys, k);
 
@@ -290,8 +294,8 @@ ndx_encrypt(uint8_t *out, const uint8_t *in, const uint8_t *t, const uint8_t *k)
         expand_key(rkeys, diff);
     }
 
-    memcpy(out, t, 16);
     aes_xex_encrypt(out + 16, in, t, tkeys, rkeys);
+    memcpy(out, tweak, sizeof tweak);
     sodium_memzero(rkeys, sizeof rkeys);
     sodium_memzero(tkeys, sizeof tkeys);
 }

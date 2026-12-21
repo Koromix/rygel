@@ -403,6 +403,7 @@ polyvec_basemul_acc(poly *r, const polyvec *a, const polyvec *b)
     }
 
     poly_reduce(r);
+    sodium_memzero(&t, sizeof t);
 }
 
 static void
@@ -657,6 +658,8 @@ indcpa_enc(unsigned char       ct[crypto_kem_mlkem768_CIPHERTEXTBYTES],
     sodium_memzero(&ep, sizeof ep);
     sodium_memzero(&epp, sizeof epp);
     sodium_memzero(&k, sizeof k);
+    sodium_memzero(&b, sizeof b);
+    sodium_memzero(&v, sizeof v);
 }
 
 static void
@@ -696,6 +699,8 @@ cmov(unsigned char *r, const unsigned char *x, size_t len, unsigned char b)
 
 #ifdef HAVE_INLINE_ASM
     __asm__ __volatile__("" : "+r"(mask));
+#else
+    mask ^= (unsigned char) optblocker_i16;
 #endif
 
     for (i = 0; i < len; i++) {

@@ -35,7 +35,25 @@
 
 #include "crypto_hash_sha256.h"
 #include "private/common.h"
+#include "private/implementations.h"
+#include "private/sha256_transform.h"
+#include "runtime.h"
 #include "utils.h"
+
+#if defined(HAVE_ARMCRYPTO) && defined(NATIVE_LITTLE_ENDIAN)
+# include "../armsha2/hash_sha256_armsha2.h"
+#endif
+#if defined(HAVE_TMMINTRIN_H) && defined(HAVE_SHAINTRIN_H)
+# include "../shani/hash_sha256_shani.h"
+#endif
+
+#if defined(_MSC_VER)
+# define SHA256_NOINLINE __declspec(noinline)
+#elif defined(__clang__) || defined(__GNUC__)
+# define SHA256_NOINLINE __attribute__((noinline))
+#else
+# define SHA256_NOINLINE
+#endif
 
 static void
 be32enc_vect(unsigned char *dst, const uint32_t *src, size_t len)
@@ -94,7 +112,8 @@ static const uint32_t Krnd[64] = {
     W[i + ii + 16] =   \
         s1(W[i + ii + 14]) + W[i + ii + 9] + s0(W[i + ii + 1]) + W[i + ii]
 
-static void
+/* Inlining this into the block loop makes GCC's code about 5% slower */
+static SHA256_NOINLINE void
 SHA256_Transform(uint32_t state[8], const uint8_t block[64], uint32_t W[64],
                  uint32_t S[8])
 {
@@ -144,6 +163,37 @@ SHA256_Transform(uint32_t state[8], const uint8_t block[64], uint32_t W[64],
     }
 }
 
+/* Not inlined, so that _crypto_hash_sha256_transform() stays cheap when the SHA instructions are used */
+static SHA256_NOINLINE void
+sha256_blocks_cp(uint32_t state[8], const unsigned char *in, size_t blocks, int wipe)
+{
+    uint32_t tmp32[64 + 8];
+
+    while (blocks > 0U) {
+        SHA256_Transform(state, in, &tmp32[0], &tmp32[64]);
+        in += 64;
+        blocks--;
+    }
+    if (wipe != 0) {
+        sodium_memzero((void *) tmp32, sizeof tmp32);
+    }
+}
+
+static void
+sha256_transform_cp(uint32_t state[8], const unsigned char *in, size_t blocks)
+{
+    sha256_blocks_cp(state, in, blocks, 1);
+}
+
+typedef void (*sha256_transform_fn)(uint32_t state[8], const unsigned char *in, size_t blocks);
+
+/* Use the SHA2 instructions even without sodium_init() when the target always has them */
+#if defined(HAVE_ARMCRYPTO) && defined(NATIVE_LITTLE_ENDIAN) && defined(__ARM_FEATURE_SHA2)
+static sha256_transform_fn sha256_transform = sha256_transform_armsha2;
+#else
+static sha256_transform_fn sha256_transform = sha256_transform_cp;
+#endif
+
 static const uint8_t PAD[64] = { 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                                  0,    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                                  0,    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -151,7 +201,7 @@ static const uint8_t PAD[64] = { 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                                  0,    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
 static void
-SHA256_Pad(crypto_hash_sha256_state *state, uint32_t tmp32[64 + 8])
+SHA256_Pad(crypto_hash_sha256_state *state)
 {
     unsigned int r;
     unsigned int i;
@@ -166,11 +216,11 @@ SHA256_Pad(crypto_hash_sha256_state *state, uint32_t tmp32[64 + 8])
         for (i = 0; i < 64 - r; i++) {
             state->buf[r + i] = PAD[i];
         }
-        SHA256_Transform(state->state, state->buf, &tmp32[0], &tmp32[64]);
+        sha256_transform(state->state, state->buf, 1);
         memset(&state->buf[0], 0, 56);
     }
     STORE64_BE(&state->buf[56], state->count);
-    SHA256_Transform(state->state, state->buf, &tmp32[0], &tmp32[64]);
+    sha256_transform(state->state, state->buf, 1);
 }
 
 int
@@ -191,7 +241,6 @@ int
 crypto_hash_sha256_update(crypto_hash_sha256_state *state,
                           const unsigned char *in, unsigned long long inlen)
 {
-    uint32_t           tmp32[64 + 8];
     unsigned long long i;
     unsigned long long r;
 
@@ -211,20 +260,20 @@ crypto_hash_sha256_update(crypto_hash_sha256_state *state,
     for (i = 0; i < 64 - r; i++) {
         state->buf[r + i] = in[i];
     }
-    SHA256_Transform(state->state, state->buf, &tmp32[0], &tmp32[64]);
+    sha256_transform(state->state, state->buf, 1);
     in += 64 - r;
     inlen -= 64 - r;
 
-    while (inlen >= 64) {
-        SHA256_Transform(state->state, in, &tmp32[0], &tmp32[64]);
-        in += 64;
-        inlen -= 64;
+    if (inlen >= 64) {
+        const size_t blocks = (size_t) (inlen / 64);
+
+        sha256_transform(state->state, in, blocks);
+        in += blocks * 64;
     }
     inlen &= 63;
     for (i = 0; i < inlen; i++) {
         state->buf[i] = in[i];
     }
-    sodium_memzero((void *) tmp32, sizeof tmp32);
 
     return 0;
 }
@@ -232,11 +281,8 @@ crypto_hash_sha256_update(crypto_hash_sha256_state *state,
 int
 crypto_hash_sha256_final(crypto_hash_sha256_state *state, unsigned char *out)
 {
-    uint32_t tmp32[64 + 8];
-
-    SHA256_Pad(state, tmp32);
+    SHA256_Pad(state);
     be32enc_vect(out, state->state, 32);
-    sodium_memzero((void *) tmp32, sizeof tmp32);
     sodium_memzero((void *) state, sizeof *state);
 
     return 0;
@@ -252,5 +298,36 @@ crypto_hash_sha256(unsigned char *out, const unsigned char *in,
     crypto_hash_sha256_update(&state, in, inlen);
     crypto_hash_sha256_final(&state, out);
 
+    return 0;
+}
+
+void
+_crypto_hash_sha256_transform(uint32_t state[8], const unsigned char *in, size_t blocks)
+{
+    if (sha256_transform == sha256_transform_cp) {
+        sha256_blocks_cp(state, in, blocks, 0);
+    } else {
+        sha256_transform(state, in, blocks);
+    }
+}
+
+int
+_crypto_hash_sha256_pick_best_implementation(void)
+{
+    sha256_transform = sha256_transform_cp;
+
+#if defined(HAVE_ARMCRYPTO) && defined(NATIVE_LITTLE_ENDIAN)
+    if (sodium_runtime_has_armsha2()) {
+        sha256_transform = sha256_transform_armsha2;
+        return 0;
+    }
+#endif
+
+#if defined(HAVE_TMMINTRIN_H) && defined(HAVE_SHAINTRIN_H)
+    if (sodium_runtime_has_shani() & sodium_runtime_has_ssse3()) {
+        sha256_transform = sha256_transform_shani;
+        return 0;
+    }
+#endif
     return 0;
 }
