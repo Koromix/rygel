@@ -993,20 +993,27 @@ bool GitVersioneer::ReadReftables(const char *filename)
         }
     }
 
-    // Resolve HEAD through ref links
+    // Resolve HEAD
     {
-        const char *target = links.FindValue("HEAD", nullptr);
+        const GitHash *hash = ref_map.Find("HEAD");
 
-        for (Size i = 0; target && i < 6; i++) {
-            GitHash *hash = ref_map.Find(target);
+        if (!hash) {
+            const char *target = links.FindValue("HEAD", nullptr);
 
-            if (hash) {
-                commits.Append(*hash);
-                break;
+            for (Size i = 0; target && i < 6; i++) {
+                hash = ref_map.Find(target);
+                if (hash)
+                    break;
+                target = links.FindValue(target, nullptr);
             }
 
-            target = links.FindValue(target, nullptr);
+            if (!hash) {
+                LogError("Current branch does not seem to contain any HEAD");
+                return false;
+            }
         }
+
+        commits.Append(*hash);
     }
 
     return true;
