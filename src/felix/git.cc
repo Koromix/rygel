@@ -1081,7 +1081,7 @@ bool GitVersioneer::ReadReftable(const char *filename, HashMap<const char *, con
             buf.len += read;
         }
 
-        if (buf.len <= skip_len + 9)
+        if (buf.len <= skip_len + 4)
             goto error;
         if (buf[skip_len] != 'r')
             break;
@@ -1107,6 +1107,8 @@ bool GitVersioneer::ReadReftable(const char *filename, HashMap<const char *, con
                     goto error;
             }
         }
+        if (block_len < skip_len + 6 || block_len > buf.len)
+            goto error;
 
         Span<const uint8_t> block = buf.Take(skip_len + 4, block_len - skip_len - 4);
 
