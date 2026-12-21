@@ -5,6 +5,13 @@
 
 ## Alpha versions
 
+### Rekkord 0.112
+
+*Released on 2026-12-21*
+
+- Sign macOS binary and installer
+- Fix "Failed to Memory-Deny-Write-Execute protection" warning on Windows 10 and older Linux kernels
+
 ### Rekkord 0.111
 
 *Released on 2026-12-04*
