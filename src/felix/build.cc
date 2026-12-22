@@ -900,14 +900,27 @@ bool Builder::Build(int jobs, bool verbose)
 
     Async async(jobs);
 
-    // Run nodes
     bool busy = false;
-    for (Size i = 0; i < nodes.len; i++) {
-        Node *node = &nodes[i];
 
-        if (!node->success && !node->semaphore) {
+    // Run nodes
+    {
+        HeapArray<Node *> runnables;
+
+        // List all runnable nodes before starting them, otherwise we could run some
+        // nodes multiple times if we start a task, and this task tries to start a
+        // dependent node (when --node->semaphore == 0) before this loop gets to the
+        // same node and notices that semaphore == 0... and runs it again.
+        for (Size i = 0; i < nodes.len; i++) {
+            Node *node = &nodes[i];
+
+            if (!node->success && !node->semaphore) {
+                runnables.Append(node);
+                busy = true;
+            }
+        }
+
+        for (Node *node: runnables) {
             async.Run([=, &async, this]() { return RunNode(&async, node, verbose); });
-            busy = true;
         }
     }
 
