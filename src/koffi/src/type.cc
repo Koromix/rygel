@@ -643,17 +643,13 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
 )";
 
     static const Span<const char> EncodeIntro = R"(
-    (function (u8, size, fallback, variety) {
+    (function (u8, fallback, variety) {
         let view = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
 
         return (obj, offset = 0) => {
             if (obj === null || typeof obj !== 'object') {
                 let msg = `Unexpected ${variety(obj)} value, expected object`;
                 throw new TypeError(msg);
-            }
-
-            if (size != null) {
-                u8.fill(0, offset, offset + size);
             }
 
             let v;
@@ -676,7 +672,27 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
 
     HeapArray<char> decoder;
     HeapArray<char> encoder;
-    bool gaps = false;
+
+    const auto fill = [&](Size offset, Size size) {
+        while (size >= 8) {
+            Fmt(&encoder, "            view.setFloat64(offset + %1, 0);\n", offset);
+            offset += 8;
+            size -= 8;
+        }
+        if (size >= 4) {
+            Fmt(&encoder, "            view.setInt32(offset + %1, 0);\n", offset);
+            offset += 4;
+            size -= 4;
+        }
+        if (size >= 2) {
+            Fmt(&encoder, "            view.setInt16(offset + %1, 0);\n", offset);
+            offset += 2;
+            size -= 2;
+        }
+        if (size) {
+            Fmt(&encoder, "            view.setInt8(offset + %1, 0);\n", offset);
+        }
+    };
 
     const auto recurse = [&](const auto &recurse, const char *prefix, int depth, const TypeInfo *type, Size offset) -> bool {
         if (depth > 3)
@@ -685,6 +701,8 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
         Size size = 0;
 
         for (const RecordMember &member: type->members) {
+            fill(offset + size, member.offset - size);
+
             Span<const char> name = member.name;
             bool safe = IsNameJsSafe(name);
 
@@ -706,8 +724,7 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
                     Fmt(&encoder, "            if (typeof v === 'number') {\n" \
                                   "                view.set%1(offset + %2, v, %3);\n" \
                                   "            } else if (v === undefined) {\n" \
-                                  "                if (size == null)\n" \
-                                  "                    view.set%1(offset + %2, 0, %3);\n" \
+                                  "                view.set%1(offset + %2, 0, %3);\n" \
                                   "            } else {\n" \
                                   "                fallback(obj, offset);\n" \
                                   "                return;\n" \
@@ -724,8 +741,7 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
                     Fmt(&encoder, "            if (typeof v === 'boolean') {\n"
                                   "                view.setInt8(offset + %1, 0 + v);\n"
                                   "            } else if (v === undefined) {\n"
-                                  "                if (size == null)\n"
-                                  "                    view.setInt8(offset + %1, 0);\n"
+                                  "                view.setInt8(offset + %1, 0);\n"
                                   "            } else {\n"
                                   "                fallback(obj, offset);\n"
                                   "                return;\n"
@@ -750,8 +766,7 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
                                   "                view.set%1(offset + %2, v, %3);\n"
                                   "                view.setInt32(offset + %2 + 4, -1, %3);\n"
                                   "            } else if (v === undefined) {\n"
-                                  "                if (size == null)\n"
-                                  "                    view.set%1(offset + %2, 0, %3);\n"
+                                  "                view.set%1(offset + %2, 0, %3);\n"
                                   "                view.setInt32(offset + %2 + 4, -1, %3);\n"
                                   "            } else {\n"
                                   "                fallback(obj, offset);\n"
@@ -765,8 +780,7 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
                     Fmt(&encoder, "            if (typeof v === 'number') {\n"
                                   "                view.set%1(offset + %2, Math.fround(v), %3);\n"
                                   "            } else if (v === undefined) {\n"
-                                  "                if (size == null)\n"
-                                  "                    view.set%1(offset + %2, 0, %3);\n"
+                                  "                view.set%1(offset + %2, 0, %3);\n"
                                   "            } else {\n"
                                   "                fallback(obj, offset);\n"
                                   "                return;\n"
@@ -804,11 +818,10 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
 
 #undef NUMBER
 
-            gaps |= (member.offset > size);
-            size += member.type->size;
+            size = member.offset + member.type->size;
         }
 
-        gaps |= (type->size > size);
+        fill(offset + size, type->size - size);
 
         return true;
     };
@@ -873,7 +886,7 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
             NAPI_OK(napi_create_function(env, nullptr, 0, EncodeFallback, (void *)type, &fallback));
             NAPI_OK(napi_create_function(env, nullptr, 0, GetValueVariety, (void *)instance, &variety));
 
-            napi_value args[] = { u8, gaps ? NewNumber(env, type->size) : undefined, fallback, variety };
+            napi_value args[] = { u8, fallback, variety };
 
             if (napi_call_function(env, undefined, build, K_LEN(args), args, &encode) != napi_ok) {
                 env.GetAndClearPendingException();
