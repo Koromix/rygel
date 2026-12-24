@@ -13,10 +13,10 @@ namespace K {
 
 struct BackRegisters;
 
-INLINE_UNITY void CallContext::ResetHeap()
+INLINE_UNITY void CallContext::ResetHeap(TransientAllocator *transient)
 {
-    heap = mem->heap;
-    transient = nullptr;
+    this->heap = mem->heap;
+    this->transient = transient;
 
 #if defined(K_DEBUG)
     new_stack = stack.end;

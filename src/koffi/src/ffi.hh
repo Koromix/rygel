@@ -373,7 +373,7 @@ struct alignas(8) CallContext {
 #endif
 
     void InitMemory(InstanceMemory *mem);
-    void ResetHeap();
+    void ResetHeap(TransientAllocator *transient);
     void EnableFinalization();
 
     INLINE_UNITY napi_value RunNormal(const FunctionInfo *func, uintptr_t *argp, const OpData *first);

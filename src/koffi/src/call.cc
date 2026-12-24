@@ -1700,7 +1700,7 @@ TRANSLATE_FUNC static napi_value TranslateDirectCall(napi_env env, napi_callback
     InstanceData *instance = func->instance;
     CallContext *call = &instance->sync_call;
 
-    call->ResetHeap();
+    call->ResetHeap(nullptr);
 
     if constexpr(Extended) {
         return call->RunExtended(func, (uintptr_t *)info.slots, func->small_sync);
@@ -1727,7 +1727,7 @@ TRANSLATE_FUNC static napi_value TranslateFinalizedCall(napi_env env, napi_callb
     InstanceData *instance = func->instance;
     CallContext *call = &instance->sync_call;
 
-    call->ResetHeap();
+    call->ResetHeap(nullptr);
     call->EnableFinalization();
 
     if constexpr(Extended) {
@@ -1760,7 +1760,7 @@ TRANSLATE_FUNC static napi_value TranslateFixedCall(napi_env env, napi_callback_
     InstanceData *instance = func->instance;
     CallContext *call = &instance->sync_call;
 
-    call->ResetHeap();
+    call->ResetHeap(nullptr);
     call->EnableFinalization();
 
     if constexpr(Extended) {
@@ -1782,7 +1782,7 @@ TRANSLATE_FUNC static K_FORCE_INLINE napi_value RunNormalCall(napi_env env, cons
     InstanceData *instance = func->instance;
     CallContext *call = &instance->sync_call;
 
-    call->ResetHeap();
+    call->ResetHeap(nullptr);
     call->EnableFinalization();
 
     if constexpr(Extended) {
@@ -1820,7 +1820,7 @@ TRANSLATE_FUNC static K_FORCE_INLINE napi_value RunCompatCall(napi_env env, cons
     InstanceData *instance = func->instance;
     CallContext *call = &instance->sync_call;
 
-    call->ResetHeap();
+    call->ResetHeap(nullptr);
     call->EnableFinalization();
 
     napi_value ret = call->RunCompat(func, (uintptr_t *)args, func->plan.sync.ptr);
@@ -1879,7 +1879,7 @@ static TRANSLATE_FUNC napi_value TranslateDebugAsyncCall(napi_env env, napi_call
     InstanceData *instance = func->instance;
     CallContext *call = &instance->sync_call;
 
-    call->ResetHeap();
+    call->ResetHeap(nullptr);
     call->EnableFinalization();
 
     // The async call code partly works differently, with Yield and Return instructions which do not
@@ -1934,7 +1934,7 @@ void AsyncCall::Queue(const FunctionInfo *func, napi_value* args, napi_value cal
     K_ASSERT(!work);
     K_ASSERT(!this->func);
 
-    call.ResetHeap();
+    call.ResetHeap(&transient);
     call.EnableFinalization();
 
     if (!call.PrepareAsync(func, args)) [[unlikely]] {
