@@ -2639,7 +2639,6 @@ extern "C" void RelayDirect(CallContext *call, Size idx, uint8_t *sp)
 
 #if defined(_WIN32)
     TEB *teb = GetTEB();
-    InstanceData *instance = trampoline->instance;
 
     // Restore previous stack limits at the end
     K_DEFER_C(base = teb->StackBase,
