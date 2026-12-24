@@ -45,6 +45,7 @@ static const Size MaxTrampolines = 8192;
 static const Size MaxDirectCallSize = 12;
 static const Size MaxTypeScratchSize = 128;
 static const int MaxVariadicCacheEntries = 32;
+static const int CallbackScopeBatchSize = 64;
 
 enum class PrimitiveKind {
     #define PRIMITIVE(Name) Name,
@@ -349,8 +350,13 @@ struct alignas(8) CallContext {
     uint8_t *async_base;
     const OpData *async_ip;
 
+    bool finalize = false;
+
     // We need a slot for return dispose
     LocalArray<OutArgument, MaxParameters + 1> *out_args = nullptr;
+
+    napi_handle_scope cb_scope = nullptr;
+    int cb_count = 0;
 
     CallContext() = default;
     CallContext(napi_env env, InstanceData *instance) : env(env), instance(instance) {}
@@ -368,7 +374,7 @@ struct alignas(8) CallContext {
 
     void InitMemory(InstanceMemory *mem);
     void ResetHeap();
-    void ResetOutput();
+    void EnableFinalization();
 
     INLINE_UNITY napi_value RunNormal(const FunctionInfo *func, uintptr_t *argp, const OpData *first);
     INLINE_UNITY napi_value RunExtended(const FunctionInfo *func, uintptr_t *argp, const OpData *first);
@@ -380,7 +386,7 @@ struct alignas(8) CallContext {
 
     OutArgument *AllocateOutputArgument();
     void RegisterDispose(const TypeInfo *type, void *ptr);
-    INLINE_UNITY void PopOutputArguments();
+    INLINE_UNITY void Finalize();
 
     INLINE_UNITY void Relay(Size idx, uint8_t *base);
     void RelayAsync(Size idx, uint8_t *base);

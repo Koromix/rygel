@@ -24,9 +24,9 @@ INLINE_UNITY void CallContext::ResetHeap()
 #endif
 }
 
-INLINE_UNITY void CallContext::ResetOutput()
+INLINE_UNITY void CallContext::EnableFinalization()
 {
-    out_args = 0;
+    finalize = true;
 }
 
 template <typename T>

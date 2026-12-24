@@ -49,7 +49,7 @@ static const Size TrampolineSize = ((const uint8_t *)&TrampolineEnd - Trampoline
 #if defined(K_DEBUG)
 CallContext::~CallContext()
 {
-    K_ASSERT(!out_args);
+    K_ASSERT(!finalize);
 }
 #endif
 
@@ -195,7 +195,7 @@ CallContext::OutArgument *CallContext::AllocateOutputArgument()
     return &(*out_args)[idx];
 }
 
-void CallContext::PopOutputArguments()
+void CallContext::Finalize()
 {
     if (out_args) {
         Span<OutArgument> outs = *out_args;
@@ -279,6 +279,13 @@ void CallContext::PopOutputArguments()
 
         out_args = nullptr;
     }
+
+    if (cb_scope) {
+        napi_close_handle_scope(env, cb_scope);
+        cb_scope = nullptr;
+    }
+
+    finalize = false;
 }
 
 void CallContext::RelayAsync(Size idx, uint8_t *base)
@@ -1703,7 +1710,7 @@ TRANSLATE_FUNC static napi_value TranslateDirectCall(napi_env env, napi_callback
 }
 
 template <typename C, Size N, bool Wrapped, bool Extended>
-TRANSLATE_FUNC static napi_value TranslateOutputCall(napi_env env, napi_callback_info cbinfo)
+TRANSLATE_FUNC static napi_value TranslateFinalizedCall(napi_env env, napi_callback_info cbinfo)
 {
     static_assert(N <= MaxDirectCallSize);
     static_assert(MaxParameters >= N);
@@ -1721,16 +1728,16 @@ TRANSLATE_FUNC static napi_value TranslateOutputCall(napi_env env, napi_callback
     CallContext *call = &instance->sync_call;
 
     call->ResetHeap();
-    call->ResetOutput();
+    call->EnableFinalization();
 
     if constexpr(Extended) {
         napi_value ret = call->RunExtended(func, (uintptr_t *)info.slots, func->small_sync);
-        call->PopOutputArguments();
+        call->Finalize();
 
         return ret;
     } else {
         napi_value ret = call->RunNormal(func, (uintptr_t *)info.slots, func->small_sync);
-        call->PopOutputArguments();
+        call->Finalize();
 
         return ret;
     }
@@ -1754,16 +1761,16 @@ TRANSLATE_FUNC static napi_value TranslateFixedCall(napi_env env, napi_callback_
     CallContext *call = &instance->sync_call;
 
     call->ResetHeap();
-    call->ResetOutput();
+    call->EnableFinalization();
 
     if constexpr(Extended) {
         napi_value ret = call->RunExtended(func, (uintptr_t *)info.slots, func->plan.sync.ptr);
-        call->PopOutputArguments();
+        call->Finalize();
 
         return ret;
     } else {
         napi_value ret = call->RunNormal(func, (uintptr_t *)info.slots, func->plan.sync.ptr);
-        call->PopOutputArguments();
+        call->Finalize();
 
         return ret;
     }
@@ -1776,16 +1783,16 @@ TRANSLATE_FUNC static K_FORCE_INLINE napi_value RunNormalCall(napi_env env, cons
     CallContext *call = &instance->sync_call;
 
     call->ResetHeap();
-    call->ResetOutput();
+    call->EnableFinalization();
 
     if constexpr(Extended) {
         napi_value ret = call->RunExtended(func, (uintptr_t *)argp, func->plan.sync.ptr);
-        call->PopOutputArguments();
+        call->Finalize();
 
         return ret;
     } else {
         napi_value ret = call->RunNormal(func, (uintptr_t *)argp, func->plan.sync.ptr);
-        call->PopOutputArguments();
+        call->Finalize();
 
         return ret;
     }
@@ -1814,10 +1821,10 @@ TRANSLATE_FUNC static K_FORCE_INLINE napi_value RunCompatCall(napi_env env, cons
     CallContext *call = &instance->sync_call;
 
     call->ResetHeap();
-    call->ResetOutput();
+    call->EnableFinalization();
 
     napi_value ret = call->RunCompat(func, (uintptr_t *)args, func->plan.sync.ptr);
-    call->PopOutputArguments();
+    call->Finalize();
 
     return ret;
 }
@@ -1873,7 +1880,7 @@ static TRANSLATE_FUNC napi_value TranslateDebugAsyncCall(napi_env env, napi_call
     CallContext *call = &instance->sync_call;
 
     call->ResetHeap();
-    call->ResetOutput();
+    call->EnableFinalization();
 
     // The async call code partly works differently, with Yield and Return instructions which do not
     // get used for normal sync calls. To exercise them, we also run the sync tests using async
@@ -1884,7 +1891,7 @@ static TRANSLATE_FUNC napi_value TranslateDebugAsyncCall(napi_env env, napi_call
         call->ExecuteAsync();
         ret = call->EndAsync();
     }
-    call->PopOutputArguments();
+    call->Finalize();
 
     return ret;
 }
@@ -1927,12 +1934,8 @@ void AsyncCall::Queue(const FunctionInfo *func, napi_value* args, napi_value cal
     K_ASSERT(!work);
     K_ASSERT(!this->func);
 
-    call.stack = mem.stack;
-    call.heap = mem.heap;
-#if defined(K_DEBUG)
-    call.new_stack = mem.stack.end;
-    call.prev_heap = mem.heap.ptr;
-#endif
+    call.ResetHeap();
+    call.EnableFinalization();
 
     if (!call.PrepareAsync(func, args)) [[unlikely]] {
         Napi::Error err = call.env.GetAndClearPendingException();
@@ -1971,7 +1974,7 @@ void AsyncCall::Complete()
     K_ASSERT(this->func);
 
     napi_value ret = call.EndAsync();
-    call.PopOutputArguments();
+    call.Finalize();
 
     napi_value undefined = GetUndefined(call.env);
     napi_value args[] = { GetNull(call.env), ret ? ret : undefined };
@@ -2002,7 +2005,7 @@ void AsyncCall::Complete()
 
 void AsyncCall::Fail(napi_value err, napi_value func)
 {
-    call.PopOutputArguments();
+    call.Finalize();
 
     napi_value undefined;
     NAPI_OK(napi_get_undefined(call.env, &undefined));
@@ -2327,18 +2330,18 @@ static napi_value SelectFastSyncWrapper(Napi::Env env, const FunctionInfo *func)
 
         if (func->output_parameters || func->ret->dispose) {
             switch (func->parameters.len) {
-                case 1: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 1, Wrapped, Extended>, (void *)func, &wrapper)); } break;
-                case 2: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 2, Wrapped, Extended>, (void *)func, &wrapper)); } break;
-                case 3: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 3, Wrapped, Extended>, (void *)func, &wrapper)); } break;
-                case 4: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 4, Wrapped, Extended>, (void *)func, &wrapper)); } break;
-                case 5: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 5, Wrapped, Extended>, (void *)func, &wrapper)); } break;
-                case 6: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 6, Wrapped, Extended>, (void *)func, &wrapper)); } break;
-                case 7: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 7, Wrapped, Extended>, (void *)func, &wrapper)); } break;
-                case 8: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 8, Wrapped, Extended>, (void *)func, &wrapper)); } break;
-                case 9: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 9, Wrapped, Extended>, (void *)func, &wrapper)); } break;
-                case 10: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 10, Wrapped, Extended>, (void *)func, &wrapper)); } break;
-                case 11: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 11, Wrapped, Extended>, (void *)func, &wrapper)); } break;
-                case 12: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateOutputCall<C, 12, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 1: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFinalizedCall<C, 1, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 2: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFinalizedCall<C, 2, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 3: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFinalizedCall<C, 3, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 4: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFinalizedCall<C, 4, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 5: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFinalizedCall<C, 5, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 6: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFinalizedCall<C, 6, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 7: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFinalizedCall<C, 7, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 8: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFinalizedCall<C, 8, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 9: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFinalizedCall<C, 9, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 10: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFinalizedCall<C, 10, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 11: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFinalizedCall<C, 11, Wrapped, Extended>, (void *)func, &wrapper)); } break;
+                case 12: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFinalizedCall<C, 12, Wrapped, Extended>, (void *)func, &wrapper)); } break;
             }
         } else if (MayAllocate(func)) {
             switch (func->parameters.len) {
@@ -2633,6 +2636,7 @@ extern "C" void RelayCallback(Size idx, uint8_t *sp)
 extern "C" void RelayDirect(CallContext *call, Size idx, uint8_t *sp)
 {
     TrampolineInfo *trampoline = &shared.trampolines[idx];
+    InstanceData *instance = trampoline->instance;
 
 #if defined(_WIN32)
     TEB *teb = GetTEB();
@@ -2657,7 +2661,18 @@ extern "C" void RelayDirect(CallContext *call, Size idx, uint8_t *sp)
         return;
 
     // Relay the call
-    {
+    if (call->finalize) {
+        Napi::Env env = instance->env;
+
+        if (!call->cb_count--) {
+            napi_close_handle_scope(env, call->cb_scope);
+            napi_open_handle_scope(env, &call->cb_scope);
+
+            call->cb_count = CallbackScopeBatchSize;
+        }
+
+        call->Relay(idx, sp);
+    } else {
         napi_handle_scope scope;
         NAPI_OK(napi_open_handle_scope(call->env, &scope));
         K_DEFER { napi_close_handle_scope(call->env, scope); };
