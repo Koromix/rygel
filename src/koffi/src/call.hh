@@ -113,7 +113,7 @@ CallMode DetectCallMode(Napi::Env env);
 
 napi_value DescribeFunction(InstanceData *instance, const FunctionInfo *func);
 
-napi_value CreateSyncWrapper(Napi::Env env, const FunctionInfo *func, bool wrap, bool extended);
+napi_value CreateSyncWrapper(Napi::Env env, const FunctionInfo *func, bool wrap, bool extended, bool heap);
 napi_value CreateSpecializeWrapper(Napi::Env env, const FunctionInfo *func);
 napi_value CreateAsyncWrapper(Napi::Env env, const FunctionInfo *func, bool wrap);
 

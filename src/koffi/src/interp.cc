@@ -221,6 +221,240 @@ static void SetFunctionArity(Napi::Env env, napi_value func, Size arity)
     NAPI_OK(napi_define_properties(env, func, 1, &desc));
 }
 
+static bool MayAllocate(const FunctionInfo *func)
+{
+    for (const OpData &op: func->plan.sync) {
+        switch (Op2Code(op.o)) {
+            case Opcode::PushBool:
+            case Opcode::PushInt8:
+            case Opcode::PushUInt8:
+            case Opcode::PushInt16:
+            case Opcode::PushInt16S:
+            case Opcode::PushUInt16:
+            case Opcode::PushUInt16S:
+            case Opcode::PushInt32:
+            case Opcode::PushInt32S:
+            case Opcode::PushUInt32:
+            case Opcode::PushUInt32S:
+            case Opcode::PushInt64:
+            case Opcode::PushInt64S:
+            case Opcode::PushUInt64:
+            case Opcode::PushUInt64S: return false;
+
+            case Opcode::PushString:
+            case Opcode::PushString16:
+            case Opcode::PushString32:
+            case Opcode::PushPointer: return true;
+
+            case Opcode::PushFloat32:
+            case Opcode::PushFloat32Boxed:
+            case Opcode::PushFloat64:
+            case Opcode::PushFloat64Rounded: return false;
+
+            case Opcode::PushCallback:
+            case Opcode::PushAggregateReg:
+            case Opcode::PushAggregatePair:
+            case Opcode::PushAggregateSplit:
+            case Opcode::PushAggregateMem:
+            case Opcode::PushStringFast:
+            case Opcode::PushPointerFast: return true;
+
+            case Opcode::PushBufferReg:
+            case Opcode::PushBufferReg8:
+            case Opcode::PushBufferReg16:
+            case Opcode::PushBufferReg32:
+            case Opcode::PushBufferPair:
+            case Opcode::PushBufferSplit: return false;
+
+            case Opcode::PushBufferMem: return true;
+
+            case Opcode::ConfigRelay:
+            case Opcode::RunVoid:
+            case Opcode::RunBool:
+            case Opcode::RunInt8:
+            case Opcode::RunUInt8:
+            case Opcode::RunInt16:
+            case Opcode::RunInt16S:
+            case Opcode::RunUInt16:
+            case Opcode::RunUInt16S:
+            case Opcode::RunInt32:
+            case Opcode::RunInt32S:
+            case Opcode::RunUInt32:
+            case Opcode::RunUInt32S:
+            case Opcode::RunInt64:
+            case Opcode::RunInt64S:
+            case Opcode::RunUInt64:
+            case Opcode::RunUInt64S:
+            case Opcode::RunString:
+            case Opcode::RunString16:
+            case Opcode::RunString32:
+            case Opcode::RunPointer:
+            case Opcode::RunFloat32:
+            case Opcode::RunFloat32Boxed:
+            case Opcode::RunFloat64:
+            case Opcode::RunFloat64Rounded:
+            case Opcode::RunCallback:
+            case Opcode::RunAggregateG:
+            case Opcode::RunAggregateF:
+            case Opcode::RunAggregateD:
+            case Opcode::RunAggregateGG:
+            case Opcode::RunAggregateDD:
+            case Opcode::RunAggregateGD:
+            case Opcode::RunAggregateDG:
+            case Opcode::RunAggregateHfa: return false;
+            case Opcode::RunAggregateMem: return true;
+
+            case Opcode::RunFloat32Reg:
+            case Opcode::RunFloat64Reg:
+            case Opcode::RunVoidX:
+            case Opcode::RunBoolX:
+            case Opcode::RunInt8X:
+            case Opcode::RunUInt8X:
+            case Opcode::RunInt16X:
+            case Opcode::RunInt16SX:
+            case Opcode::RunUInt16X:
+            case Opcode::RunUInt16SX:
+            case Opcode::RunInt32X:
+            case Opcode::RunInt32SX:
+            case Opcode::RunUInt32X:
+            case Opcode::RunUInt32SX:
+            case Opcode::RunInt64X:
+            case Opcode::RunInt64SX:
+            case Opcode::RunUInt64X:
+            case Opcode::RunUInt64SX:
+            case Opcode::RunStringX:
+            case Opcode::RunString16X:
+            case Opcode::RunString32X:
+            case Opcode::RunPointerX:
+            case Opcode::RunFloat32X:
+            case Opcode::RunFloat32BoxedX:
+            case Opcode::RunFloat64X:
+            case Opcode::RunFloat64RoundedX:
+            case Opcode::RunCallbackX:
+            case Opcode::RunAggregateGX:
+            case Opcode::RunAggregateFX:
+            case Opcode::RunAggregateDX:
+            case Opcode::RunAggregateGGX:
+            case Opcode::RunAggregateDDX:
+            case Opcode::RunAggregateGDX:
+            case Opcode::RunAggregateDGX:
+            case Opcode::RunAggregateHfaX: return false;
+            case Opcode::RunAggregateMemX: return true;
+
+            case Opcode::Int8ToInt8:
+            case Opcode::UInt8ToUInt8:
+            case Opcode::Int16ToInt16:
+            case Opcode::UInt16ToUInt16:
+            case Opcode::Int32ToInt32:
+            case Opcode::UInt32ToUInt32:
+            case Opcode::Int64ToInt64:
+            case Opcode::UInt64ToUInt64:
+            case Opcode::Float32ToFloat32:
+            case Opcode::Float64ToFloat64:
+            case Opcode::Int64ToFloat64:
+            case Opcode::Float64ToInt64:
+            case Opcode::Int32ToFloat32:
+            case Opcode::Float32ToInt32:
+            case Opcode::Int64ToFloat32:
+            case Opcode::Float32ToInt64:
+            case Opcode::Int32ToFloat64:
+            case Opcode::Float64ToInt32: return false;
+            case Opcode::StringToInt32: return true;
+            case Opcode::Int32ToString: return false;
+            case Opcode::PointerToInt32: return true;
+            case Opcode::Int32ToPointer: return false;
+
+            case Opcode::RunBufferG:
+            case Opcode::RunBufferF:
+            case Opcode::RunBufferD:
+            case Opcode::RunBufferGG:
+            case Opcode::RunBufferDD:
+            case Opcode::RunBufferGD:
+            case Opcode::RunBufferDG:
+            case Opcode::RunBufferHfa: return false;
+            case Opcode::RunBufferMem: return true;
+
+            case Opcode::RunBufferGX:
+            case Opcode::RunBufferFX:
+            case Opcode::RunBufferDX:
+            case Opcode::RunBufferGGX:
+            case Opcode::RunBufferDDX:
+            case Opcode::RunBufferGDX:
+            case Opcode::RunBufferDGX:
+            case Opcode::RunBufferHfaX: return false;
+            case Opcode::RunBufferMemX: return true;
+
+            case Opcode::PushVoid:
+            case Opcode::PushRecord:
+            case Opcode::PushUnion:
+            case Opcode::PushArray:
+            case Opcode::PushPrototype:
+            case Opcode::RunRecord:
+            case Opcode::RunUnion:
+            case Opcode::RunArray:
+            case Opcode::RunPrototype:
+            case Opcode::RunRecordX:
+            case Opcode::RunUnionX:
+            case Opcode::RunArrayX:
+            case Opcode::RunPrototypeX:
+            case Opcode::Yield:
+            case Opcode::CallG:
+            case Opcode::CallF:
+            case Opcode::CallD:
+            case Opcode::CallGG:
+            case Opcode::CallDD:
+            case Opcode::CallGD:
+            case Opcode::CallDG:
+            case Opcode::CallHfa:
+            case Opcode::CallMem:
+            case Opcode::CallGX:
+            case Opcode::CallFX:
+            case Opcode::CallDX:
+            case Opcode::CallGGX:
+            case Opcode::CallDDX:
+            case Opcode::CallGDX:
+            case Opcode::CallDGX:
+            case Opcode::CallHfaX:
+            case Opcode::CallMemX:
+            case Opcode::ReturnVoid:
+            case Opcode::ReturnBool:
+            case Opcode::ReturnInt8:
+            case Opcode::ReturnUInt8:
+            case Opcode::ReturnInt16:
+            case Opcode::ReturnInt16S:
+            case Opcode::ReturnUInt16:
+            case Opcode::ReturnUInt16S:
+            case Opcode::ReturnInt32:
+            case Opcode::ReturnInt32S:
+            case Opcode::ReturnUInt32:
+            case Opcode::ReturnUInt32S:
+            case Opcode::ReturnInt64:
+            case Opcode::ReturnInt64S:
+            case Opcode::ReturnUInt64:
+            case Opcode::ReturnUInt64S:
+            case Opcode::ReturnString:
+            case Opcode::ReturnString16:
+            case Opcode::ReturnString32:
+            case Opcode::ReturnPointer:
+            case Opcode::ReturnRecord:
+            case Opcode::ReturnUnion:
+            case Opcode::ReturnArray:
+            case Opcode::ReturnFloat32:
+            case Opcode::ReturnFloat32Boxed:
+            case Opcode::ReturnFloat64:
+            case Opcode::ReturnFloat64Rounded:
+            case Opcode::ReturnCallback:
+            case Opcode::ReturnPrototype:
+            case Opcode::ReturnAggregateReg:
+            case Opcode::ReturnAggregateMem:
+            case Opcode::ReturnBufferReg:
+            case Opcode::ReturnBufferMem: { K_UNREACHABLE(); } break;
+        }
+    }
+
+    return false;
+}
+
 napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned int flags)
 {
     K_ASSERT(!func->plan.sync.len);
@@ -243,6 +477,7 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
     napi_value offsets = nullptr;
     napi_value decode = nullptr;
     bool extended = false;
+    bool heap = false;
 
     if (!variadic) {
         func->plan.stk_size = AnalyseFunction(instance, func, &func->plan.sync, &func->decorated_name);
@@ -764,6 +999,8 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
 #undef FUSE
         }
 
+        heap = MayAllocate(func);
+
         // Fake instruction where we will store the native pointer
         func->plan.sync.Grow(1);
         func->plan.sync.ptr[func->plan.sync.len].o = nullptr;
@@ -823,7 +1060,7 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
     } else if (!raw) {
         bool wrap = encodes || decode;
 
-        obj = CreateSyncWrapper(env, func, wrap, extended);
+        obj = CreateSyncWrapper(env, func, wrap, extended, heap);
 
         if (wrap) {
             napi_value undefined;
@@ -861,7 +1098,7 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
             SetFunctionArity(env, async, func->parameters.len + 1);
         }
     } else {
-        obj = CreateSyncWrapper(env, func, false, extended);
+        obj = CreateSyncWrapper(env, func, false, extended, heap);
     }
 
     return obj;

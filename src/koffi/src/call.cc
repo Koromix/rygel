@@ -2131,17 +2131,6 @@ static bool IsDebugAsyncEnabled()
     return debug;
 }
 
-static bool MayAllocate(const FunctionInfo *func)
-{
-    if (std::any_of(func->parameters.begin(), func->parameters.end(),
-                    [](const ParameterInfo &param) { return !IsInteger(param.type) && !IsFloat(param.type); }))
-        return true;
-    if (!IsInteger(func->ret) && !IsFloat(func->ret))
-        return true;
-
-    return false;
-}
-
 static bool DetectDeno(Napi::Env env)
 {
     Napi::Value ret = env.RunScript("typeof Deno != 'undefined'");
@@ -2321,7 +2310,7 @@ static napi_value SpecializeVariadicFunction(napi_env env, napi_callback_info in
 }
 
 template <typename C, bool Wrapped, bool Extended>
-static napi_value SelectFastSyncWrapper(Napi::Env env, const FunctionInfo *func)
+static napi_value SelectFastSyncWrapper(Napi::Env env, const FunctionInfo *func, bool heap)
 {
     napi_value wrapper = nullptr;
 
@@ -2343,7 +2332,7 @@ static napi_value SelectFastSyncWrapper(Napi::Env env, const FunctionInfo *func)
                 case 11: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFinalizedCall<C, 11, Wrapped, Extended>, (void *)func, &wrapper)); } break;
                 case 12: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateFinalizedCall<C, 12, Wrapped, Extended>, (void *)func, &wrapper)); } break;
             }
-        } else if (MayAllocate(func)) {
+        } else if (heap) {
             switch (func->parameters.len) {
                 case 0: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 0, Wrapped, Extended>, (void *)func, &wrapper)); } break;
                 case 1: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDirectCall<C, 1, Wrapped, Extended>, (void *)func, &wrapper)); } break;
@@ -2407,7 +2396,7 @@ static napi_value SelectFastSyncWrapper(Napi::Env env, const FunctionInfo *func)
 }
 
 template <bool Wrapped, bool Extended>
-static napi_value CreateSyncWrapper(Napi::Env env, const FunctionInfo *func)
+static napi_value CreateSyncWrapper(Napi::Env env, const FunctionInfo *func, bool heap)
 {
     napi_value sync = nullptr;
 
@@ -2415,9 +2404,9 @@ static napi_value CreateSyncWrapper(Napi::Env env, const FunctionInfo *func)
         NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateDebugAsyncCall<Wrapped>, (void *)func, &sync));
     } else {
         switch (sync_mode) {
-            case CallMode::Node26: { sync = SelectFastSyncWrapper<CallInfoNode26, Wrapped, Extended>(env, func); } break;
-            case CallMode::Node22: { sync = SelectFastSyncWrapper<CallInfoNode22, Wrapped, Extended>(env, func); } break;
-            case CallMode::Sequential: { sync = SelectFastSyncWrapper<CallInfoSequential, Wrapped, Extended>(env, func); } break;
+            case CallMode::Node26: { sync = SelectFastSyncWrapper<CallInfoNode26, Wrapped, Extended>(env, func, heap); } break;
+            case CallMode::Node22: { sync = SelectFastSyncWrapper<CallInfoNode22, Wrapped, Extended>(env, func, heap); } break;
+            case CallMode::Sequential: { sync = SelectFastSyncWrapper<CallInfoSequential, Wrapped, Extended>(env, func, heap); } break;
             case CallMode::Napi: { NAPI_OK(napi_create_function(env, func->name, NAPI_AUTO_LENGTH, TranslateCompatCall<Wrapped>, (void *)func, &sync)); } break;
         }
 
@@ -2432,16 +2421,16 @@ static napi_value CreateSyncWrapper(Napi::Env env, const FunctionInfo *func)
     return sync;
 }
 
-napi_value CreateSyncWrapper(Napi::Env env, const FunctionInfo *func, bool wrap, bool extended)
+napi_value CreateSyncWrapper(Napi::Env env, const FunctionInfo *func, bool wrap, bool extended, bool heap)
 {
     if (wrap && extended) {
-        return CreateSyncWrapper<true, true>(env, func);
+        return CreateSyncWrapper<true, true>(env, func, heap);
     } else if (wrap) {
-        return CreateSyncWrapper<true, false>(env, func);
+        return CreateSyncWrapper<true, false>(env, func, heap);
     } else if (extended) {
-        return CreateSyncWrapper<false, true>(env, func);
+        return CreateSyncWrapper<false, true>(env, func, heap);
     } else {
-        return CreateSyncWrapper<false, false>(env, func);
+        return CreateSyncWrapper<false, false>(env, func, heap);
     }
 }
 
