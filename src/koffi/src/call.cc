@@ -282,7 +282,9 @@ void CallContext::Finalize()
 
     if (cb_scope) {
         napi_close_handle_scope(env, cb_scope);
+
         cb_scope = nullptr;
+        cb_counter = 0;
     }
 
     finalize = false;
