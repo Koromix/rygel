@@ -18,6 +18,9 @@ INSTRUCTION(PushPointerFast)
 
 // Encode structs with JS wrapper
 INSTRUCTION(PushBufferReg)
+INSTRUCTION(PushBufferReg8)
+INSTRUCTION(PushBufferReg16)
+INSTRUCTION(PushBufferReg32)
 INSTRUCTION(PushBufferPair)
 INSTRUCTION(PushBufferSplit)
 INSTRUCTION(PushBufferMem)

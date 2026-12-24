@@ -196,6 +196,9 @@ int K_CONCAT(RunRelay, INTERP_SUFFIX)(CallContext *call, uint8_t *base, napi_val
     ALIAS(PushPointerFast, PushPointer)
 
     RELAY(PushBufferReg) { K_UNREACHABLE(); }
+    RELAY(PushBufferReg8) { K_UNREACHABLE(); }
+    RELAY(PushBufferReg16) { K_UNREACHABLE(); }
+    RELAY(PushBufferReg32) { K_UNREACHABLE(); }
     RELAY(PushBufferPair) { K_UNREACHABLE(); }
     RELAY(PushBufferSplit) { K_UNREACHABLE(); }
     RELAY(PushBufferMem) { K_UNREACHABLE(); }

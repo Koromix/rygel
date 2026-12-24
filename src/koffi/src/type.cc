@@ -839,10 +839,11 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
     {
         // Make sure each scratch user (including last one) gets extra room
         // The first one is only for decoding and C++ encoding, and the three other
-        // ones are for JS encoders.
+        // ones are for JS encoders. Add some extra room (16 bytes) for fixed-size
+        // PushBufferRegX instructions, which might overcopy.
         Size size4 = 4 * type->size;
 
-        scratch_idx = instance->scratch.Allocate(size4, &u8);
+        scratch_idx = instance->scratch.Allocate(size4 + 16, &u8);
         scratch_mem = MakeSpan(instance->scratch.Access(scratch_idx), size4);
     }
 

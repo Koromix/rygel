@@ -346,7 +346,15 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
                     if (op.a > INT16_MAX)
                         continue;
 
-                    op.o = Code2Op(Opcode::PushBufferReg);
+                    if (type->size <= 8) {
+                        op.o = Code2Op(Opcode::PushBufferReg8);
+                    } else if (type->size <= 16) {
+                        op.o = Code2Op(Opcode::PushBufferReg16);
+                    } else if (type->size <= 32) {
+                        op.o = Code2Op(Opcode::PushBufferReg32);
+                    } else {
+                        op.o = Code2Op(Opcode::PushBufferReg);
+                    }
                     op.a1 = (int16_t)op.a;
                     op.a2 = (int16_t)type->size;
                     op.b = idx;
@@ -424,6 +432,9 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
                 case Opcode::PushStringFast:
                 case Opcode::PushPointerFast:
                 case Opcode::PushBufferReg:
+                case Opcode::PushBufferReg8:
+                case Opcode::PushBufferReg16:
+                case Opcode::PushBufferReg32:
                 case Opcode::PushBufferPair:
                 case Opcode::PushBufferSplit:
                 case Opcode::PushBufferMem: { func->plan.async.Append(op); } break;
