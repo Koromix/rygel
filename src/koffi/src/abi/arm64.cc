@@ -172,9 +172,12 @@ Size AnalyseFunction(InstanceData *instance, const FunctionInfo *func, HeapArray
 
 #if defined(__APPLE__)
                         stack_offset = AlignLen(stack_offset, param.type->align);
-#endif
                         offset = 19 * 8 + stack_offset;
-                        stack_offset += 8;
+                        stack_offset += param.type->size;
+#else
+                        offset = 19 * 8 + stack_offset;
+                        stack_offset += AlignLen(param.type->size, 8);
+#endif
 
                         out_sync->Append({ .o = Code2Op(Opcode::PushAggregateReg), .a = offset, .b = PackType(instance, param) });
                     }
