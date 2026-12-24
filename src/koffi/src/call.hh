@@ -106,7 +106,7 @@ struct alignas(8) CallContext {
     LocalArray<OutArgument, MaxParameters + 1> *out_args = nullptr;
 
     napi_handle_scope cb_scope = nullptr;
-    int cb_count = 0;
+    int cb_counter = 0;
 
     CallContext() = default;
     CallContext(napi_env env, InstanceData *instance) : env(env), instance(instance) {}

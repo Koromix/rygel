@@ -29,6 +29,6 @@ static const Size MaxTrampolines = 8192;
 static const Size MaxDirectCallSize = 12;
 static const Size MaxTypeScratchSize = 128;
 static const int MaxVariadicCacheEntries = 32;
-static const int CallbackScopeBatchSize = 64;
+static const int CallbackScopeBatchSize = 32;
 
 }
