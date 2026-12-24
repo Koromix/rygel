@@ -1434,6 +1434,16 @@ TransientAllocator *CallContext::GetTransient()
     return transient;
 }
 
+void *CallContext::AllocSlow(Size size)
+{
+    TransientAllocator *transient = GetTransient();
+
+    void *ptr = transient->heap->Allocate(size);
+    K_ASSERT(ptr == AlignUp(ptr, 16));
+
+    return ptr;
+}
+
 bool CallContext::CheckDynamicLength(napi_value obj, Size element, const char *countedby, napi_value value)
 {
     int64_t expected = -1;

@@ -5,6 +5,7 @@
 #include "call.hh"
 #include "ffi.hh"
 #include "type.hh"
+#include "util.hh"
 
 #include <napi.h>
 
