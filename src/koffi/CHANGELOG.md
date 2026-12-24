@@ -5,6 +5,29 @@
 
 ## Koffi 3
 
+### Koffi 3.6
+
+#### Koffi 3.6.0
+
+*Released on 2026-12-28*
+
+**Fixes:**
+
+- Fix corrupted argument values caused by signal/interrupt (see [Koromix/koffi#284](https://github.com/Koromix/koffi/issues/284))
+- Fix incompatibility with Wine x64 (see [Koromix/koffi#285](https://github.com/Koromix/koffi/issues/285))
+- Fix implicit `fsync(stderr)` call on exit process that could deadlock when it fails (see [Koromix/koffi#286](https://github.com/Koromix/koffi/issues/286))
+- Fix possible crash with deep callback/call recursion behavior on Windows
+- Fix reentrancy issues when a disposable type callback calls back into Koffi
+- Fix ARM64 HFA stack spill bug
+
+**Performance:**
+
+- Reduce sync call overhead
+- Reduce HFA return value copy and decoding overhead
+- Reduce overhead with small JS object arguments
+- Reduce overhead when encoding small structs with gaps
+- Batch callback scopes for improved callback performance
+
 ### Koffi 3.5
 
 #### Koffi 3.5.1
