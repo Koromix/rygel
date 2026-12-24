@@ -36,12 +36,12 @@
 .macro prologue
     .cfi_startproc
     hint #34
-    stp x29, x30, [sp, -16]!
-    .cfi_def_cfa sp, 16
-    .cfi_offset 29, 16
-    .cfi_offset 30, 8
+    stp x29, x30, [sp, -32]!
+    .cfi_def_cfa sp, 32
+    .cfi_offset 29, 32
+    .cfi_offset 30, 24
     mov x29, sp
-    .cfi_def_cfa x29, 16
+    .cfi_def_cfa x29, 32
     str x29, [x2, 0]
     mov x9, x0
     add sp, x1, #152
@@ -52,8 +52,8 @@
 # The return value is passed untouched through r0, r1, v0 and/or v1.
 .macro epilogue
     mov sp, x29
-    .cfi_def_cfa sp, 16
-    ldp x29, x30, [sp], 16
+    .cfi_def_cfa sp, 32
+    ldp x29, x30, [sp], 32
     .cfi_def_cfa sp, 0
     .cfi_restore 30
     .cfi_restore 29
@@ -104,10 +104,12 @@ SYMBOL(CallGG):
 
 SYMBOL(CallHfa):
     prologue
+    str x3, [x29, 16]
     forward_gpr
     blr x9
-    stp d0, d1, [sp, -152]
-    stp d2, d3, [sp, -136]
+    ldr x10, [x29, 16]
+    stp d0, d1, [x10]
+    stp d2, d3, [x10, 16]
     epilogue
 
 SYMBOL(CallGX):
@@ -140,11 +142,13 @@ SYMBOL(CallGGX):
 
 SYMBOL(CallHfaX):
     prologue
+    str x3, [x29, 16]
     forward_vec
     forward_gpr
     blr x9
-    stp d0, d1, [sp, -152]
-    stp d2, d3, [sp, -136]
+    ldr x10, [x29, 16]
+    stp d0, d1, [x10]
+    stp d2, d3, [x10, 16]
     epilogue
 
 # Callbacks

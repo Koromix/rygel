@@ -110,16 +110,18 @@ CallGG:
 CallHfa:
     .localentry CallHfa, 0
     prologue
+    std %r6, 16(%r14)
     forward_gpr
     bctrl
-    stfd %f1, -192(%r1)
-    stfd %f2, -184(%r1)
-    stfd %f3, -176(%r1)
-    stfd %f4, -168(%r1)
-    stfd %f5, -160(%r1)
-    stfd %f6, -152(%r1)
-    stfd %f7, -144(%r1)
-    stfd %f8, -136(%r1)
+    ld %r12, 16(%r14)
+    stfd %f1, 0(%r12)
+    stfd %f2, 8(%r12)
+    stfd %f3, 16(%r12)
+    stfd %f4, 24(%r12)
+    stfd %f5, 32(%r12)
+    stfd %f6, 40(%r12)
+    stfd %f7, 48(%r12)
+    stfd %f8, 56(%r12)
     epilogue
 
 CallGX:
@@ -157,17 +159,19 @@ CallGGX:
 CallHfaX:
     .localentry CallHfaX, 0
     prologue
+    std %r6, 16(%r14)
     forward_vec
     forward_gpr
     bctrl
-    stfd %f1, -192(%r1)
-    stfd %f2, -184(%r1)
-    stfd %f3, -176(%r1)
-    stfd %f4, -168(%r1)
-    stfd %f5, -160(%r1)
-    stfd %f6, -152(%r1)
-    stfd %f7, -144(%r1)
-    stfd %f8, -136(%r1)
+    ld %r12, 16(%r14)
+    stfd %f1, 0(%r12)
+    stfd %f2, 8(%r12)
+    stfd %f3, 16(%r12)
+    stfd %f4, 24(%r12)
+    stfd %f5, 32(%r12)
+    stfd %f6, 40(%r12)
+    stfd %f7, 48(%r12)
+    stfd %f8, 56(%r12)
     epilogue
 
 # Callbacks

@@ -26,7 +26,7 @@
     MACRO
     prologue
 
-    stp x29, x30, [sp, -16]!
+    stp x29, x30, [sp, -32]!
     mov x29, sp
     str x29, [x2, 0]
     mov x9, x0
@@ -40,7 +40,7 @@
     epilogue
 
     mov sp, x29
-    ldp x29, x30, [sp], 16
+    ldp x29, x30, [sp], 32
     ret
     MEND
 
@@ -95,10 +95,12 @@ CallGG PROC
 
 CallHfa PROC
     prologue
+    str x3, [x29, 16]
     forward_gpr
     blr x9
-    stp d0, d1, [sp, -152]
-    stp d2, d3, [sp, -136]
+    ldr x10, [x29, 16]
+    stp d0, d1, [x10]
+    stp d2, d3, [x10, 16]
     epilogue
     ENDP
 
@@ -136,11 +138,13 @@ CallGGX PROC
 
 CallHfaX PROC
     prologue
+    str x3, [x29, 16]
     forward_fpr
     forward_gpr
     blr x9
-    stp d0, d1, [sp, -152]
-    stp d2, d3, [sp, -136]
+    ldr x10, [x29, 16]
+    stp d0, d1, [x10]
+    stp d2, d3, [x10, 16]
     epilogue
     ENDP
 

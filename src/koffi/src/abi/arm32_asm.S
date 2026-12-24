@@ -27,10 +27,12 @@
 .macro prologue
     .cfi_startproc
     push {fp, lr}
-    .cfi_def_cfa sp, 8
-    .cfi_offset 11, 4
-    .cfi_offset 14, 8
+    sub sp, sp, #8
+    .cfi_def_cfa sp, 16
+    .cfi_offset 11, 8
+    .cfi_offset 14, 4
     mov fp, sp
+    add fp, fp, #8
     .cfi_def_cfa fp, 8
     str fp, [r2, 0]
     mov r12, r0
@@ -74,10 +76,11 @@ CallD:
 
 CallHfa:
     prologue
+    str r3, [fp, #-8]
     ldmia sp!, {r0-r3}
     add sp, sp, #80
     blx r12
-    add r12, sp, -96
+    ldr r12, [fp, #-8]
     vstmia r12, {d0-d3}
     epilogue
 
@@ -107,11 +110,12 @@ CallDX:
 
 CallHfaX:
     prologue
+    str r3, [fp, #-8]
     ldmia sp!, {r0-r3}
     vldmia sp!, {d0-d7}
     add sp, sp, #16
     blx r12
-    add r12, sp, -96
+    ldr r12, [fp, #-8]
     vstmia r12, {d0-d3}
     epilogue
 

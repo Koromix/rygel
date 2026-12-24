@@ -43,17 +43,18 @@ extern "C" {
 #if defined(_MSC_VER) && defined(_WIN64)
     void CallUnused(const void *, uint8_t *, uint8_t **) { K_UNREACHABLE(); }
 
-    #define WEAK_CALL(Ret, Name) \
-        Ret Name(const void *, uint8_t *, uint8_t **); \
+    #define WEAK_CALL(Ret, Name, ...) \
+        Ret Name(const void *, uint8_t *, uint8_t ** __VA_OPT__(,) __VA_ARGS__); \
         _Pragma(K_STRINGIFY(comment(linker, K_STRINGIFY(/alternatename:Name=CallUnused))));
 #elif defined(_MSC_VER)
     void CallUnused(const void *, uint8_t *, uint8_t **) { K_UNREACHABLE(); }
 
-    #define WEAK_CALL(Ret, Name) \
-        Ret Name(const void *, uint8_t *, uint8_t **); \
+    #define WEAK_CALL(Ret, Name, ...) \
+        Ret Name(const void *, uint8_t *, uint8_t ** __VA_OPT__(,) __VA_ARGS__); \
         _Pragma(K_STRINGIFY(comment(linker, K_STRINGIFY(/alternatename:K_CONCAT(_, Name)=_CallUnused))))
 #else
-    #define WEAK_CALL(Ret, Name) __attribute__((weak)) Ret Name(const void *, uint8_t *, uint8_t **) { K_UNREACHABLE(); }
+    #define WEAK_CALL(Ret, Name, ...) \
+        __attribute__((weak)) Ret Name(const void *, uint8_t *, uint8_t ** __VA_OPT__(,) __VA_ARGS__) { K_UNREACHABLE(); }
 #endif
 
     WEAK_CALL(uint64_t, CallG)
@@ -63,7 +64,7 @@ extern "C" {
     WEAK_CALL(RetDD, CallDD)
     WEAK_CALL(RetGD, CallGD)
     WEAK_CALL(RetDG, CallDG)
-    WEAK_CALL(void, CallHfa)
+    WEAK_CALL(void, CallHfa, uint8_t *)
     WEAK_CALL(uint64_t, CallGX)
     WEAK_CALL(float, CallFX)
     WEAK_CALL(double, CallDX)
@@ -71,7 +72,7 @@ extern "C" {
     WEAK_CALL(RetDD, CallDDX)
     WEAK_CALL(RetGD, CallGDX)
     WEAK_CALL(RetDG, CallDGX)
-    WEAK_CALL(void, CallHfaX)
+    WEAK_CALL(void, CallHfaX, uint8_t *)
 
 #undef WEAK_CALL
 }
@@ -740,13 +741,17 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
                 case Opcode::RunAggregateGG:
                 case Opcode::RunAggregateDD:
                 case Opcode::RunAggregateGD:
-                case Opcode::RunAggregateDG:
-                case Opcode::RunAggregateHfa: {
+                case Opcode::RunAggregateDG: {
                     int delta = (int)Opcode::CallG - (int)Opcode::RunAggregateG;
                     Opcode call = (Opcode)((intptr_t)op.o + delta);
 
                     func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
                     func->plan.async.Append({ .o = Code2Op(call) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::ReturnAggregateReg), .b = op.b });
+                } break;
+                case Opcode::RunAggregateHfa: {
+                    func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::CallHfa) });
                     func->plan.async.Append({ .o = Code2Op(Opcode::ReturnAggregateReg), .b = op.b });
                 } break;
                 case Opcode::RunAggregateMem: {
@@ -824,13 +829,17 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
                 case Opcode::RunAggregateGGX:
                 case Opcode::RunAggregateDDX:
                 case Opcode::RunAggregateGDX:
-                case Opcode::RunAggregateDGX:
-                case Opcode::RunAggregateHfaX: {
+                case Opcode::RunAggregateDGX: {
                     int delta = (int)Opcode::CallGX - (int)Opcode::RunAggregateGX;
                     Opcode call = (Opcode)((intptr_t)op.o + delta);
 
                     func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
                     func->plan.async.Append({ .o = Code2Op(call) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::ReturnAggregateReg), .b = op.b });
+                } break;
+                case Opcode::RunAggregateHfaX: {
+                    func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::CallHfaX) });
                     func->plan.async.Append({ .o = Code2Op(Opcode::ReturnAggregateReg), .b = op.b });
                 } break;
                 case Opcode::RunAggregateMemX: {
@@ -847,14 +856,18 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
                 case Opcode::RunBufferGG:
                 case Opcode::RunBufferDD:
                 case Opcode::RunBufferGD:
-                case Opcode::RunBufferDG:
-                case Opcode::RunBufferHfa: {
+                case Opcode::RunBufferDG: {
                     int delta = (int)Opcode::CallG - (int)Opcode::RunBufferG;
                     Opcode call = (Opcode)((intptr_t)op.o + delta);
 
                     func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
                     func->plan.async.Append({ .o = Code2Op(call) });
                     func->plan.async.Append({ .o = Code2Op(Opcode::ReturnBufferReg), .p = op.p, .x = op.x });
+                } break;
+                case Opcode::RunBufferHfa: {
+                    func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::CallHfa), .p = op.p, .x = op.x });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::ReturnVoid) });
                 } break;
                 case Opcode::RunBufferMem: {
                     const TypeInfo *type = GetType(instance, op.b);
@@ -869,14 +882,18 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
                 case Opcode::RunBufferGGX:
                 case Opcode::RunBufferDDX:
                 case Opcode::RunBufferGDX:
-                case Opcode::RunBufferDGX:
-                case Opcode::RunBufferHfaX: {
+                case Opcode::RunBufferDGX: {
                     int delta = (int)Opcode::CallGX - (int)Opcode::RunBufferGX;
                     Opcode call = (Opcode)((intptr_t)op.o + delta);
 
                     func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
                     func->plan.async.Append({ .o = Code2Op(call) });
                     func->plan.async.Append({ .o = Code2Op(Opcode::ReturnBufferReg), .p = op.p, .x = op.x });
+                } break;
+                case Opcode::RunBufferHfaX: {
+                    func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::CallHfaX), .p = op.p, .x = op.x });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::ReturnVoid) });
                 } break;
                 case Opcode::RunBufferMemX: {
                     const TypeInfo *type = GetType(instance, op.b);

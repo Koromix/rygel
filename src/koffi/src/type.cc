@@ -842,9 +842,11 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
         // The first one is only for decoding and C++ encoding, and the three other
         // ones are for JS encoders. Add some extra room (16 bytes) for fixed-size
         // PushBufferRegX instructions, which might overcopy.
+        // Also ensure at least 64 bytes for CallHfa users
         Size size4 = 4 * type->size;
+        Size alloc = std::max(size4 + 16, (Size)64);
 
-        scratch_idx = instance->scratch.Allocate(size4 + 16, &u8);
+        scratch_idx = instance->scratch.Allocate(alloc, &u8);
         scratch_mem = MakeSpan(instance->scratch.Access(scratch_idx), size4);
     }
 
