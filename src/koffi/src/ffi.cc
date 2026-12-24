@@ -1217,7 +1217,6 @@ static Napi::Value CreateFunctionType(const Napi::CallbackInfo &info)
 
     // Helps reduce dependent pointer chasing during call preparation
     func->sync_memory = &instance->sync_memory;
-    func->sync_stack = &instance->sync_memory.stack;
 
     if (info.Length() >= 2) {
         if (!ParseClassicFunction(info, false, func))
@@ -1567,6 +1566,7 @@ static void InitMemories(InstanceData *instance)
         return;
 
     instance->sync_memory.Allocate(instance->config.sync_stack_size, instance->config.sync_heap_size);
+    instance->sync_call.InitMemory(&instance->sync_memory);
     instance->async_calls = new ObjectPool<AsyncCall>(instance->config.resident_async_pools);
 }
 
@@ -1662,7 +1662,6 @@ Napi::Value LibraryHandle::Func(const Napi::CallbackInfo &info)
 
     // Helps reduce dependent pointer chasing during call preparation
     func->sync_memory = &instance->sync_memory;
-    func->sync_stack = &instance->sync_memory.stack;
 
     if (info.Length() >= 2) {
         if (!ParseClassicFunction(info, true, func))
@@ -2583,7 +2582,6 @@ void InstanceMemory::Allocate(Size stack_size, Size heap_size)
     stack.end = stack.ptr + stack_size;
     heap.ptr = mappings[1].ptr;
     heap.end = heap.ptr + heap_size;
-    stack0 = stack;
 }
 
 void InstanceMemory::Release()
@@ -2606,7 +2604,6 @@ void InstanceMemory::Release()
 
     stack = {};
     heap = {};
-    stack0 = {};
 }
 
 void TransientAllocator::Reclaim()

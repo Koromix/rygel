@@ -232,7 +232,6 @@ struct FunctionInfo {
 
     // Reduce dependent pointer chasing during call preparation with instance->sync_memory pointer copy
     InstanceMemory *sync_memory = nullptr;
-    MemoryRange<uint8_t> *sync_stack = nullptr;
 
     const char *name;
     const char *decorated_name; // Only set for some platforms/calling conventions
@@ -279,7 +278,6 @@ struct FunctionInfo {
 struct InstanceMemory {
     MemoryRange<uint8_t> stack = {};
     MemoryRange<uint8_t> heap = {};
-    MemoryRange<uint8_t> stack0 = {};
 
     Span<uint8_t> mappings[2] = {};
 
@@ -309,6 +307,127 @@ struct TransientAllocator {
 #endif
 
     void Reclaim();
+};
+
+// I'm not sure why the alignas(8), because alignof(CallContext) is 8 without it.
+// But on Windows i386, without it, the alignment may not be correct (compiler bug?).
+struct alignas(8) CallContext {
+    struct OutArgument {
+        enum class Kind {
+            Array,
+            String,
+            String16,
+            String32,
+            Object,
+            Convert,
+            Dispose
+        };
+
+        Kind kind;
+
+        napi_ref ref;
+        void *ptr;
+        Size len;
+        const TypeInfo *type;
+    };
+
+    Napi::Env env = nullptr;
+    InstanceData *instance = nullptr;
+
+    InstanceMemory *mem = nullptr;
+    MemoryRange<uint8_t> stack = {};
+    MemoryRange<uint8_t> heap = {};
+    TransientAllocator *transient = nullptr;
+
+#if defined(K_DEBUG)
+    uint8_t *new_stack;
+    uint8_t *prev_heap;
+#endif
+
+    uint8_t *saved_sp;
+
+    uint8_t *async_base;
+    const OpData *async_ip;
+
+    // We need a slot for return dispose
+    LocalArray<OutArgument, MaxParameters + 1> *out_args = nullptr;
+
+    CallContext() = default;
+    CallContext(napi_env env, InstanceData *instance) : env(env), instance(instance) {}
+    CallContext(napi_env env, InstanceData *instance, TransientAllocator *transient)
+        : env(env), instance(instance), transient(transient) {}
+#if defined(K_DEBUG)
+    CallContext(napi_env env, InstanceData *instance, InstanceMemory *mem, TransientAllocator *transient)
+        : env(env), instance(instance), mem(mem), stack(mem->stack), heap(mem->heap), transient(transient),
+          new_stack(mem->stack.end), prev_heap(mem->heap.ptr) {}
+    ~CallContext();
+#else
+    CallContext(napi_env env, InstanceData *instance, InstanceMemory *mem, TransientAllocator *transient)
+        : env(env), instance(instance), mem(mem), stack(mem->stack), heap(mem->heap), transient(transient) {}
+#endif
+
+    void InitMemory(InstanceMemory *mem);
+    void ResetHeap();
+    void ResetOutput();
+
+    INLINE_UNITY napi_value RunNormal(const FunctionInfo *func, uintptr_t *argp, const OpData *first);
+    INLINE_UNITY napi_value RunExtended(const FunctionInfo *func, uintptr_t *argp, const OpData *first);
+    INLINE_UNITY napi_value RunCompat(const FunctionInfo *func, uintptr_t *argp, const OpData *first);
+
+    bool PrepareAsync(const FunctionInfo *func, napi_value *args);
+    void ExecuteAsync();
+    napi_value EndAsync();
+
+    OutArgument *AllocateOutputArgument();
+    void RegisterDispose(const TypeInfo *type, void *ptr);
+    INLINE_UNITY void PopOutputArguments();
+
+    INLINE_UNITY void Relay(Size idx, uint8_t *base);
+    void RelayAsync(Size idx, uint8_t *base);
+
+    INLINE_UNITY napi_value CallCallback(napi_value *argp, Size count);
+
+    INLINE_UNITY bool PushString(napi_value value, int directions, const char **out_str);
+    INLINE_UNITY bool PushString16(napi_value value, int directions, const char16_t **out_str16);
+    INLINE_UNITY bool PushString32(napi_value value, int directions, const char32_t **out_str32);
+    INLINE_UNITY Size PushStringValue(napi_value value, const char **out_str);
+    INLINE_UNITY Size PushString16Value(napi_value value, const char16_t **out_str16);
+    INLINE_UNITY Size PushString32Value(napi_value value, const char32_t **out_str32);
+
+    bool PushAggregate(napi_value value, const TypeInfo *type, uint8_t *origin);
+    bool PushMembers(napi_value obj, Span<const RecordMember> members, uint8_t *origin);
+
+    bool PushNormalArray(napi_value array, const TypeInfo *type, Size size, uint8_t *origin);
+    INLINE_UNITY void PushBuffer(Span<const uint8_t> buffer, const TypeInfo *type, uint8_t *origin);
+    bool PushStringArray(napi_value value, const TypeInfo *type, uint8_t *origin);
+
+    INLINE_UNITY bool PushPointer(napi_value value, const TypeInfo *type, int directions, void **out_ptr);
+    bool PushPointerFallback(napi_value value, napi_valuetype kind, const TypeInfo *type, int directions, void **out_ptr);
+    INLINE_UNITY bool PushCallback(napi_value value, const TypeInfo *type, void **out_ptr);
+    Size PushIndirectString(napi_value array, const TypeInfo *ref, void **out_ptr);
+
+    void *ReserveTrampoline(const FunctionInfo *proto, Napi::Function func);
+
+    template <typename T>
+    T *AllocStack(Size size);
+    template <typename T = uint8_t>
+    T *AllocHeap(Size size);
+
+    TransientAllocator *GetTransient();
+
+    bool CheckDynamicLength(napi_value obj, Size element, const char *countedby, napi_value value);
+
+#if defined(K_DEBUG)
+    void FillMemory(void *ptr, Size len);
+
+    void DebugCall(const FunctionInfo *func);
+    void DebugForward();
+#else
+    K_FORCE_INLINE void FillMemory(void *, Size) {}
+
+    K_FORCE_INLINE void DebugCall(const FunctionInfo *) {}
+    K_FORCE_INLINE void DebugForward() {}
+#endif
 };
 
 class BufferArena {
@@ -378,7 +497,7 @@ struct InstanceData {
     Napi::FunctionReference wrap_variadic;
 
     InstanceMemory sync_memory;
-    CallContext *sync_call = nullptr;
+    CallContext sync_call;
     TransientAllocator sync_transient { this };
     bool pending_reclaim = false;
 
@@ -414,7 +533,7 @@ struct InstanceData {
         int64_t disposed = 0;
     } stats;
 
-    InstanceData(napi_env env) : env(env), scratch(env) {}
+    InstanceData(napi_env env) : env(env), sync_call(env, this), scratch(env) {}
 };
 static_assert(MaxResidentAsyncPools >= DefaultResidentAsyncPools);
 static_assert(DefaultMaxAsyncCalls >= DefaultResidentAsyncPools);

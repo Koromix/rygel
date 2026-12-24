@@ -49,9 +49,16 @@ static const Size TrampolineSize = ((const uint8_t *)&TrampolineEnd - Trampoline
 #if defined(K_DEBUG)
 CallContext::~CallContext()
 {
-    K_ASSERT(!out_count);
+    K_ASSERT(!out_args);
 }
 #endif
+
+void CallContext::InitMemory(InstanceMemory *mem)
+{
+    this->mem = mem;
+    this->stack = mem->stack;
+    this->heap = mem->heap;
+}
 
 napi_value CallContext::RunNormal(const FunctionInfo *func, uintptr_t *argp, const OpData *inst)
 {
@@ -179,22 +186,25 @@ void CallContext::RegisterDispose(const TypeInfo *type, void *ptr)
 
 CallContext::OutArgument *CallContext::AllocateOutputArgument()
 {
-    if (!out_count) {
-        // We need a slot for return dispose
-        Size slots = MaxParameters  + 1;
-        out_args = (OutArgument *)AllocHeap(slots * K_SIZE(OutArgument));
+    if (!out_args) {
+        out_args = (decltype(out_args))AllocHeap(K_SIZE(*out_args));
+        out_args->len = 0;
     }
 
-    return &out_args[out_count++];
+    Size idx = out_args->len++;
+    return &(*out_args)[idx];
 }
 
 void CallContext::PopOutputArguments()
 {
-    if (out_count) {
-        if (!env.IsExceptionPending()) {
-            for (Size i = 0; i < out_count; i++) {
-                const OutArgument &out = out_args[i];
+    if (out_args) {
+        Span<OutArgument> outs = *out_args;
 
+        // Allow nesed calls to have their own output arguments
+        out_args = nullptr;
+
+        if (!env.IsExceptionPending()) {
+            for (const OutArgument &out: outs) {
                 switch (out.kind) {
                     case OutArgument::Kind::Array: {
                         napi_value value = GetReferenceValue(env, out.ref);
@@ -267,7 +277,7 @@ void CallContext::PopOutputArguments()
             }
         }
 
-        out_count = 0;
+        out_args = nullptr;
     }
 }
 
@@ -1391,7 +1401,7 @@ TransientAllocator *CallContext::GetTransient()
             // If this is the first call (we're not inside a callback), release early. And keep the
             // pending finalizer for the allocations we're about to make.
 
-            if (stack.end == instance->sync_memory.stack0.end) {
+            if (stack.end == instance->sync_memory.stack.end) {
                 transient->Reclaim();
             }
         } else {
@@ -1656,14 +1666,12 @@ TRANSLATE_FUNC static napi_value TranslateSimpleCall(napi_env env, napi_callback
     }
 
     InstanceData *instance = func->instance;
-    CallContext call(env, instance, *func->sync_stack);
-
-    instance->sync_call = &call;
+    CallContext *call = &instance->sync_call;
 
     if constexpr(Extended) {
-        return call.RunExtended(func, (uintptr_t *)info.slots, func->small_sync);
+        return call->RunExtended(func, (uintptr_t *)info.slots, func->small_sync);
     } else {
-        return call.RunNormal(func, (uintptr_t *)info.slots, func->small_sync);
+        return call->RunNormal(func, (uintptr_t *)info.slots, func->small_sync);
     }
 }
 
@@ -1683,14 +1691,14 @@ TRANSLATE_FUNC static napi_value TranslateDirectCall(napi_env env, napi_callback
     }
 
     InstanceData *instance = func->instance;
-    CallContext call(env, instance, nullptr, func->sync_memory);
+    CallContext *call = &instance->sync_call;
 
-    instance->sync_call = &call;
+    call->ResetHeap();
 
     if constexpr(Extended) {
-        return call.RunExtended(func, (uintptr_t *)info.slots, func->small_sync);
+        return call->RunExtended(func, (uintptr_t *)info.slots, func->small_sync);
     } else {
-        return call.RunNormal(func, (uintptr_t *)info.slots, func->small_sync);
+        return call->RunNormal(func, (uintptr_t *)info.slots, func->small_sync);
     }
 }
 
@@ -1710,19 +1718,19 @@ TRANSLATE_FUNC static napi_value TranslateOutputCall(napi_env env, napi_callback
     }
 
     InstanceData *instance = func->instance;
-    CallContext call(env, instance, nullptr, func->sync_memory);
-    call.out_count = 0;
+    CallContext *call = &instance->sync_call;
 
-    instance->sync_call = &call;
+    call->ResetHeap();
+    call->ResetOutput();
 
     if constexpr(Extended) {
-        napi_value ret = call.RunExtended(func, (uintptr_t *)info.slots, func->small_sync);
-        call.PopOutputArguments();
+        napi_value ret = call->RunExtended(func, (uintptr_t *)info.slots, func->small_sync);
+        call->PopOutputArguments();
 
         return ret;
     } else {
-        napi_value ret = call.RunNormal(func, (uintptr_t *)info.slots, func->small_sync);
-        call.PopOutputArguments();
+        napi_value ret = call->RunNormal(func, (uintptr_t *)info.slots, func->small_sync);
+        call->PopOutputArguments();
 
         return ret;
     }
@@ -1743,19 +1751,19 @@ TRANSLATE_FUNC static napi_value TranslateFixedCall(napi_env env, napi_callback_
     }
 
     InstanceData *instance = func->instance;
-    CallContext call(env, instance, nullptr, func->sync_memory);
-    call.out_count = 0;
+    CallContext *call = &instance->sync_call;
 
-    instance->sync_call = &call;
+    call->ResetHeap();
+    call->ResetOutput();
 
     if constexpr(Extended) {
-        napi_value ret = call.RunExtended(func, (uintptr_t *)info.slots, func->plan.sync.ptr);
-        call.PopOutputArguments();
+        napi_value ret = call->RunExtended(func, (uintptr_t *)info.slots, func->plan.sync.ptr);
+        call->PopOutputArguments();
 
         return ret;
     } else {
-        napi_value ret = call.RunNormal(func, (uintptr_t *)info.slots, func->plan.sync.ptr);
-        call.PopOutputArguments();
+        napi_value ret = call->RunNormal(func, (uintptr_t *)info.slots, func->plan.sync.ptr);
+        call->PopOutputArguments();
 
         return ret;
     }
@@ -1765,19 +1773,19 @@ template <bool Extended>
 TRANSLATE_FUNC static K_FORCE_INLINE napi_value RunNormalCall(napi_env env, const FunctionInfo *func, napi_value argp)
 {
     InstanceData *instance = func->instance;
-    CallContext call(env, instance, nullptr, func->sync_memory);
-    call.out_count = 0;
+    CallContext *call = &instance->sync_call;
 
-    instance->sync_call = &call;
+    call->ResetHeap();
+    call->ResetOutput();
 
     if constexpr(Extended) {
-        napi_value ret = call.RunExtended(func, (uintptr_t *)argp, func->plan.sync.ptr);
-        call.PopOutputArguments();
+        napi_value ret = call->RunExtended(func, (uintptr_t *)argp, func->plan.sync.ptr);
+        call->PopOutputArguments();
 
         return ret;
     } else {
-        napi_value ret = call.RunNormal(func, (uintptr_t *)argp, func->plan.sync.ptr);
-        call.PopOutputArguments();
+        napi_value ret = call->RunNormal(func, (uintptr_t *)argp, func->plan.sync.ptr);
+        call->PopOutputArguments();
 
         return ret;
     }
@@ -1803,13 +1811,13 @@ TRANSLATE_FUNC static napi_value TranslateNormalCall(napi_env env, napi_callback
 TRANSLATE_FUNC static K_FORCE_INLINE napi_value RunCompatCall(napi_env env, const FunctionInfo *func, napi_value *args)
 {
     InstanceData *instance = func->instance;
-    CallContext call(env, instance, nullptr, func->sync_memory);
-    call.out_count = 0;
+    CallContext *call = &instance->sync_call;
 
-    instance->sync_call = &call;
+    call->ResetHeap();
+    call->ResetOutput();
 
-    napi_value ret = call.RunCompat(func, (uintptr_t *)args, func->plan.sync.ptr);
-    call.PopOutputArguments();
+    napi_value ret = call->RunCompat(func, (uintptr_t *)args, func->plan.sync.ptr);
+    call->PopOutputArguments();
 
     return ret;
 }
@@ -1862,21 +1870,21 @@ static TRANSLATE_FUNC napi_value TranslateDebugAsyncCall(napi_env env, napi_call
     }
 
     InstanceData *instance = func->instance;
-    CallContext call(env, instance, nullptr, func->sync_memory);
-    call.out_count = 0;
+    CallContext *call = &instance->sync_call;
 
-    instance->sync_call = &call;
+    call->ResetHeap();
+    call->ResetOutput();
 
     // The async call code partly works differently, with Yield and Return instructions which do not
     // get used for normal sync calls. To exercise them, we also run the sync tests using async
     // instructions, by setting DEBUG_ASYNC=1.
 
     napi_value ret = nullptr;
-    if (call.PrepareAsync(func, args)) {
-        call.ExecuteAsync();
-        ret = call.EndAsync();
+    if (call->PrepareAsync(func, args)) {
+        call->ExecuteAsync();
+        ret = call->EndAsync();
     }
-    call.PopOutputArguments();
+    call->PopOutputArguments();
 
     return ret;
 }
@@ -1894,7 +1902,7 @@ void AsyncCall::Init(InstanceData *instance, bool resident)
 
     call.env = instance->env;
     call.instance = instance;
-    call.transient = &transient;
+    call.InitMemory(&mem);
 
     this->resident = resident;
 }
@@ -2581,20 +2589,19 @@ extern "C" void RelayCallback(Size idx, uint8_t *sp)
     // But this means we are running on the custom Koffi stack, which could trip up
     // Node and V8, so we need to switch back to the normal/main stack.
     if (sp >= trampoline->stack.ptr && sp <= trampoline->stack.end) [[likely]] {
-        InstanceMemory *mem0 = &instance->sync_memory;
-        CallContext *call = instance->sync_call;
+        CallContext *call = &instance->sync_call;
 
-        K_DEFER_C(prev_stack = mem0->stack.end,
-                  prev_heap = mem0->heap.ptr) {
-            // Further forward calls will clobber the existing value
-            instance->sync_call = call;
-
-            mem0->stack.end = prev_stack;
-            mem0->heap.ptr = prev_heap;
+        K_DEFER_C(prev_stack = call->stack.end,
+                  prev_heap = call->heap.ptr,
+                  prev_sp = call->saved_sp,
+                  prev_out = call->out_args) {
+            call->stack.end = prev_stack;
+            call->heap.ptr = prev_heap;
+            call->saved_sp = prev_sp;
+            call->out_args = prev_out;
         };
-        mem0->heap.ptr = call->heap.ptr;
 
-        SwitchAndRelay(call, idx, sp, call->saved_sp, &mem0->stack.end);
+        SwitchAndRelay(call, idx, sp, call->saved_sp, &call->stack.end);
         return;
     }
 
