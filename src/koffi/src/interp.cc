@@ -581,18 +581,24 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
                     if (op.a > INT16_MAX)
                         continue;
 
-                    if (type->size <= 8) {
+                    if (op.a <= UINT8_MAX && type->size <= 8) {
                         op.o = Code2Op(Opcode::PushBufferReg8);
-                    } else if (type->size <= 16) {
+                        op.x = (uint8_t)op.a;
+                        op.p = (uintptr_t)type->scratch_mem.ptr + offset;
+                    } else if (op.a <= UINT8_MAX && type->size <= 16) {
                         op.o = Code2Op(Opcode::PushBufferReg16);
-                    } else if (type->size <= 32) {
+                        op.x = (uint8_t)op.a;
+                        op.p = (uintptr_t)type->scratch_mem.ptr + offset;
+                    } else if (op.a <= UINT8_MAX && type->size <= 32) {
                         op.o = Code2Op(Opcode::PushBufferReg32);
+                        op.x = (uint8_t)op.a;
+                        op.p = (uintptr_t)type->scratch_mem.ptr + offset;
                     } else {
                         op.o = Code2Op(Opcode::PushBufferReg);
+                        op.a1 = (int16_t)op.a;
+                        op.a2 = (int16_t)type->size;
+                        op.b = idx;
                     }
-                    op.a1 = (int16_t)op.a;
-                    op.a2 = (int16_t)type->size;
-                    op.b = idx;
                 });
                 ENCODE(PushAggregatePair, {
                     if (op.a1 > UINT8_MAX || op.a2 > UINT8_MAX)

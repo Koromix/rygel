@@ -289,27 +289,15 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
         NEXT();
     }
     FWD(PushBufferReg8) {
-        InstanceData *instance = call->instance;
-        const uint8_t *src = instance->scratch.Access(op->b);
-
-        memcpy(base + op->a1, src, 8);
-
+        memcpy(base + op->x, (void *)(uintptr_t)op->p, 8);
         NEXT();
     }
     FWD(PushBufferReg16) {
-        InstanceData *instance = call->instance;
-        const uint8_t *src = instance->scratch.Access(op->b);
-
-        memcpy(base + op->a1, src, 16);
-
+        memcpy(base + op->x, (void *)(uintptr_t)op->p, 16);
         NEXT();
     }
     FWD(PushBufferReg32) {
-        InstanceData *instance = call->instance;
-        const uint8_t *src = instance->scratch.Access(op->b);
-
-        memcpy(base + op->a1, src, 32);
-
+        memcpy(base + op->x, (void *)(uintptr_t)op->p, 32);
         NEXT();
     }
     FWD(PushBufferPair) {
