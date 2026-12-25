@@ -73,6 +73,7 @@ async function test() {
     const CallFree = lib.func('void CallFree(void *ptr)');
     const CallJS = lib.func('int CallJS(const char *str, SimpleCallback *cb)');
     const CallRecursiveJS = lib.func('float CallRecursiveJS(int i, RecursiveCallback *func)');
+    const CallRecursiveJSFixed = lib.func('float CallRecursiveJSFixed(int i, int p1, int p2, int p3, int p4, int p5, int p6, int p7, int p8, int p9, int p10, int p11, RecursiveCallback *func)');
     const ModifyBFG = lib.func('BFG ModifyBFG(int x, double y, const char *str, BigCallback *func, _Out_ BFG *p)');
     const Recurse8 = lib.func('void Recurse8(int i, SuperCallback *func)');
     const ApplyStd = lib.func('int ApplyStd(int a, int b, int c, ApplyCallback *func)');
@@ -128,6 +129,40 @@ async function test() {
         };
         let total = CallRecursiveJS(9, recurse);
         assert.equal(total, 45);
+    }
+
+    // Regression test for nested finalized calls corrupting the outer output
+    // arguments. This crashes in CallContext::Finalize() at napi_delete_reference().
+    // The fixed-arity inner call forces finalization on fast targets too.
+    {
+        const padding = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        let out = {};
+        let recurse = (i, str, d) => {
+            assert.equal(str, 'Hello!');
+            assert.equal(d, 42.0);
+            return i + (i ? CallRecursiveJSFixed(i - 1, ...padding, recurse) : 0);
+        };
+
+        let bfg = ModifyBFG(2, 5, 'Yo!', bfg => {
+            assert.equal(CallRecursiveJS(1, recurse), 1);
+            return bfg;
+        }, out);
+
+        assert.equal(bfg.a, 2);
+        assert.equal(out.a, 2);
+    }
+
+    // Cross the callback scope batch boundary with nested JS -> C calls.
+    // The fixed-arity wrapper ensures this also exercises finalized translators.
+    {
+        const padding = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        let recurse = (i, str, d) => {
+            assert.equal(str, 'Hello!');
+            assert.equal(d, 42.0);
+            return i + (i ? CallRecursiveJSFixed(i - 1, ...padding, recurse) : 0);
+        };
+        let total = CallRecursiveJSFixed(40, ...padding, recurse);
+        assert.equal(total, 820);
     }
 
     // And now, with a complex struct

@@ -97,6 +97,17 @@ EXPORT float CallRecursiveJS(int i, float (*func)(int i, const char *str, double
     return f;
 }
 
+// Use many parameters to exercise a finalizing translator
+EXPORT float CallRecursiveJSFixed(int i, int p1, int p2, int p3, int p4, int p5, int p6,
+                                  int p7, int p8, int p9, int p10, int p11,
+                                  float (*func)(int i, const char *str, double d))
+{
+    (void)p1; (void)p2; (void)p3; (void)p4; (void)p5; (void)p6;
+    (void)p7; (void)p8; (void)p9; (void)p10; (void)p11;
+
+    return func(i, "Hello!", 42.0);
+}
+
 EXPORT BFG ModifyBFG(int x, double y, const char *str, BFG (*func)(BFG bfg), BFG *p)
 {
     BFG bfg;
