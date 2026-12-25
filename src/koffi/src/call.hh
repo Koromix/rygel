@@ -88,6 +88,7 @@ struct alignas(8) CallContext {
     InstanceMemory *mem = nullptr;
     MemoryRange<uint8_t> stack = {};
     MemoryRange<uint8_t> heap = {};
+    uint8_t *heap0 = nullptr;
     TransientAllocator *transient = nullptr;
 
 #if defined(K_DEBUG)
@@ -114,12 +115,12 @@ struct alignas(8) CallContext {
         : env(env), instance(instance), transient(transient) {}
 #if defined(K_DEBUG)
     CallContext(napi_env env, InstanceData *instance, InstanceMemory *mem, TransientAllocator *transient)
-        : env(env), instance(instance), mem(mem), stack(mem->stack), heap(mem->heap), transient(transient),
+        : env(env), instance(instance), mem(mem), stack(mem->stack), heap(mem->heap), heap0(mem->heap.ptr), transient(transient),
           new_stack(mem->stack.end), prev_heap(mem->heap.ptr) {}
     ~CallContext();
 #else
     CallContext(napi_env env, InstanceData *instance, InstanceMemory *mem, TransientAllocator *transient)
-        : env(env), instance(instance), mem(mem), stack(mem->stack), heap(mem->heap), transient(transient) {}
+        : env(env), instance(instance), mem(mem), stack(mem->stack), heap(mem->heap), heap0(mem->heap.ptr), transient(transient) {}
 #endif
 
     void InitMemory(InstanceMemory *mem);
@@ -189,12 +190,12 @@ struct alignas(8) CallContext {
 
 K_FORCE_INLINE void CallContext::ResetHeap(TransientAllocator *transient)
 {
-    this->heap = mem->heap;
+    this->heap.ptr = heap0;
     this->transient = transient;
 
 #if defined(K_DEBUG)
     new_stack = stack.end;
-    prev_heap = mem->heap.ptr;
+    prev_heap = heap0;
 #endif
 }
 

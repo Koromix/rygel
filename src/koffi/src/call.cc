@@ -58,6 +58,7 @@ void CallContext::InitMemory(InstanceMemory *mem)
     this->mem = mem;
     this->stack = mem->stack;
     this->heap = mem->heap;
+    this->heap0 = heap.ptr;
 }
 
 napi_value CallContext::RunNormal(const FunctionInfo *func, uintptr_t *argp, const OpData *inst)
@@ -2603,13 +2604,18 @@ extern "C" void RelayCallback(Size idx, uint8_t *sp)
 
         K_DEFER_C(prev_stack = call->stack.end,
                   prev_heap = call->heap.ptr,
+                  prev_heap0 = call->heap0,
                   prev_sp = call->saved_sp,
                   prev_out = call->out_args) {
             call->stack.end = prev_stack;
             call->heap.ptr = prev_heap;
+            call->heap0 = prev_heap0;
             call->saved_sp = prev_sp;
             call->out_args = prev_out;
         };
+
+        call->heap0 = call->heap.ptr;
+        call->out_args = nullptr;
 
         SwitchAndRelay(call, idx, sp, call->saved_sp, &call->stack.end);
         return;
@@ -2676,6 +2682,18 @@ extern "C" void RelayDirect(CallContext *call, Size idx, uint8_t *sp)
 
             call->cb_counter = CallbackScopeBatchSize;
         }
+
+        // Nested calls might have callbacks themselves, let them have their own scope and counter
+        K_DEFER_C(prev_scope = call->cb_scope,
+                  prev_counter = call->cb_counter,
+                  prev_finalize = call->finalize) {
+            call->cb_scope = prev_scope;
+            call->cb_counter = prev_counter;
+            call->finalize = prev_finalize;
+        };
+        call->cb_scope = nullptr;
+        call->cb_counter = 0;
+        call->finalize = 0;
 
         call->Relay(idx, sp);
     } else {

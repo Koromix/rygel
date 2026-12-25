@@ -152,6 +152,22 @@ async function test() {
         assert.equal(out.a, 2);
     }
 
+    // Nested allocations must not overwrite output data from the outer call.
+    {
+        let out = {};
+        let bfg = ModifyBFG(2, 5, 'Yo!', bfg => {
+            assert.equal(CallJS('Niels', str => {
+                assert.equal(str, 'Hello Niels!');
+                return 42;
+            }), 42);
+            return bfg;
+        }, out);
+
+        const expected = { a: 2, b: 4, c: -25, d: 'X/Yo!/X', e: 54, inner: { f: 10, g: 3 } };
+        assert.deepEqual(bfg, expected);
+        assert.deepEqual(out, expected);
+    }
+
     // Cross the callback scope batch boundary with nested JS -> C calls.
     // The fixed-arity wrapper ensures this also exercises finalized translators.
     {
