@@ -27,14 +27,14 @@
 .macro prologue
     .cfi_startproc
     push {fp, lr}
-    sub sp, sp, #8
-    .cfi_def_cfa sp, 16
+    sub sp, sp, #16
+    .cfi_def_cfa sp, 24
     .cfi_offset 11, 8
     .cfi_offset 14, 4
     mov fp, sp
-    add fp, fp, #8
+    add fp, fp, #16
     .cfi_def_cfa fp, 8
-    str fp, [r2, 0]
+    str sp, [r2, 0]
     mov r12, r0
     mov sp, r1
 .endm
