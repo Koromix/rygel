@@ -178,7 +178,11 @@ Size AnalyseFunction(InstanceData *instance, const FunctionInfo *func, HeapArray
             switch (ret.method) {
                 case AbiMethod::Memory: { offsets[0] = 8 * (0 + ret.gpr_index); } break;
                 case AbiMethod::Gpr: { offsets[0] = 8 * (0 + ret.gpr_index); } break;
-                case AbiMethod::Vec: { offsets[0] = 8 * (8 + ret.fpr_index); } break;
+
+                case AbiMethod::Vec: {
+                    type = ReshapeAggregate(instance, type, { .stride = 8, .float32 = instance->float32boxed_type, .conversion = BufferConversion::BoxFloats });
+                    offsets[0] = 8 * (8 + ret.fpr_index);
+                } break;
 
                 case AbiMethod::GprGpr: {
                     offsets[0] = 8 * (0 + ret.gpr_index);
