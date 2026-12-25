@@ -280,14 +280,16 @@ void CallContext::Finalize()
         out_args = nullptr;
     }
 
-    if (cb_scope) {
-        napi_close_handle_scope(env, cb_scope);
+    if (!--finalize) {
+        if (cb_scope) {
+            napi_close_handle_scope(env, cb_scope);
+        }
 
         cb_scope = nullptr;
         cb_counter = 0;
     }
 
-    finalize = false;
+    K_ASSERT(finalize >= 0);
 }
 
 void CallContext::RelayAsync(Size idx, uint8_t *base)

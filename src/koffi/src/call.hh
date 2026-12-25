@@ -100,7 +100,7 @@ struct alignas(8) CallContext {
     uint8_t *async_base;
     const OpData *async_ip;
 
-    bool finalize = false;
+    int finalize = 0;
 
     // We need a slot for return dispose
     LocalArray<OutArgument, MaxParameters + 1> *out_args = nullptr;
@@ -200,7 +200,7 @@ K_FORCE_INLINE void CallContext::ResetHeap(TransientAllocator *transient)
 
 K_FORCE_INLINE void CallContext::EnableFinalization()
 {
-    finalize = true;
+    finalize++;
 }
 
 template <typename T>
