@@ -76,6 +76,10 @@ napi_value CallContext::RunExtended(const FunctionInfo *func, uintptr_t *argp, c
     uint8_t *base = AllocStack<uint8_t>(func->plan.stk_size);
     return RunForwardExtended(this, base, argp, inst);
 #else
+    (void)func;
+    (void)argp;
+    (void)inst;
+
     K_UNREACHABLE();
 #endif
 }

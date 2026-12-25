@@ -1132,6 +1132,7 @@ bool IsExtendedCall(const FunctionInfo *func)
 #if defined(EXTENDED_CALL_THRESHOLD)
     return func->plan.sync.len >= EXTENDED_CALL_THRESHOLD;
 #else
+    (void)func;
     return false;
 #endif
 }
