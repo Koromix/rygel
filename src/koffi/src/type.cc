@@ -719,6 +719,8 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
                 Fmt(&encoder, "\n            v = %1;\n", path);
             }
 
+            Size advance = member.type->size;
+
 #define NUMBER(MethodSuffix, MemberSize, EndianArg) \
                 do { \
                     Fmt(&decoder, "view.get%1(%2, %3),\n", (MethodSuffix), offset + member.offset, (EndianArg)); \
@@ -774,6 +776,9 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
                                   "                return;\n"
                                   "            }\n",
                         "Float32", offset + member.offset, DirectLeArg);
+
+                    K_ASSERT(advance == 4);
+                    advance = 8;
                 } break;
                 case PrimitiveKind::Float64: { NUMBER("Float64", 8, DirectLeArg); } break;
                 case PrimitiveKind::Float64Rounded: {
@@ -819,7 +824,7 @@ static void InitConverters(InstanceData *instance, const TypeInfo *type)
 
 #undef NUMBER
 
-            size = member.offset + member.type->size;
+            size = member.offset + advance;
         }
 
         fill(offset + size, type->size - size);
