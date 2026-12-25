@@ -108,13 +108,18 @@ bool CallContext::PrepareAsync(const FunctionInfo *func, napi_value *args)
 
 void CallContext::ExecuteAsync()
 {
-    const OpData *next = async_ip++;
+    uint8_t *base = async_base;
+    const OpData *next = async_ip;
+
     RunForwardCompat(this, async_base, nullptr, next);
+
+    async_base = base;
+    async_ip = next + 1;
 }
 
 napi_value CallContext::EndAsync()
 {
-    const OpData *next = async_ip++;
+    const OpData *next = async_ip;
     return RunForwardCompat(this, async_base, nullptr, next);
 }
 
