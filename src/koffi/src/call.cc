@@ -2677,7 +2677,9 @@ extern "C" void RelayDirect(CallContext *call, Size idx, uint8_t *sp)
         Napi::Env env = instance->env;
 
         if (!call->cb_counter--) {
-            napi_close_handle_scope(env, call->cb_scope);
+            if (call->cb_scope) {
+                napi_close_handle_scope(env, call->cb_scope);
+            }
             napi_open_handle_scope(env, &call->cb_scope);
 
             call->cb_counter = CallbackScopeBatchSize;
