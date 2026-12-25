@@ -866,8 +866,8 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
                 } break;
                 case Opcode::RunBufferHfa: {
                     func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
-                    func->plan.async.Append({ .o = Code2Op(Opcode::CallHfa), .p = op.p, .x = op.x });
-                    func->plan.async.Append({ .o = Code2Op(Opcode::ReturnVoid) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::CallHfa) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::ReturnBufferReg), .p = op.p, .x = op.x });
                 } break;
                 case Opcode::RunBufferMem: {
                     const TypeInfo *type = GetType(instance, op.b);
@@ -892,8 +892,8 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
                 } break;
                 case Opcode::RunBufferHfaX: {
                     func->plan.async.Append({ .o = Code2Op(Opcode::Yield) });
-                    func->plan.async.Append({ .o = Code2Op(Opcode::CallHfaX), .p = op.p, .x = op.x });
-                    func->plan.async.Append({ .o = Code2Op(Opcode::ReturnVoid) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::CallHfaX) });
+                    func->plan.async.Append({ .o = Code2Op(Opcode::ReturnBufferReg), .p = op.p, .x = op.x });
                 } break;
                 case Opcode::RunBufferMemX: {
                     const TypeInfo *type = GetType(instance, op.b);

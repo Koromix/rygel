@@ -948,8 +948,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
     FWD(CallGD) { CALL(GD); return nullptr; }
     FWD(CallDG) { CALL(DG); return nullptr; }
     FWD(CallHfa) {
-        uint8_t *dest = op->p ? (uint8_t *)(uintptr_t)op->p : base;
-        WRAP(CallHfa(op[-1].ptr, base, &call->saved_sp, dest));
+        WRAP(CallHfa(op[-1].ptr, base, &call->saved_sp, base));
         return nullptr;
     }
     FWD(CallMem) {
@@ -969,8 +968,7 @@ napi_value K_CONCAT(RunForward, INTERP_SUFFIX)(CallContext *call, uint8_t *base,
     FWD(CallGDX) { CALL(GDX); return nullptr; }
     FWD(CallDGX) { CALL(DGX); return nullptr; }
     FWD(CallHfaX) {
-        uint8_t *dest = op->p ? (uint8_t *)(uintptr_t)op->p : base;
-        WRAP(CallHfaX(op[-1].ptr, base, &call->saved_sp, dest));
+        WRAP(CallHfaX(op[-1].ptr, base, &call->saved_sp, base));
         return nullptr;
     }
     FWD(CallMemX) {
