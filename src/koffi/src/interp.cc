@@ -240,7 +240,7 @@ static bool MayAllocate(const FunctionInfo *func)
             case Opcode::PushInt64:
             case Opcode::PushInt64S:
             case Opcode::PushUInt64:
-            case Opcode::PushUInt64S: return false;
+            case Opcode::PushUInt64S: {} break;
 
             case Opcode::PushString:
             case Opcode::PushString16:
@@ -250,7 +250,7 @@ static bool MayAllocate(const FunctionInfo *func)
             case Opcode::PushFloat32:
             case Opcode::PushFloat32Boxed:
             case Opcode::PushFloat64:
-            case Opcode::PushFloat64Rounded: return false;
+            case Opcode::PushFloat64Rounded: {} break;
 
             case Opcode::PushCallback:
             case Opcode::PushAggregateReg:
@@ -265,7 +265,7 @@ static bool MayAllocate(const FunctionInfo *func)
             case Opcode::PushBufferReg16:
             case Opcode::PushBufferReg32:
             case Opcode::PushBufferPair:
-            case Opcode::PushBufferSplit: return false;
+            case Opcode::PushBufferSplit: {} break;
 
             case Opcode::PushBufferMem: return true;
 
@@ -302,7 +302,7 @@ static bool MayAllocate(const FunctionInfo *func)
             case Opcode::RunAggregateDD:
             case Opcode::RunAggregateGD:
             case Opcode::RunAggregateDG:
-            case Opcode::RunAggregateHfa: return false;
+            case Opcode::RunAggregateHfa: {} break;
             case Opcode::RunAggregateMem: return true;
 
             case Opcode::RunFloat32Reg:
@@ -339,7 +339,7 @@ static bool MayAllocate(const FunctionInfo *func)
             case Opcode::RunAggregateDDX:
             case Opcode::RunAggregateGDX:
             case Opcode::RunAggregateDGX:
-            case Opcode::RunAggregateHfaX: return false;
+            case Opcode::RunAggregateHfaX: {} break;
             case Opcode::RunAggregateMemX: return true;
 
             case Opcode::Int8ToInt8:
@@ -359,11 +359,11 @@ static bool MayAllocate(const FunctionInfo *func)
             case Opcode::Int64ToFloat32:
             case Opcode::Float32ToInt64:
             case Opcode::Int32ToFloat64:
-            case Opcode::Float64ToInt32: return false;
+            case Opcode::Float64ToInt32: {} break;
             case Opcode::StringToInt32: return true;
-            case Opcode::Int32ToString: return false;
+            case Opcode::Int32ToString: {} break;
             case Opcode::PointerToInt32: return true;
-            case Opcode::Int32ToPointer: return false;
+            case Opcode::Int32ToPointer: {} break;
 
             case Opcode::RunBufferG:
             case Opcode::RunBufferF:
@@ -372,7 +372,7 @@ static bool MayAllocate(const FunctionInfo *func)
             case Opcode::RunBufferDD:
             case Opcode::RunBufferGD:
             case Opcode::RunBufferDG:
-            case Opcode::RunBufferHfa: return false;
+            case Opcode::RunBufferHfa: {} break;
             case Opcode::RunBufferMem: return true;
 
             case Opcode::RunBufferGX:
@@ -382,7 +382,7 @@ static bool MayAllocate(const FunctionInfo *func)
             case Opcode::RunBufferDDX:
             case Opcode::RunBufferGDX:
             case Opcode::RunBufferDGX:
-            case Opcode::RunBufferHfaX: return false;
+            case Opcode::RunBufferHfaX: {} break;
             case Opcode::RunBufferMemX: return true;
 
             case Opcode::PushVoid:
