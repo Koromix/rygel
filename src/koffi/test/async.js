@@ -168,6 +168,29 @@ async function stress(promises)
         }
     }
 
+    // HFA results must stay isolated between concurrent workers and synchronous calls.
+    {
+        let pending = [];
+        let expected = [];
+
+        for (let i = 0; i < 32; i++) {
+            let a = { a: i + 1, b: 100 + i };
+            let b = { a: 1000 + i, b: 2000 + i };
+
+            expected.push({ a: a.a * 2 + b.a, b: a.b * 2 + b.b });
+            pending.push(promisify(AddFloat2Multi.async)(a, 2, b));
+        }
+
+        for (let i = 0; i < 32; i++) {
+            let a = { a: 5000 + i, b: 6000 + i };
+            let b = { a: 7000 + i, b: 8000 + i };
+
+            assert.deepEqual(AddFloat2Multi(a, 3, b), { a: a.a * 3 + b.a, b: a.b * 3 + b.b });
+        }
+
+        assert.deepEqual(await Promise.all(pending), expected);
+    }
+
     // Add blocked calls (until Trigger), we want to make sure FunctionInfo remains alive even if
     // nothing in JS references it, until call is finished.
     // Don't use promisify it seems to prevent collection while the call is running.

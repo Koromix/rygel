@@ -40,6 +40,7 @@ const BigCallback = koffi.proto('BFG BigCallback(BFG bfg)');
 const SuperCallback = koffi.proto('void SuperCallback(int i, int v1, double v2, int v3, int v4, int v5, int v6, float v7, int v8)');
 const ApplyCallback = koffi.proto('int __stdcall ApplyCallback(int a, int b, int c)');
 const IntCallback = koffi.proto('int IntCallback(int x)');
+const FloatCallback = koffi.proto('float FloatCallback(int x)');
 const VectorCallback = koffi.proto('int VectorCallback(int len, Vec2 *vec)');
 const SortCallback = koffi.proto('int SortCallback(const void *ptr1, const void *ptr2)');
 const CharCallback = koffi.proto('int CharCallback(int idx, char c)');
@@ -73,6 +74,9 @@ async function test() {
     const CallFree = lib.func('void CallFree(void *ptr)');
     const CallJS = lib.func('int CallJS(const char *str, SimpleCallback *cb)');
     const CallRecursiveJS = lib.func('float CallRecursiveJS(int i, RecursiveCallback *func)');
+    const CallFloatCallback = lib.func('float CallFloatCallback(FloatCallback *func)');
+    const IgnoreCallback = lib.func('void IgnoreCallback(int x, IdleCallback *func)');
+    const CallHfaWithCallback = lib.func('Vec2 CallHfaWithCallback(int x, IntCallback *func)');
     const CallRecursiveJSFixed = lib.func('float CallRecursiveJSFixed(int i, int p1, int p2, int p3, int p4, int p5, int p6, int p7, int p8, int p9, int p10, int p11, RecursiveCallback *func)');
     const ModifyBFG = lib.func('BFG ModifyBFG(int x, double y, const char *str, BigCallback *func, _Out_ BFG *p)');
     const Recurse8 = lib.func('void Recurse8(int i, SuperCallback *func)');
@@ -120,6 +124,10 @@ async function test() {
         assert.equal(ret, 42);
     }
 
+    // A scalar first argument must not hide allocations for later callbacks.
+    for (let i = 0; i < 100; i++)
+        IgnoreCallback(i, () => {});
+
     // Test with recursion
     {
         let recurse = (i, str, d) => {
@@ -131,12 +139,46 @@ async function test() {
         assert.equal(total, 45);
     }
 
+    // Nested calls must preserve the outer async continuation in DEBUG_ASYNC mode.
+    // Distinct results keep an inner return value from masking a stale continuation.
+    {
+        let nested = 0;
+
+        let inner = koffi.register(x => x + 0.25, 'FloatCallback *');
+        let outer = koffi.register(x => {
+            nested++;
+            assert.equal(CallFloatCallback(inner), 7.25);
+            return 100 + x;
+        }, 'FloatCallback *');
+
+        assert.equal(CallFloatCallback(outer), 107);
+        assert.equal(nested, 1);
+
+        koffi.unregister(outer);
+        koffi.unregister(inner);
+    }
+
+    // HFA return storage must survive a callback that switches stacks.
+    {
+        let called = false;
+
+        let result = CallHfaWithCallback(3, x => {
+            called = true;
+            assert.equal(x, 3);
+            return 0;
+        });
+
+        assert.equal(called, true);
+        assert.deepEqual(result, { x: 3.5, y: 4.5 });
+    }
+
     // Regression test for nested finalized calls corrupting the outer output
     // arguments. This crashes in CallContext::Finalize() at napi_delete_reference().
     // The fixed-arity inner call forces finalization on fast targets too.
     {
-        const padding = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        let padding = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
         let out = {};
+
         let recurse = (i, str, d) => {
             assert.equal(str, 'Hello!');
             assert.equal(d, 42.0);
@@ -155,6 +197,7 @@ async function test() {
     // Nested allocations must not overwrite output data from the outer call.
     {
         let out = {};
+
         let bfg = ModifyBFG(2, 5, 'Yo!', bfg => {
             assert.equal(CallJS('Niels', str => {
                 assert.equal(str, 'Hello Niels!');
@@ -163,7 +206,8 @@ async function test() {
             return bfg;
         }, out);
 
-        const expected = { a: 2, b: 4, c: -25, d: 'X/Yo!/X', e: 54, inner: { f: 10, g: 3 } };
+        let expected = { a: 2, b: 4, c: -25, d: 'X/Yo!/X', e: 54, inner: { f: 10, g: 3 } };
+
         assert.deepEqual(bfg, expected);
         assert.deepEqual(out, expected);
     }
@@ -171,13 +215,15 @@ async function test() {
     // Cross the callback scope batch boundary with nested JS -> C calls.
     // The fixed-arity wrapper ensures this also exercises finalized translators.
     {
-        const padding = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        let padding = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
         let recurse = (i, str, d) => {
             assert.equal(str, 'Hello!');
             assert.equal(d, 42.0);
             return i + (i ? CallRecursiveJSFixed(i - 1, ...padding, recurse) : 0);
         };
         let total = CallRecursiveJSFixed(40, ...padding, recurse);
+
         assert.equal(total, 820);
     }
 

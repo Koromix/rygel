@@ -58,6 +58,7 @@ typedef struct Vec2 {
 
 typedef int STDCALL ApplyCallback(int a, int b, int c);
 typedef int IntCallback(int x);
+typedef float FloatCallback(int x);
 typedef int VectorCallback(int len, Vec2 *vec);
 typedef int SortCallback(const void *ptr1, const void *ptr2);
 typedef int CharCallback(int idx, char c);
@@ -95,6 +96,25 @@ EXPORT float CallRecursiveJS(int i, float (*func)(int i, const char *str, double
 {
     float f = func(i, "Hello!", 42.0);
     return f;
+}
+
+EXPORT float CallFloatCallback(FloatCallback *func)
+{
+    return func(7);
+}
+
+EXPORT void IgnoreCallback(int x, IdleCallback *func)
+{
+    (void)x;
+    (void)func;
+}
+
+EXPORT Vec2 CallHfaWithCallback(int x, IntCallback *func)
+{
+    func(x);
+
+    Vec2 vec = { x + 0.5, x + 1.5 };
+    return vec;
 }
 
 // Use many parameters to exercise a finalizing translator
