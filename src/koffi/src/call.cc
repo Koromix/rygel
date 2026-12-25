@@ -1791,7 +1791,7 @@ TRANSLATE_FUNC static napi_value TranslateFixedCall(napi_env env, napi_callback_
 }
 
 template <bool Extended>
-TRANSLATE_FUNC static K_FORCE_INLINE napi_value RunNormalCall(napi_env env, const FunctionInfo *func, napi_value argp)
+TRANSLATE_FUNC static K_FORCE_INLINE napi_value RunNormalCall(const FunctionInfo *func, napi_value argp)
 {
     InstanceData *instance = func->instance;
     CallContext *call = &instance->sync_call;
@@ -1826,10 +1826,10 @@ TRANSLATE_FUNC static napi_value TranslateNormalCall(napi_env env, napi_callback
         return nullptr;
     }
 
-    return RunNormalCall<Extended>(env, func, arg);
+    return RunNormalCall<Extended>(func, arg);
 }
 
-TRANSLATE_FUNC static K_FORCE_INLINE napi_value RunCompatCall(napi_env env, const FunctionInfo *func, napi_value *args)
+TRANSLATE_FUNC static K_FORCE_INLINE napi_value RunCompatCall(const FunctionInfo *func, napi_value *args)
 {
     InstanceData *instance = func->instance;
     CallContext *call = &instance->sync_call;
@@ -1865,7 +1865,7 @@ TRANSLATE_FUNC static napi_value TranslateCompatCall(napi_env env, napi_callback
         return nullptr;
     }
 
-    return RunCompatCall(env, func, args);
+    return RunCompatCall(func, args);
 }
 
 template <bool Wrapped>
@@ -2544,7 +2544,7 @@ napi_value CallPointer(Napi::Env env, const FunctionInfo *proto, Span<napi_value
 
         PatchSyncNative(&variadic, native);
 
-        return RunCompatCall(env, &variadic, args.ptr);
+        return RunCompatCall(&variadic, args.ptr);
     } else {
         void *prev = PatchSyncNative((FunctionInfo *)proto, native);
         K_DEFER { PatchSyncNative((FunctionInfo *)proto, prev); };
@@ -2552,13 +2552,13 @@ napi_value CallPointer(Napi::Env env, const FunctionInfo *proto, Span<napi_value
         bool compat = (sync_mode == CallMode::Napi);
 
         if (compat) {
-            return RunCompatCall(env, proto, args.ptr);
+            return RunCompatCall(proto, args.ptr);
 #if defined(EXTENDED_CALL_THRESHOLD)
         } else if (IsExtendedCall(proto)) {
-            return RunNormalCall<true>(env, proto, args.len ? args[0] : nullptr);
+            return RunNormalCall<true>(proto, args.len ? args[0] : nullptr);
 #endif
         } else {
-            return RunNormalCall<false>(env, proto, args.len ? args[0] : nullptr);
+            return RunNormalCall<false>(proto, args.len ? args[0] : nullptr);
         }
     }
 }
