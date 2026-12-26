@@ -373,6 +373,8 @@ async function configurePlan(plan) {
         },
 
         submit: async (elements) => {
+            let json = null;
+
             // Save changes
             {
                 let url = Util.pasteURL('/api/plan/save', { id: plan.id });
@@ -388,7 +390,7 @@ async function configurePlan(plan) {
                     }))
                 };
 
-                await Net.post(url, changes);
+                json = await Net.post(url, changes);
             }
 
             Net.invalidate('plans');
