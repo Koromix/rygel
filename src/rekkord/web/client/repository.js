@@ -284,7 +284,9 @@ async function runChannel(repo, channel) {
                     x: {
                         type: 'time',
                         ticks: {
-                            source: 'data'
+                            source: 'data',
+                            minRotation: 50,
+                            maxRotation: 50
                         },
                         time: {
                             displayFormats: {
