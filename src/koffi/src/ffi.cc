@@ -2579,7 +2579,7 @@ void InstanceMemory::Allocate(Size stack_size, Size heap_size)
 #endif
 
     stack.ptr = mappings[0].ptr + page_size;
-    stack.end = stack.ptr + stack_size;
+    stack.end = stack.ptr + stack_size - UnusedStackBytes;
     heap.ptr = mappings[1].ptr;
     heap.end = heap.ptr + heap_size;
 }
