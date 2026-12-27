@@ -47,6 +47,14 @@ if(MSVC)
     set_target_properties(win32 PROPERTIES PREFIX "" C_STANDARD 11)
 endif()
 
+if(UNIX)
+    find_package(Threads REQUIRED)
+
+    add_library(interrupt SHARED interrupt.c)
+    set_target_properties(interrupt PROPERTIES PREFIX "")
+    target_link_libraries(interrupt PRIVATE Threads::Threads)
+endif()
+
 if(UNIX AND NOT APPLE)
     add_library(posix1 SHARED posix1.c)
     set_target_properties(posix1 PROPERTIES PREFIX "")

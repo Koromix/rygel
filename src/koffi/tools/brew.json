@@ -22,6 +22,7 @@
                 "Test Union": "node --no-deprecation --expose-gc test/union.js",
                 "Test Async": "node --no-deprecation --expose-gc test/async.js",
                 "Test Callbacks": "node --no-deprecation --expose-gc test/callbacks.js",
+                "Test Interrupt": "node --no-deprecation --expose-gc test/interrupt.js",
                 "Test Raylib": "node --no-deprecation --expose-gc test/raylib.js",
                 "Test SQLite": "node --no-deprecation --expose-gc test/sqlite.js",
                 "Test POSIX": "node --no-deprecation --expose-gc test/posix.js"
@@ -52,6 +53,7 @@
                 "Test Union": "node --no-deprecation --expose-gc test/union.js",
                 "Test Async": "node --no-deprecation --expose-gc test/async.js",
                 "Test Callbacks": "node --no-deprecation --expose-gc test/callbacks.js",
+                "Test Interrupt": "node --no-deprecation --expose-gc test/interrupt.js",
                 "Test Raylib": "node --no-deprecation --expose-gc test/raylib.js",
                 "Test SQLite": "node --no-deprecation --expose-gc test/sqlite.js",
                 "Test POSIX": "node --no-deprecation --expose-gc test/posix.js"
@@ -82,6 +84,7 @@
                 "Test Union": "node --no-deprecation --expose-gc test/union.js",
                 "Test Async": "node --no-deprecation --expose-gc test/async.js",
                 "Test Callbacks": "node --no-deprecation --expose-gc test/callbacks.js",
+                "Test Interrupt": "node --no-deprecation --expose-gc test/interrupt.js",
                 "Test Raylib": "node --no-deprecation --expose-gc test/raylib.js",
                 "Test SQLite": "node --no-deprecation --expose-gc test/sqlite.js",
                 "Test POSIX": "node --no-deprecation --expose-gc test/posix.js"
@@ -116,6 +119,7 @@
                 "Test Union": "node --no-deprecation --expose-gc test/union.js",
                 "Test Async": "node --no-deprecation --expose-gc test/async.js",
                 "Test Callbacks": "node --no-deprecation --expose-gc test/callbacks.js",
+                "Test Interrupt": "node --no-deprecation --expose-gc test/interrupt.js",
                 "Test Raylib": "node --no-deprecation --expose-gc test/raylib.js",
                 "Test SQLite": "node --no-deprecation --expose-gc test/sqlite.js",
                 "Test POSIX": "node --no-deprecation --expose-gc test/posix.js"
@@ -146,6 +150,7 @@
                 "Test Union": "node --no-deprecation --expose-gc test/union.js",
                 "Test Async": "node --no-deprecation --expose-gc test/async.js",
                 "Test Callbacks": "node --no-deprecation --expose-gc test/callbacks.js",
+                "Test Interrupt": "node --no-deprecation --expose-gc test/interrupt.js",
                 "Test Raylib": "node --no-deprecation --expose-gc test/raylib.js",
                 "Test SQLite": "node --no-deprecation --expose-gc test/sqlite.js",
                 "Test POSIX": "node --no-deprecation --expose-gc test/posix.js"
@@ -176,6 +181,7 @@
                 "Test Union": "node --no-deprecation --expose-gc test/union.js",
                 "Test Async": "node --no-deprecation --expose-gc test/async.js",
                 "Test Callbacks": "node --no-deprecation --expose-gc test/callbacks.js",
+                "Test Interrupt": "node --no-deprecation --expose-gc test/interrupt.js",
                 "Test Raylib": "node --no-deprecation --expose-gc test/raylib.js",
                 "Test SQLite": "node --no-deprecation --expose-gc test/sqlite.js",
                 "Test POSIX": "node --no-deprecation --expose-gc test/posix.js"
@@ -206,6 +212,7 @@
                 "Test Union": "node --no-deprecation --expose-gc test/union.js",
                 "Test Async": "node --no-deprecation --expose-gc test/async.js",
                 "Test Callbacks": "node --no-deprecation --expose-gc test/callbacks.js",
+                "Test Interrupt": "node --no-deprecation --expose-gc test/interrupt.js",
                 "Test Raylib": "node --no-deprecation --expose-gc test/raylib.js",
                 "Test SQLite": "node --no-deprecation --expose-gc test/sqlite.js",
                 "Test POSIX": "node --no-deprecation --expose-gc test/posix.js"
@@ -236,6 +243,7 @@
                 "Test Union": "node --no-deprecation --expose-gc test/union.js",
                 "Test Async": "node --no-deprecation --expose-gc test/async.js",
                 "Test Callbacks": "node --no-deprecation --expose-gc test/callbacks.js",
+                "Test Interrupt": "node --no-deprecation --expose-gc test/interrupt.js",
                 "Test Raylib": "node --no-deprecation --expose-gc test/raylib.js",
                 "Test SQLite": "node --no-deprecation --expose-gc test/sqlite.js",
                 "Test POSIX": "node --no-deprecation --expose-gc test/posix.js"
@@ -265,6 +273,7 @@
                 "Test Union": "node --no-deprecation --expose-gc test/union.js",
                 "Test Async": "node --no-deprecation --expose-gc test/async.js",
                 "Test Callbacks": "node --no-deprecation --expose-gc test/callbacks.js",
+                "Test Interrupt": "node --no-deprecation --expose-gc test/interrupt.js",
                 "Test Raylib": "node --no-deprecation --expose-gc test/raylib.js",
                 "Test SQLite": "node --no-deprecation --expose-gc test/sqlite.js",
                 "Test POSIX": "node --no-deprecation --expose-gc test/posix.js"
@@ -294,6 +303,7 @@
                 "Test Union": "node --no-deprecation --expose-gc test/union.js",
                 "Test Async": "node --no-deprecation --expose-gc test/async.js",
                 "Test Callbacks": "node --no-deprecation --expose-gc test/callbacks.js",
+                "Test Interrupt": "node --no-deprecation --expose-gc test/interrupt.js",
                 "Test Raylib": "node --no-deprecation --expose-gc test/raylib.js",
                 "Test SQLite": "node --no-deprecation --expose-gc test/sqlite.js",
                 "Test POSIX": "node --no-deprecation --expose-gc test/posix.js"
@@ -323,6 +333,7 @@
                 "Test Union": "C:\\Node32\\node32.cmd node --no-deprecation --expose-gc test/union.js",
                 "Test Async": "C:\\Node32\\node32.cmd node --no-deprecation --expose-gc test/async.js",
                 "Test Callbacks": "C:\\Node32\\node32.cmd node --no-deprecation --expose-gc test/callbacks.js",
+                "Test Interrupt": "C:\\Node32\\node32.cmd node --no-deprecation --expose-gc test/interrupt.js",
                 "Test Raylib": "C:\\Node32\\node32.cmd node --no-deprecation --expose-gc test/raylib.js",
                 "Test SQLite": "C:\\Node32\\node32.cmd node --no-deprecation --expose-gc test/sqlite.js",
                 "Test Win32": {
@@ -355,6 +366,7 @@
                 "Test Union": "C:\\Node64\\node64.cmd node --no-deprecation --expose-gc test/union.js",
                 "Test Async": "C:\\Node64\\node64.cmd node --no-deprecation --expose-gc test/async.js",
                 "Test Callbacks": "C:\\Node64\\node64.cmd node --no-deprecation --expose-gc test/callbacks.js",
+                "Test Interrupt": "C:\\Node64\\node64.cmd node --no-deprecation --expose-gc test/interrupt.js",
                 "Test Raylib": "C:\\Node64\\node64.cmd node --no-deprecation --expose-gc test/raylib.js",
                 "Test SQLite": "C:\\Node64\\node64.cmd node --no-deprecation --expose-gc test/sqlite.js",
                 "Test Win32": {
@@ -402,6 +414,7 @@
                 "Test Union": "PATH=/usr/local/bin:/usr/bin:/bin node --no-deprecation --expose-gc test/union.js",
                 "Test Async": "PATH=/usr/local/bin:/usr/bin:/bin node --no-deprecation --expose-gc test/async.js",
                 "Test Callbacks": "PATH=/usr/local/bin:/usr/bin:/bin node --no-deprecation --expose-gc test/callbacks.js",
+                "Test Interrupt": "PATH=/usr/local/bin:/usr/bin:/bin node --no-deprecation --expose-gc test/interrupt.js",
                 "Test Raylib": "PATH=/usr/local/bin:/usr/bin:/bin node --no-deprecation --expose-gc test/raylib.js",
                 "Test SQLite": "PATH=/usr/local/bin:/usr/bin:/bin node --no-deprecation --expose-gc test/sqlite.js"
             }
@@ -450,6 +463,7 @@
                 "Test Union": "node --no-deprecation --expose-gc test/union.js",
                 "Test Async": "node --no-deprecation --expose-gc test/async.js",
                 "Test Callbacks": "node --no-deprecation --expose-gc test/callbacks.js",
+                "Test Interrupt": "node --no-deprecation --expose-gc test/interrupt.js",
                 "Test Raylib": "node --no-deprecation --expose-gc test/raylib.js",
                 "Test SQLite": "node --no-deprecation --expose-gc test/sqlite.js"
             }
@@ -479,6 +493,7 @@
                 "Test Union": "node --no-deprecation --expose-gc test/union.js",
                 "Test Async": "node --no-deprecation --expose-gc test/async.js",
                 "Test Callbacks": "node --no-deprecation --expose-gc test/callbacks.js",
+                "Test Interrupt": "node --no-deprecation --expose-gc test/interrupt.js",
                 "Test Raylib": "node --no-deprecation --expose-gc test/raylib.js",
                 "Test SQLite": "node --no-deprecation --expose-gc test/sqlite.js",
                 "Test POSIX": "node --no-deprecation --expose-gc test/posix.js"
@@ -509,6 +524,7 @@
                 "Test Union": "node --no-deprecation --expose-gc test/union.js",
                 "Test Async": "node --no-deprecation --expose-gc test/async.js",
                 "Test Callbacks": "node --no-deprecation --expose-gc test/callbacks.js",
+                "Test Interrupt": "node --no-deprecation --expose-gc test/interrupt.js",
                 "Test Raylib": "node --no-deprecation --expose-gc test/sqlite.js",
                 "Test SQLite": "node --no-deprecation --expose-gc test/sqlite.js"
             }
@@ -564,6 +580,7 @@
                 "Test Union": "node --no-deprecation --expose-gc test/union.js",
                 "Test Async": "node --no-deprecation --expose-gc test/async.js",
                 "Test Callbacks": "node --no-deprecation --expose-gc test/callbacks.js",
+                "Test Interrupt": "node --no-deprecation --expose-gc test/interrupt.js",
                 "Test Raylib": "node --no-deprecation --expose-gc test/raylib.js",
                 "Test SQLite": "node --no-deprecation --expose-gc test/sqlite.js",
                 "Test POSIX": "node --no-deprecation --expose-gc test/posix.js"
@@ -593,6 +610,7 @@
                 "Test Union": "node --no-deprecation --expose-gc test/union.js",
                 "Test Async": "node --no-deprecation --expose-gc test/async.js",
                 "Test Callbacks": "node --no-deprecation --expose-gc test/callbacks.js",
+                "Test Interrupt": "node --no-deprecation --expose-gc test/interrupt.js",
                 "Test Raylib": "node --no-deprecation --expose-gc test/raylib.js",
                 "Test SQLite": "node --no-deprecation --expose-gc test/sqlite.js",
                 "Test POSIX": "node --no-deprecation --expose-gc test/posix.js"

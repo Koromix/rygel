@@ -33,6 +33,7 @@ function test() {
     scripts['Sync (debug async)'] = { script: 'sync.js', env: { DEBUG_ASYNC: '1' } };
     scripts['Async'] = { script: 'async.js' };
     scripts['Callbacks'] = { script: 'callbacks.js' };
+    scripts['Interrupt'] = { script: 'interrupt.js' };
     scripts['Union'] = { script: 'union.js' };
     if (process.platform != 'win32' && process.platform != 'darwin')
         scripts['POSIX'] = { script: 'posix.js' };
