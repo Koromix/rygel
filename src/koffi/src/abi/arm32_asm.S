@@ -28,8 +28,8 @@
     .cfi_startproc
     push {fp, lr}
     .cfi_def_cfa sp, 8
-    .cfi_offset 11, 8
-    .cfi_offset 14, 4
+    .cfi_offset 11, -8
+    .cfi_offset 14, -4
     mov fp, sp
     .cfi_def_cfa fp, 8
     sub sp, sp, #8
@@ -148,11 +148,12 @@ RelayTrampoline:
     .cfi_startproc
     push {fp, lr}
     .cfi_def_cfa sp, 8
-    .cfi_offset 11, 4
-    .cfi_offset 14, 8
+    .cfi_offset 11, -8
+    .cfi_offset 14, -4
     sub sp, sp, #8
     .cfi_def_cfa sp, 16
     vstmdb sp!, {d0-d7}
+    .cfi_def_cfa sp, 80
     stmdb sp!, {r0-r3}
     .cfi_def_cfa sp, 96
     mov r0, r12
@@ -162,6 +163,7 @@ RelayTrampoline:
     bl RelayCallback
     .cfi_def_cfa sp, 136
     ldmia sp!, {r0-r1}
+    .cfi_def_cfa sp, 128
     vldmia sp!, {d0-d3}
     .cfi_def_cfa sp, 96
     add sp, sp, #88
@@ -184,9 +186,12 @@ SwitchAndRelay:
     .cfi_def_cfa sp, 8
     push {r4, r5}
     .cfi_def_cfa sp, 16
-    .cfi_offset 11, 4
-    .cfi_offset 14, 8
+    .cfi_offset 11, -8
+    .cfi_offset 14, -4
+    .cfi_offset 4, -16
+    .cfi_offset 5, -12
     mov fp, sp
+    .cfi_def_cfa fp, 16
     ldr r4, [sp, 16]
     str fp, [r4, 0]
     mov sp, r3
@@ -195,6 +200,8 @@ SwitchAndRelay:
     .cfi_def_cfa sp, 16
     pop {r4, r5}
     .cfi_def_cfa sp, 8
+    .cfi_restore 4
+    .cfi_restore 5
     pop {fp, lr}
     .cfi_def_cfa sp, 0
     .cfi_restore 11

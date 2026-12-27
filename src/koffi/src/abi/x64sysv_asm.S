@@ -41,6 +41,7 @@
     movq %rdi, %r11
     pushq %rbp
     .cfi_def_cfa rsp, 16
+    .cfi_offset 6, -16
     movq %rsp, (%rdx)
     movq %rsp, %rbp
     .cfi_def_cfa rbp, 16
@@ -54,6 +55,7 @@
     call *%r11
     movq %rbp, %rsp
     popq %rbp
+    .cfi_restore 6
     .cfi_def_cfa rsp, 8
     ret
     .cfi_endproc
@@ -236,14 +238,16 @@ SYMBOL(SwitchAndRelay):
     ENDBR64
     push %rbp
     .cfi_def_cfa rsp, 16
+    .cfi_offset 6, -16
     movq %rsp, %rbp
+    .cfi_def_cfa rbp, 16
     movq %rsp, 0(%r8)
     movq %rcx, %rsp
-    .cfi_def_cfa rsp, 16
     call SYMBOL(RelayDirect)
     mov %rbp, %rsp
     .cfi_def_cfa rsp, 16
     pop %rbp
+    .cfi_restore 6
     .cfi_def_cfa rsp, 8
     ret
     .cfi_endproc

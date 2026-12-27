@@ -38,8 +38,8 @@
     hint #34
     stp x29, x30, [sp, -32]!
     .cfi_def_cfa sp, 32
-    .cfi_offset 29, 32
-    .cfi_offset 30, 24
+    .cfi_offset 29, -32
+    .cfi_offset 30, -24
     mov x29, sp
     .cfi_def_cfa x29, 32
     str x29, [x2, 0]
@@ -186,8 +186,8 @@ RelayTrampoline:
     .cfi_startproc
     stp x29, x30, [sp, -16]!
     .cfi_def_cfa sp, 16
-    .cfi_offset 29, 16
-    .cfi_offset 30, 8
+    .cfi_offset 29, -16
+    .cfi_offset 30, -8
     sub sp, sp, #192
     .cfi_def_cfa sp, 208
     stp x0, x1, [sp, 48]
@@ -224,9 +224,10 @@ SYMBOL(SwitchAndRelay):
     hint #34
     stp x29, x30, [sp, -16]!
     .cfi_def_cfa sp, 16
-    .cfi_offset 29, 16
-    .cfi_offset 30, 8
+    .cfi_offset 29, -16
+    .cfi_offset 30, -8
     mov x29, sp
+    .cfi_def_cfa x29, 16
     str x29, [x4]
     mov sp, x3
     bl SYMBOL(RelayDirect)

@@ -28,6 +28,7 @@
     ENDBR32
     push %ebp
     .cfi_def_cfa esp, 8
+    .cfi_offset 5, -8
     movl %esp, %ebp
     .cfi_def_cfa ebp, 8
     movl 16(%esp), %eax
@@ -49,6 +50,7 @@
     call *%eax
     movl %ebp, %esp
     pop %ebp
+    .cfi_restore 5
     .cfi_def_cfa esp, 4
     ret
     .cfi_endproc
@@ -141,11 +143,13 @@ RelayTrampoline:
     .cfi_def_cfa esp, 4
     ret
 1:
+    .cfi_def_cfa esp, 48
     flds 24(%esp)
     leal 44(%esp, %ecx), %esp
     .cfi_def_cfa esp, 4
     ret
 2:
+    .cfi_def_cfa esp, 48
     fldl 24(%esp)
     leal 44(%esp, %ecx), %esp
     .cfi_def_cfa esp, 4
@@ -162,6 +166,7 @@ SYMBOL(SwitchAndRelay):
     ENDBR32
     push %ebp
     .cfi_def_cfa esp, 8
+    .cfi_offset 5, -8
     movl %esp, %ebp
     .cfi_def_cfa ebp, 8
     movl 24(%esp), %ecx
@@ -186,6 +191,7 @@ SYMBOL(SwitchAndRelay):
     mov %ebp, %esp
     .cfi_def_cfa esp, 8
     pop %ebp
+    .cfi_restore 5
     .cfi_def_cfa esp, 4
     ret
     .cfi_endproc
