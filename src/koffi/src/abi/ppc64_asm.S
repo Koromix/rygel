@@ -21,19 +21,19 @@
 .global CallGGX
 .global CallHfaX
 
-# Copy function pointer to t0, in order to save it through argument forwarding.
+# Copy function pointer to r12, in order to save it through argument forwarding.
 # Also make a copy of the SP to CallContext::old_sp because the callback system might need it.
-# Save SP in s1, and use carefully assembled stack provided by caller.
+# Save SP in r14 (non-volatile), and use carefully assembled stack provided by caller.
 .macro prologue
     mflr %r0
     std %r0, 16(%r1)
     std %r2, 24(%r1)
-    std %r14, -24(%r1)
     stdu %r1, -32(%r1)
+    std %r14, 8(%r1)
     mr %r12, %r3
     mr %r14, %r1
     std %r1, 0(%r5)
-    addi %r1, %r4, 192
+    addi %r11, %r4, 192
     mtctr %r12
 .endm
 
@@ -41,13 +41,18 @@
 # Once done, restore normal stack pointer and return.
 # The return value is passed untouched through registers.
 .macro epilogue
-    mr %r1, %r14
     ld %r14, 8(%r1)
     ld %r2, 56(%r1)
     ld %r0, 48(%r1)
     mtlr %r0
     addi %r1, %r1, 32
     blr
+.endm
+
+.macro call
+    mr %r1, %r11
+    bctrl
+    mr %r1, %r14
 .endm
 
 # Prepare general purpose argument registers from array passed by caller.
@@ -83,28 +88,28 @@ CallG:
     .localentry CallG, 0
     prologue
     forward_gpr
-    bctrl
+    call
     epilogue
 
 CallF:
     .localentry CallF, 0
     prologue
     forward_gpr
-    bctrl
+    call
     epilogue
 
 CallD:
     .localentry CallD, 0
     prologue
     forward_gpr
-    bctrl
+    call
     epilogue
 
 CallGG:
     .localentry CallGG, 0
     prologue
     forward_gpr
-    bctrl
+    call
     epilogue
 
 CallHfa:
@@ -112,7 +117,7 @@ CallHfa:
     prologue
     std %r6, 16(%r14)
     forward_gpr
-    bctrl
+    call
     ld %r12, 16(%r14)
     stfd %f1, 0(%r12)
     stfd %f2, 8(%r12)
@@ -129,7 +134,7 @@ CallGX:
     prologue
     forward_vec
     forward_gpr
-    bctrl
+    call
     epilogue
 
 CallFX:
@@ -137,7 +142,7 @@ CallFX:
     prologue
     forward_vec
     forward_gpr
-    bctrl
+    call
     epilogue
 
 CallDX:
@@ -145,7 +150,7 @@ CallDX:
     prologue
     forward_vec
     forward_gpr
-    bctrl
+    call
     epilogue
 
 CallGGX:
@@ -153,7 +158,7 @@ CallGGX:
     prologue
     forward_vec
     forward_gpr
-    bctrl
+    call
     epilogue
 
 CallHfaX:
@@ -162,7 +167,7 @@ CallHfaX:
     std %r6, 16(%r14)
     forward_vec
     forward_gpr
-    bctrl
+    call
     ld %r12, 16(%r14)
     stfd %f1, 0(%r12)
     stfd %f2, 8(%r12)

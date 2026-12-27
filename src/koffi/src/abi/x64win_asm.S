@@ -17,14 +17,14 @@
 
 # Copy function pointer to RAX, in order to save it through argument forwarding.
 # Also make a copy of the SP to CallContext::old_sp because the callback system might need it.
-# Save RSP in RBX (non-volatile), and use carefully assembled stack provided by caller.
+# Save RSP in RBP (non-volatile), and use carefully assembled stack provided by caller.
 .macro prologue
     endbr64
     movq %rcx, %rax
     push %rbp
     movq %rsp, %rbp
     movq %rsp, (%r8)
-    leaq 80(%rdx), %rsp
+    leaq 80(%rdx), %r10
 .endm
 
 # Prepare integer argument registers from array passed by caller.
@@ -54,6 +54,7 @@ CallNative:
     .seh_proc CallNative
     .seh_handler SehHandler, @except
     .seh_endprologue
+    movq %r10, %rsp
     call *%rax
     movq %rbp, %rsp
     pop %rbp

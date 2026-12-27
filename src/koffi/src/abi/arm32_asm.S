@@ -27,13 +27,12 @@
 .macro prologue
     .cfi_startproc
     push {fp, lr}
-    sub sp, sp, #16
-    .cfi_def_cfa sp, 24
+    .cfi_def_cfa sp, 8
     .cfi_offset 11, 8
     .cfi_offset 14, 4
     mov fp, sp
-    add fp, fp, #16
     .cfi_def_cfa fp, 8
+    sub sp, sp, #8
     str sp, [r2, 0]
     mov r12, r0
     mov sp, r1
@@ -43,7 +42,7 @@
 # Once done, restore normal stack pointer and return.
 # The return value is passed untouched through r0, r1, and or FP registers
 .macro epilogue
-    mov sp, fp
+    add sp, sp, #8
     .cfi_def_cfa sp, 8
     pop {fp, lr}
     .cfi_def_cfa sp, 0
@@ -53,25 +52,31 @@
     .cfi_endproc
 .endm
 
+.macro call
+    blx r12
+    sub sp, fp, #8
+    .cfi_def_cfa sp, 16
+.endm
+
 CallG:
     prologue
     ldmia sp!, {r0-r3}
     add sp, sp, #80
-    blx r12
+    call
     epilogue
 
 CallF:
     prologue
     ldmia sp!, {r0-r3}
     add sp, sp, #80
-    blx r12
+    call
     epilogue
 
 CallD:
     prologue
     ldmia sp!, {r0-r3}
     add sp, sp, #80
-    blx r12
+    call
     epilogue
 
 CallHfa:
@@ -79,7 +84,7 @@ CallHfa:
     str r3, [fp, #-8]
     ldmia sp!, {r0-r3}
     add sp, sp, #80
-    blx r12
+    call
     ldr r12, [fp, #-8]
     vstmia r12, {d0-d3}
     epilogue
@@ -89,7 +94,7 @@ CallGX:
     ldmia sp!, {r0-r3}
     vldmia sp!, {d0-d7}
     add sp, sp, #16
-    blx r12
+    call
     epilogue
 
 CallFX:
@@ -97,7 +102,7 @@ CallFX:
     ldmia sp!, {r0-r3}
     vldmia sp!, {d0-d7}
     add sp, sp, #16
-    blx r12
+    call
     epilogue
 
 CallDX:
@@ -105,7 +110,7 @@ CallDX:
     ldmia sp!, {r0-r3}
     vldmia sp!, {d0-d7}
     add sp, sp, #16
-    blx r12
+    call
     epilogue
 
 CallHfaX:
@@ -114,7 +119,7 @@ CallHfaX:
     ldmia sp!, {r0-r3}
     vldmia sp!, {d0-d7}
     add sp, sp, #16
-    blx r12
+    call
     ldr r12, [fp, #-8]
     vstmia r12, {d0-d3}
     epilogue

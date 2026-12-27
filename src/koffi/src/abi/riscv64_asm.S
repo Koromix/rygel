@@ -35,13 +35,14 @@
     sd s1, 8(sp)
     mv s1, sp
     sd sp, 0(a2)
-    addi sp, a1, 144
+    addi t1, a1, 144
 .endm
 
 # Call native function.
 # Once done, restore normal stack pointer and return.
 # The return value is passed untouched through registers.
 .macro epilogue
+    mv sp, t1
     jalr t0
     mv sp, s1
     ld ra, 0(sp)

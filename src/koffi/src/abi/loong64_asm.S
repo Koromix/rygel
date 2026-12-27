@@ -25,7 +25,7 @@
 .global CallGDX
 .global CallDDX
 
-# Copy function pointer to t7, in order to save it through argument forwarding.
+# Copy function pointer to t0, in order to save it through argument forwarding.
 # Also make a copy of the SP to CallContext::old_sp because the callback system might need it.
 # Save SP in FP, and use carefully assembled stack provided by caller.
 .macro prologue
@@ -34,15 +34,16 @@
     st.d $fp, $sp, 8
     move $fp, $sp
     st.d $fp, $a2, 0
-    move $t7, $a0
-    addi.d $sp, $a1, 144
+    move $t0, $a0
+    addi.d $t1, $a1, 144
 .endm
 
 # Call native function.
 # Once done, restore normal stack pointer and return.
 # The return value is passed untouched through registers.
 .macro epilogue
-    jirl $ra, $t7,0
+    move $sp, $t1
+    jirl $ra, $t0, 0
     move $sp, $fp
     ld.d $ra, $sp, 0
     ld.d $fp, $sp, 8

@@ -21,7 +21,7 @@ extern SehHandler : PROC
 
 ; Copy function pointer to RAX, in order to save it through argument forwarding.
 ; Also make a copy of the SP to CallContext::old_sp because the callback system might need it.
-; Save RSP in RBX (non-volatile), and use carefully assembled stack provided by caller.
+; Save RSP in RBP (non-volatile), and use carefully assembled stack provided by caller.
 prologue macro
     endbr64
     mov rax, rcx
@@ -31,7 +31,7 @@ prologue macro
     mov qword ptr [r8+0], rsp
     .setframe rbp, 0
     .endprolog
-    lea rsp, qword ptr [rdx+80]
+    lea r10, qword ptr [rdx+80]
 endm
 
 ; Prepare integer argument registers from array passed by caller.
@@ -59,6 +59,7 @@ endm
 ; RBP (non-volatile, preserved by native) and returns directly to the C++ caller.
 CallNative proc frame:SehHandler
     .endprolog
+    mov rsp, r10
     call rax
     mov rsp, rbp
     pop rbp

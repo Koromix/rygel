@@ -44,14 +44,13 @@
     .cfi_def_cfa x29, 32
     str x29, [x2, 0]
     mov x9, x0
-    add sp, x1, #152
+    add x10, x1, #152
 .endm
 
 # Call native function.
 # Once done, restore normal stack pointer and return.
 # The return value is passed untouched through r0, r1, v0 and/or v1.
 .macro epilogue
-    mov sp, x29
     .cfi_def_cfa sp, 32
     ldp x29, x30, [sp], 32
     .cfi_def_cfa sp, 0
@@ -59,6 +58,12 @@
     .cfi_restore 29
     ret
     .cfi_endproc
+.endm
+
+.macro call
+    mov sp, x10
+    blr x9
+    mov sp, x29
 .endm
 
 # Prepare general purpose argument registers from array passed by caller.
@@ -81,32 +86,32 @@
 SYMBOL(CallG):
     prologue
     forward_gpr
-    blr x9
+    call
     epilogue
 
 SYMBOL(CallF):
     prologue
     forward_gpr
-    blr x9
+    call
     epilogue
 
 SYMBOL(CallD):
     prologue
     forward_gpr
-    blr x9
+    call
     epilogue
 
 SYMBOL(CallGG):
     prologue
     forward_gpr
-    blr x9
+    call
     epilogue
 
 SYMBOL(CallHfa):
     prologue
     str x3, [x29, 16]
     forward_gpr
-    blr x9
+    call
     ldr x10, [x29, 16]
     stp d0, d1, [x10]
     stp d2, d3, [x10, 16]
@@ -116,28 +121,28 @@ SYMBOL(CallGX):
     prologue
     forward_vec
     forward_gpr
-    blr x9
+    call
     epilogue
 
 SYMBOL(CallFX):
     prologue
     forward_vec
     forward_gpr
-    blr x9
+    call
     epilogue
 
 SYMBOL(CallDX):
     prologue
     forward_vec
     forward_gpr
-    blr x9
+    call
     epilogue
 
 SYMBOL(CallGGX):
     prologue
     forward_vec
     forward_gpr
-    blr x9
+    call
     epilogue
 
 SYMBOL(CallHfaX):
@@ -145,7 +150,7 @@ SYMBOL(CallHfaX):
     str x3, [x29, 16]
     forward_vec
     forward_gpr
-    blr x9
+    call
     ldr x10, [x29, 16]
     stp d0, d1, [x10]
     stp d2, d3, [x10, 16]

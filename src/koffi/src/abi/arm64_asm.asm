@@ -30,7 +30,7 @@
     mov x29, sp
     str x29, [x2, 0]
     mov x9, x0
-    add sp, x1, #152
+    add x10, x1, #152
     MEND
 
     ; Call native function.
@@ -39,9 +39,16 @@
     MACRO
     epilogue
 
-    mov sp, x29
     ldp x29, x30, [sp], 32
     ret
+    MEND
+
+    MACRO
+    call
+
+    mov sp, x10
+    blr x9
+    mov sp, x29
     MEND
 
     ; Prepare general purpose argument registers from array passed by caller.
@@ -68,28 +75,28 @@
 CallG PROC
     prologue
     forward_gpr
-    blr x9
+    call
     epilogue
     ENDP
 
 CallF PROC
     prologue
     forward_gpr
-    blr x9
+    call
     epilogue
     ENDP
 
 CallD PROC
     prologue
     forward_gpr
-    blr x9
+    call
     epilogue
     ENDP
 
 CallGG PROC
     prologue
     forward_gpr
-    blr x9
+    call
     epilogue
     ENDP
 
@@ -97,7 +104,7 @@ CallHfa PROC
     prologue
     str x3, [x29, 16]
     forward_gpr
-    blr x9
+    call
     ldr x10, [x29, 16]
     stp d0, d1, [x10]
     stp d2, d3, [x10, 16]
@@ -108,7 +115,7 @@ CallGX PROC
     prologue
     forward_fpr
     forward_gpr
-    blr x9
+    call
     epilogue
     ENDP
 
@@ -116,7 +123,7 @@ CallFX PROC
     prologue
     forward_fpr
     forward_gpr
-    blr x9
+    call
     epilogue
     ENDP
 
@@ -124,7 +131,7 @@ CallDX PROC
     prologue
     forward_fpr
     forward_gpr
-    blr x9
+    call
     epilogue
     ENDP
 
@@ -132,7 +139,7 @@ CallGGX PROC
     prologue
     forward_fpr
     forward_gpr
-    blr x9
+    call
     epilogue
     ENDP
 
@@ -141,7 +148,7 @@ CallHfaX PROC
     str x3, [x29, 16]
     forward_fpr
     forward_gpr
-    blr x9
+    call
     ldr x10, [x29, 16]
     stp d0, d1, [x10]
     stp d2, d3, [x10, 16]
