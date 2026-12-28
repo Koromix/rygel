@@ -520,7 +520,10 @@ napi_value PrepareExecution(InstanceData *instance, FunctionInfo *func, unsigned
                 } while (false)
 
             // Return value
-            {
+            // There are complex issues that arise with disposable types in output parameters, even if they
+            // are inside the type (e.g. a record member, pointer reference, etc). Disable this optimization
+            // if any output parameter exists, it's larger than needed but simple.
+            if (!func->output_parameters) {
                 OpData &op = func->plan.sync[func->plan.sync.len - 1];
 
                 DECODE(RunAggregateG, RunBufferG, { op.p = (uintptr_t)type->scratch_mem.ptr; op.x = (uint8_t)type->size; });
