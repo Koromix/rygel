@@ -25,12 +25,12 @@ async function test() {
     let lib_filename = path.join(__dirname, cnoke.output, 'interrupt' + koffi.extension);
     let lib = koffi.load(lib_filename);
 
-    const StartInterrupt = lib.func('int StartInterrupt()');
+    const StartInterrupt = lib.func('bool StartInterrupt()');
     const StopInterrupt = lib.func('void StopInterrupt()');
     const GetInterruptCount = lib.func('int GetInterruptCount()');
     const EchoInterrupt = lib.func('int EchoInterrupt(size_t a, size_t b, size_t c)');
 
-    assert.equal(StartInterrupt(), 0);
+    assert.equal(StartInterrupt(), true);
 
     let calls = 0;
     let wrong = 0;
