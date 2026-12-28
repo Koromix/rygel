@@ -2622,6 +2622,22 @@ extern "C" void RelayCallback(Size idx, uint8_t *sp)
         call->heap0 = call->heap.ptr;
         call->out_args = nullptr;
 
+#if defined(_WIN32)
+        TEB *teb = GetTEB();
+
+        K_DEFER_C(base = teb->StackBase,
+                  limit = teb->StackLimit,
+                  dealloc = teb->DeallocationStack) {
+            teb->StackBase = base;
+            teb->StackLimit = limit;
+            teb->DeallocationStack = dealloc;
+        };
+
+        teb->StackBase = instance->real_stack.end;
+        teb->StackLimit = instance->real_stack.ptr;
+        teb->DeallocationStack = instance->real_stack.ptr;
+#endif
+
         SwitchAndRelay(call, idx, sp, call->saved_sp, &call->stack.end);
         return;
     }
@@ -2655,24 +2671,6 @@ extern "C" void RelayDirect(CallContext *call, Size idx, uint8_t *sp)
 {
     TrampolineInfo *trampoline = &shared.trampolines[idx];
     InstanceData *instance = trampoline->instance;
-
-#if defined(_WIN32)
-    TEB *teb = GetTEB();
-
-    // Restore previous stack limits at the end
-    K_DEFER_C(base = teb->StackBase,
-              limit = teb->StackLimit,
-              dealloc = teb->DeallocationStack) {
-        teb->StackBase = base;
-        teb->StackLimit = limit;
-        teb->DeallocationStack = dealloc;
-    };
-
-    // Adjust stack limits so SEH works correctly
-    teb->StackBase = instance->real_stack.end;
-    teb->StackLimit = instance->real_stack.ptr;
-    teb->DeallocationStack = instance->real_stack.ptr;
-#endif
 
     if (!CheckTrampolineStatus(trampoline))
         return;
