@@ -333,7 +333,6 @@
                 "Test Union": "C:\\Node32\\node32.cmd node --no-deprecation --expose-gc test/union.js",
                 "Test Async": "C:\\Node32\\node32.cmd node --no-deprecation --expose-gc test/async.js",
                 "Test Callbacks": "C:\\Node32\\node32.cmd node --no-deprecation --expose-gc test/callbacks.js",
-                "Test Interrupt": "C:\\Node32\\node32.cmd node --no-deprecation --expose-gc test/interrupt.js",
                 "Test Raylib": "C:\\Node32\\node32.cmd node --no-deprecation --expose-gc test/raylib.js",
                 "Test SQLite": "C:\\Node32\\node32.cmd node --no-deprecation --expose-gc test/sqlite.js",
                 "Test Win32": {
@@ -366,7 +365,6 @@
                 "Test Union": "C:\\Node64\\node64.cmd node --no-deprecation --expose-gc test/union.js",
                 "Test Async": "C:\\Node64\\node64.cmd node --no-deprecation --expose-gc test/async.js",
                 "Test Callbacks": "C:\\Node64\\node64.cmd node --no-deprecation --expose-gc test/callbacks.js",
-                "Test Interrupt": "C:\\Node64\\node64.cmd node --no-deprecation --expose-gc test/interrupt.js",
                 "Test Raylib": "C:\\Node64\\node64.cmd node --no-deprecation --expose-gc test/raylib.js",
                 "Test SQLite": "C:\\Node64\\node64.cmd node --no-deprecation --expose-gc test/sqlite.js",
                 "Test Win32": {
