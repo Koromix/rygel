@@ -210,7 +210,17 @@ void CallContext::Finalize()
     if (out_args) {
         Span<OutArgument> outs = *out_args;
 
-        // Allow nesed calls to have their own output arguments
+        // Nested calls must be able to use their own heap, output arguments, etc.
+        // The stack adjustement is a dirty trick to prevent GetTransient() from doing direct reclaim.
+
+        K_DEFER_C(prev_stack = stack.end,
+                  prev_heap0 = heap0) {
+            stack.end = prev_stack;
+            heap0 = prev_heap0;
+        };
+
+        stack.end -= 16;
+        heap0 = heap.ptr;
         out_args = nullptr;
 
         if (!env.IsExceptionPending()) {
