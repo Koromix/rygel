@@ -3,6 +3,11 @@
 
 #define _POSIX_C_SOURCE 200809L
 
+#if defined(__FreeBSD__)
+    // Work around for https://bugs.freebsd.org/bugzilla/show_bug.cgi?id=275328
+    #define _XOPEN_SOURCE 700
+#endif
+
 #include <errno.h>
 #include <pthread.h>
 #include <signal.h>
