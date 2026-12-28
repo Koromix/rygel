@@ -8419,8 +8419,8 @@ void SetThreadName(const char *name)
 // ------------------------------------------------------------------------
 
 static NoDestroy<StreamReader> StdInStream(STDIN_FILENO, "<stdin>");
-static NoDestroy<StreamWriter> StdOutStream(STDOUT_FILENO, "<stdout>", WriteBufferMode::Line);
-static NoDestroy<StreamWriter> StdErrStream(STDERR_FILENO, "<stderr>", WriteBufferMode::Line);
+static NoDestroy<StreamWriter> StdOutStream(STDOUT_FILENO, "<stdout>", WriteBufferMode::Line, (int)WriteFileFlag::NoSync);
+static NoDestroy<StreamWriter> StdErrStream(STDERR_FILENO, "<stderr>", WriteBufferMode::Line, (int)WriteFileFlag::NoSync);
 
 extern StreamReader *const StdIn = StdInStream.Get();
 extern StreamWriter *const StdOut = StdOutStream.Get();
@@ -9029,7 +9029,7 @@ bool StreamWriter::Open(HeapArray<uint8_t> *mem, const char *filename,
     return true;
 }
 
-bool StreamWriter::Open(int fd, const char *filename, WriteBufferMode buffer,
+bool StreamWriter::Open(int fd, const char *filename, WriteBufferMode buffer, unsigned int flags,
                         CompressionType compression_type, CompressionSpeed compression_speed)
 {
     Close(true);
@@ -9042,7 +9042,7 @@ bool StreamWriter::Open(int fd, const char *filename, WriteBufferMode buffer,
     K_ASSERT(filename);
     this->filename = DuplicateString(filename, &str_alloc).ptr;
 
-    InitFile(buffer);
+    InitFile(buffer, flags);
 
     dest.u.file.fd = fd;
     dest.vt100 = FileIsVt100(fd);
@@ -9066,7 +9066,7 @@ bool StreamWriter::Open(const char *filename, WriteBufferMode buffer, unsigned i
     K_ASSERT(filename);
     this->filename = DuplicateString(filename, &str_alloc).ptr;
 
-    InitFile(buffer);
+    InitFile(buffer, flags);
 
     bool atomic = (flags & (int)WriteFileFlag::Atomic);
     bool exclusive = (flags & (int)WriteFileFlag::Exclusive);
@@ -9129,7 +9129,6 @@ bool StreamWriter::Open(const char *filename, WriteBufferMode buffer, unsigned i
         }
 
         dest.u.file.rename_overwrite = !exclusive || placeholder;
-        dest.u.file.atomic_sync = !(flags & (int)WriteFileFlag::NoSync);
     } else {
         K_ASSERT(!placeholder);
 
@@ -9233,7 +9232,7 @@ bool StreamWriter::Flush()
                 return false;
         } [[fallthrough]];
         case DestinationType::DirectFile: {
-            if (!FlushFile(dest.u.file.fd, filename)) {
+            if (!dest.u.file.no_sync && !FlushFile(dest.u.file.fd, filename)) {
                 error = true;
                 return false;
             }
@@ -9309,7 +9308,7 @@ bool StreamWriter::Close(bool implicit)
                     if (implicit) {
                         LogDebug("Deleting implicitly closed file '%1'", filename);
                         error = true;
-                    } else if (dest.u.file.atomic_sync && !FlushFile(dest.u.file.fd, filename)) {
+                    } else if (!dest.u.file.no_sync && !FlushFile(dest.u.file.fd, filename)) {
                         error = true;
                     }
                 }
@@ -9343,7 +9342,7 @@ bool StreamWriter::Close(bool implicit)
                         K_ASSERT(linkat_flags);
 
                         if (!linkat(linkat_fd, linkat_from, AT_FDCWD, filename, linkat_flags)) {
-                            if (dest.u.file.atomic_sync) {
+                            if (!dest.u.file.no_sync) {
                                 Span<const char> directory = GetPathDirectory(filename);
                                 SyncDirectory(directory);
                             }
@@ -9377,7 +9376,7 @@ bool StreamWriter::Close(bool implicit)
                     if (dest.u.file.tmp_filename) {
                         unsigned int flags = 0;
 
-                        flags |= (dest.u.file.atomic_sync ? (int)RenameFlag::Sync : 0);
+                        flags |= (dest.u.file.no_sync ? 0 : (int)RenameFlag::Sync);
                         flags |= (dest.u.file.rename_overwrite ? (int)RenameFlag::Overwrite : 0);
 
                         if (RenameFile(dest.u.file.tmp_filename, filename, flags) == RenameResult::Success) {
@@ -9423,7 +9422,7 @@ bool StreamWriter::Close(bool implicit)
     return ret;
 }
 
-void StreamWriter::InitFile(WriteBufferMode mode)
+void StreamWriter::InitFile(WriteBufferMode mode, unsigned int flags)
 {
     MemSet(&dest.u.file, 0, K_SIZE(dest.u.file));
 
@@ -9442,6 +9441,8 @@ void StreamWriter::InitFile(WriteBufferMode mode)
             dest.u.file.buf = AllocateSpan<uint8_t>(&str_alloc, Kibibytes(4));
         } break;
     }
+
+    dest.u.file.no_sync = (flags & (int)WriteFileFlag::NoSync);
 }
 
 static Size WriteDirect(int fd, const char *filename, Span<const uint8_t> buf)

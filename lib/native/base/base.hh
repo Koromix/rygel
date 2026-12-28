@@ -5945,6 +5945,7 @@ class StreamWriter {
             struct {
                 int fd;
                 bool owned;
+                bool no_sync;
 
                 Span<uint8_t> buf;
                 Size buf_used;
@@ -5953,7 +5954,6 @@ class StreamWriter {
                 bool atomic;
                 bool rename_overwrite;
                 bool unlink_on_error;
-                bool atomic_sync;
                 const char *tmp_filename;
             } file;
             std::function<bool(Span<const uint8_t>)> func;
@@ -5985,10 +5985,10 @@ public:
                  CompressionType compression_type = CompressionType::None,
                  CompressionSpeed compression_speed = CompressionSpeed::Default)
         : StreamWriter() { Open(mem, filename, compression_type, compression_speed); }
-    StreamWriter(int fd, const char *filename, WriteBufferMode buffer,
+    StreamWriter(int fd, const char *filename, WriteBufferMode buffer, unsigned int flags = 0,
                  CompressionType compression_type = CompressionType::None,
                  CompressionSpeed compression_speed = CompressionSpeed::Default)
-        : StreamWriter() { Open(fd, filename, buffer, compression_type, compression_speed); }
+        : StreamWriter() { Open(fd, filename, buffer, flags, compression_type, compression_speed); }
     StreamWriter(const char *filename, WriteBufferMode buffer, unsigned int flags = 0,
                  CompressionType compression_type = CompressionType::None,
                  CompressionSpeed compression_speed = CompressionSpeed::Default)
@@ -6010,7 +6010,7 @@ public:
               CompressionType compression_type = CompressionType::None,
               CompressionSpeed compression_speed = CompressionSpeed::Default)
         { return Open((HeapArray<uint8_t> *)mem, filename, compression_type, compression_speed); }
-    bool Open(int fd, const char *filename, WriteBufferMode buffer,
+    bool Open(int fd, const char *filename, WriteBufferMode buffer, unsigned int flags = 0,
               CompressionType compression_type = CompressionType::None,
               CompressionSpeed compression_speed = CompressionSpeed::Default);
     bool Open(const char *filename, WriteBufferMode buffer, unsigned int flags = 0,
@@ -6046,7 +6046,7 @@ public:
 private:
     bool Close(bool implicit);
 
-    void InitFile(WriteBufferMode mode);
+    void InitFile(WriteBufferMode mode, unsigned int flags);
     bool FlushBuffer();
 
     bool InitCompressor(CompressionType type, CompressionSpeed speed);

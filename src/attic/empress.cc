@@ -218,7 +218,7 @@ Available compression algorithms: %!..+%2%!0)", FelixTarget, FmtList(AvailableAl
                 if (!writer.Open(dest_filename, WriteBufferMode::None, flags, compression_type, compression_speed))
                     return false;
             } else {
-                if (!writer.Open(STDOUT_FILENO, "<stdout>", WriteBufferMode::None, compression_type, compression_speed))
+                if (!writer.Open(STDOUT_FILENO, "<stdout>", WriteBufferMode::None, 0, compression_type, compression_speed))
                     return false;
             }
 
