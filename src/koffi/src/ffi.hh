@@ -127,7 +127,6 @@ struct LibraryHolder {
     mutable int refcount = 1;
 
     LibraryHolder(void *module) : module(module) {}
-    ~LibraryHolder() { Unload(); }
 
     void Unload();
 

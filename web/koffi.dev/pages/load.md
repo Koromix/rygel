@@ -1,5 +1,7 @@
 # Loading libraries
 
+*Changed in Koffi 3.6.1*
+
 To declare functions, start by loading the shared library with `koffi.load(filename)`.
 
 ```js
@@ -9,7 +11,10 @@ import koffi from 'koffi';
 const lib = koffi.load('/path/to/shared/library'); // File extension depends on platforms: .so, .dll, .dylib, etc.
 ```
 
-This library will be automatically unloaded once all references to it are gone (including all the functions that use it, as described below).
+> [!NOTE]
+> Until Koffi 3.6.1, a library could be unloaded automatically during garbage collection if no handle or function referenced it, or during Node.js shutdown.
+>
+> Libraries now remain loaded in memory unless you explicitly call `lib.unload()`. This change prevents various shutdown issues, particularly with multi-threaded libraries.
 
 ## Load options
 
@@ -29,10 +34,12 @@ More options may be added if needed.
 
 ## Unloading
 
-Use `lib.unload()` to explicitly unload a library. Any attempt to find or call a function from this library after unloading it will crash.
+Use `lib.unload()` to unload a library (`dlclose` on POSIX systems, `FreeLibrary` on Windows).
 
 > [!NOTE]
 > On some platforms (such as with the [musl C library on Linux](https://wiki.musl-libc.org/functional-differences-from-glibc.html#Unloading-libraries)), shared libraries cannot be unloaded, so the library will remain loaded and memory mapped after the call to `lib.unload()`.
+
+Any attempt to find or call a function from this library after unloading it will crash.
 
 # Functions
 
