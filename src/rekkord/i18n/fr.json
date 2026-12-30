@@ -16,6 +16,7 @@
         "already_have_account": "Vous avez déjà un compte ?",
         "api_key": "Clé API",
         "apply": "Appliquer",
+        "backup_schedule": "Planification des sauvegardes",
         "browse_for_image": "Parcourir",
         "cancel": "Annuler",
         "change_picture": "Changer l'image",
@@ -135,7 +136,6 @@
             "x_b": "{1} octets",
             "zero": "0"
         },
-        "snapshot_items": "Items de l'instantané",
         "status": "Statut",
         "stored": "Stockage",
         "success": "Terminé",

@@ -16,6 +16,7 @@
         "already_have_account": "Already have an account?",
         "api_key": "API key",
         "apply": "Apply",
+        "backup_schedule": "Backup schedule",
         "browse_for_image": "Browse for image",
         "cancel": "Cancel",
         "change_picture": "Change picture",
@@ -135,7 +136,6 @@
             "x_b": "{1} B",
             "zero": "0"
         },
-        "snapshot_items": "Snapshot items",
         "status": "Status",
         "stored": "Stored",
         "success": "Success",

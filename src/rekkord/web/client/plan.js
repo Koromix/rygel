@@ -243,7 +243,7 @@ async function configurePlan(plan) {
                     </label>
 
                     <div class="section">
-                        ${T.snapshot_items}
+                        ${T.backup_schedule}
                         <div style="flex: 1;"></div>
                         ${details ? html`<button type="button" class="small" @click=${UI.wrap(add_item)}>${T.add_item}</button>` : ''}
                     </div>
