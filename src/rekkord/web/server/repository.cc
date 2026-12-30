@@ -304,7 +304,7 @@ void HandleRepositoryGet(http_IO *io)
         // Channels
         {
             sq_Statement stmt;
-            if (!db.Prepare(R"(SELECT name, oid, timestamp, size, count, ignore
+            if (!db.Prepare(R"(SELECT name, objid, timestamp, size, count, ignore
                                FROM channels
                                WHERE repository = ?1)",
                             &stmt, id))
@@ -494,7 +494,7 @@ void HandleRepositorySnapshots(http_IO *io)
     }
 
     sq_Statement stmt;
-    if (!db.Prepare(R"(SELECT s.oid, s.timestamp, s.size, s.stored, s.added
+    if (!db.Prepare(R"(SELECT s.objid, s.timestamp, s.size, s.stored, s.added
                        FROM snapshots s
                        INNER JOIN repositories r ON (r.id = s.repository)
                        WHERE r.owner = ?1 AND r.id = ?2 AND

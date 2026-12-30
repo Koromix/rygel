@@ -8,7 +8,7 @@
 
 namespace K {
 
-const int DatabaseVersion = 36;
+const int DatabaseVersion = 37;
 
 bool AddDatabaseFunctions(sq_Database *db)
 {
@@ -271,11 +271,11 @@ bool MigrateDatabase(sq_Database *db)
 
             case 8: {
                 bool success = db->RunMany(R"(
-                    ALTER TABLE channels RENAME COLUMN hash TO oid;
-                    ALTER TABLE snapshots RENAME COLUMN hash TO oid;
+                    ALTER TABLE channels RENAME COLUMN hash TO objid;
+                    ALTER TABLE snapshots RENAME COLUMN hash TO objid;
 
-                    UPDATE channels SET oid = 'm' || oid;
-                    UPDATE snapshots SET oid = 'm' || oid;
+                    UPDATE channels SET objid = 'm' || objid;
+                    UPDATE snapshots SET objid = 'm' || objid;
                 )");
                 if (!success)
                     return false;
@@ -283,8 +283,8 @@ bool MigrateDatabase(sq_Database *db)
 
             case 9: {
                 bool success = db->RunMany(R"(
-                    UPDATE channels SET oid = UPPER(oid);
-                    UPDATE snapshots SET oid = UPPER(oid);
+                    UPDATE channels SET objid = UPPER(objid);
+                    UPDATE snapshots SET objid = UPPER(objid);
                 )");
                 if (!success)
                     return false;
@@ -318,18 +318,18 @@ bool MigrateDatabase(sq_Database *db)
 
                     CREATE TABLE snapshots (
                         repository INTEGER REFERENCES repositories (id) ON DELETE CASCADE,
-                        oid TEXT NOT NULL,
+                        objid TEXT NOT NULL,
                         channel TEXT NOT NULL,
                         timestamp INTEGER NOT NULL,
                         size INTEGER NOT NULL,
                         stored INTEGER NOT NULL,
                         added INTEGER NOT NULL
                     );
-                    CREATE UNIQUE INDEX snapshots_ro ON snapshots (repository, oid);
+                    CREATE UNIQUE INDEX snapshots_ro ON snapshots (repository, objid);
                     CREATE INDEX snapshots_c ON snapshots (channel);
 
-                    INSERT INTO snapshots (repository, oid, channel, timestamp, size, stored, added)
-                        SELECT repository, oid, channel, timestamp, size, storage, 0 FROM snapshots_BAK;
+                    INSERT INTO snapshots (repository, objid, channel, timestamp, size, stored, added)
+                        SELECT repository, objid, channel, timestamp, size, storage, 0 FROM snapshots_BAK;
 
                     DROP TABLE snapshots_BAK;
                 )");
@@ -555,7 +555,7 @@ bool MigrateDatabase(sq_Database *db)
                         plan INTEGER NOT NULL,
                         channel TEXT NOT NULL,
                         timestamp INTEGER NOT NULL,
-                        oid TEXT,
+                        objid TEXT,
                         error TEXT,
 
                         FOREIGN KEY (plan, channel) REFERENCES items (plan, channel) ON DELETE CASCADE
@@ -672,14 +672,14 @@ bool MigrateDatabase(sq_Database *db)
                         repository INTEGER NOT NULL,
                         channel TEXT NOT NULL,
                         timestamp INTEGER NOT NULL,
-                        oid TEXT,
+                        objid TEXT,
                         error TEXT,
 
                         FOREIGN KEY (plan, channel) REFERENCES items (plan, channel) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED
                     );
 
-                    INSERT INTO reports_NEW (id, plan, repository, channel, timestamp, oid, error)
-                        SELECT r.id, r.plan, p.repository, r.channel, r.timestamp, r.oid, r.error
+                    INSERT INTO reports_NEW (id, plan, repository, channel, timestamp, objid, error)
+                        SELECT r.id, r.plan, p.repository, r.channel, r.timestamp, r.objid, r.error
                         FROM reports r
                         INNER JOIN plans p ON (p.id = r.plan)
                         WHERE p.repository IS NOT NULL;
@@ -736,9 +736,71 @@ bool MigrateDatabase(sq_Database *db)
                 )");
                 if (!success)
                     return false;
+            } [[fallthrough]];
+
+            case 36: {
+                if (db->ColumnExists("channels", "oid")) {
+                    bool success = db->RunMany(R"(
+                        CREATE TABLE channels_NEW (
+                            repository INTEGER REFERENCES repositories (id) ON DELETE CASCADE,
+                            name TEXT NOT NULL,
+                            objid TEXT NOT NULL,
+                            timestamp INTEGER NOT NULL,
+                            size INTEGER NOT NULL,
+                            count INTEGER NOT NULL,
+                            ignore CHECK (ignore IN (0, 1)) NOT NULL
+                        );
+
+                        CREATE TABLE snapshots_NEW (
+                            repository INTEGER REFERENCES repositories (id) ON DELETE CASCADE,
+                            objid TEXT NOT NULL,
+                            channel TEXT NOT NULL,
+                            timestamp INTEGER NOT NULL,
+                            size INTEGER NOT NULL,
+                            stored INTEGER NOT NULL,
+                            added INTEGER NOT NULL
+                        );
+
+                        CREATE TABLE reports_NEW (
+                            id INTEGER PRIMARY KEY NOT NULL,
+                            plan INTEGER NOT NULL,
+                            repository INTEGER NOT NULL,
+                            channel TEXT NOT NULL,
+                            timestamp INTEGER NOT NULL,
+                            objid TEXT,
+                            error TEXT,
+                            FOREIGN KEY (plan, channel) REFERENCES items (plan, channel) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED
+                        );
+
+                        INSERT INTO channels_NEW (repository, name, objid, timestamp, size, count, ignore)
+                            SELECT repository, name, oid, timestamp, size, count, ignore
+                            FROM channels;
+                        DROP TABLE channels;
+                        ALTER TABLE channels_NEW RENAME TO channels;
+
+                        INSERT INTO snapshots_NEW (repository, objid, channel, timestamp, size, stored, added)
+                            SELECT repository, oid, channel, timestamp, size, stored, added
+                            FROM snapshots;
+                        DROP TABLE snapshots;
+                        ALTER TABLE snapshots_NEW RENAME TO snapshots;
+
+                        INSERT INTO reports_NEW (id, plan, repository, channel, timestamp, objid, error)
+                            SELECT id, plan, repository, channel, timestamp, oid, error
+                            FROM reports;
+                        DROP TABLE reports;
+                        ALTER TABLE reports_NEW RENAME TO reports;
+
+                        CREATE UNIQUE INDEX channels_rn ON channels (repository, name);
+                        CREATE UNIQUE INDEX snapshots_ro ON snapshots (repository, objid);
+                        CREATE INDEX snapshots_c ON snapshots (channel);
+                        CREATE INDEX reports_pc ON reports (plan, channel);
+                    )");
+                    if (!success)
+                        return false;
+                }
             } // [[fallthrough]];
 
-            static_assert(DatabaseVersion == 36);
+            static_assert(DatabaseVersion == 37);
         }
 
         if (!db->Run("INSERT INTO migrations (version, build, timestamp) VALUES (?, ?, ?)",

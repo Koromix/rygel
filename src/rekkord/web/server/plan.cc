@@ -80,7 +80,7 @@ static bool DumpItems(json_Writer *json, int64_t id, bool details)
 {
     sq_Statement stmt;
     if (!db.Prepare(R"(SELECT i.id, i.channel, i.days, i.clock,
-                              r.timestamp, r.oid, r.error, p.path
+                              r.timestamp, r.objid, r.error, p.path
                        FROM items i
                        LEFT JOIN reports r ON (r.id = i.report)
                        LEFT JOIN paths p ON (p.item = i.id)

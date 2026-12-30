@@ -121,7 +121,7 @@ void HandleLinkSnapshot(http_IO *io)
         int64_t report;
         {
             sq_Statement stmt;
-            if (!db.Prepare(R"(INSERT INTO reports (plan, repository, channel, timestamp, oid, error)
+            if (!db.Prepare(R"(INSERT INTO reports (plan, repository, channel, timestamp, objid, error)
                                VALUES (?1, ?2, ?3, ?4, ?5, ?6)
                                RETURNING id)",
                             &stmt, plan, repository, channel, timestamp, oid, error))
@@ -136,13 +136,13 @@ void HandleLinkSnapshot(http_IO *io)
         }
 
         if (oid) {
-            if (!db.Run(R"(INSERT INTO snapshots (repository, oid, channel, timestamp, size, stored, added)
+            if (!db.Run(R"(INSERT INTO snapshots (repository, objid, channel, timestamp, size, stored, added)
                            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7))",
                         repository, oid, channel, timestamp, size, stored, added))
                 return false;
-            if (!db.Run(R"(INSERT INTO channels (repository, name, oid, timestamp, size, count, ignore)
+            if (!db.Run(R"(INSERT INTO channels (repository, name, objid, timestamp, size, count, ignore)
                            VALUES (?1, ?2, ?3, ?4, ?5, 1, 0)
-                           ON CONFLICT DO UPDATE SET oid = IIF(timestamp > excluded.timestamp, excluded.oid, oid),
+                           ON CONFLICT DO UPDATE SET objid = IIF(timestamp > excluded.timestamp, excluded.objid, objid),
                                                      timestamp = excluded.timestamp,
                                                      size = IIF(timestamp > excluded.timestamp, excluded.size, size),
                                                      count = count + 1)",
