@@ -245,7 +245,7 @@ async function configurePlan(plan) {
                     <div class="section">
                         ${T.snapshot_items}
                         <div style="flex: 1;"></div>
-                        <button type="button" class="small" @click=${UI.wrap(add_item)}>${T.add_item}</button>
+                        ${details ? html`<button type="button" class="small" @click=${UI.wrap(add_item)}>${T.add_item}</button>` : ''}
                     </div>
                     ${details ? html`
                         <table style="table-layout: fixed;">
