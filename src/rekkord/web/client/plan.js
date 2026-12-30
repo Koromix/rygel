@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Niels Martignène <niels.martignene@protonmail.com>
 
-import { render, html, live, unsafeHTML } from 'vendor/lit-html/lit-html.bundle.js';
+import { render, html, live } from 'vendor/lit-html/lit-html.bundle.js';
 import dayjs from 'vendor/dayjs/dayjs.bundle.js';
 import { Util, Log, Net } from 'lib/web/base/base.js';
 import * as UI from 'lib/web/ui/ui.js';
@@ -49,17 +49,17 @@ async function runPlans() {
                 </thead>
                 <tbody>
                     ${plans.map(plan => {
-                        let url = App.makeURL({ mode: 'plan', plan: plan.id });
+                        let url = plan.items ? App.makeURL({ mode: 'plan', plan: plan.id }) : null;
                         let repo = cache.repositories.find(repo => repo.id == plan.repository);
 
                         return html`
-                            <tr style="cursor: pointer;" @click=${UI.wrap(e => App.go(url))}>
+                            <tr style="cursor: pointer;" @click=${UI.wrap(e => url ? App.go(url) : configurePlan(plan.id, true))}>
                                 <td><a href=${url}>${plan.name}</a></td>
                                 <td><span class="sub">${plan.key}</sub></td>
                                 <td>${makePlanTasks(plan)}</td>
                                 <td>
                                     ${repo != null ? html`<a href=${App.makeURL({ mode: 'repository', repository: plan.repository })}>${repo.name ?? repo.url}</a>` : ''}
-                                    ${repo == null ? html`<span class="sub">${T.unassigned}</span>` : ''}
+                                    ${repo == null ? html`<span class="sub">${T.unknown}</span>` : ''}
                                 </td>
                             </tr>
                         `;
@@ -87,11 +87,20 @@ function makePlanTasks(plan) {
     }
 
     if (!parts.length) {
-        let empty = html`<span class="sub">${T.nothing_to_do}</span>`;
+        let empty = html`<span class="sub">${T.manual_snapshots}</span>`;
         parts.push(empty);
     }
 
     return parts.map((part, idx) => html`${idx ? html`<br>` : ''}${part}`);
+}
+
+function isPlanManual(plan) {
+    if (plan.items)
+        return false;
+    if (plan.scan != null)
+        return false;
+
+    return true;
 }
 
 async function runPlan() {
@@ -132,7 +141,7 @@ async function runPlan() {
                     ${T.repository}
                     <div class="sub">
                         ${repo != null ? html`<a href=${App.makeURL({ mode: 'repository', repository: repo.id })}>${repo.name ?? repo.url}</a>` : ''}
-                        ${repo == null ? T.unassigned : ''}
+                        ${repo == null ? T.unknown : ''}
                     </div>
                 </div>
                 <div>
@@ -189,6 +198,11 @@ async function runPlan() {
 }
 
 async function configurePlan(plan) {
+    if (typeof plan == 'number') {
+        let url = Util.pasteURL('/api/plan/get', { id: plan });
+        plan = await Net.get(url);
+    }
+
     let ptr = plan;
 
     if (plan == null) {
@@ -209,6 +223,8 @@ async function configurePlan(plan) {
         scan = false;
         plan.scan = 1200;
     }
+
+    let details = plan.items.length || scan;
 
     await UI.dialog({
         run: (render, close) => {
@@ -231,76 +247,82 @@ async function configurePlan(plan) {
                         <div style="flex: 1;"></div>
                         <button type="button" class="small" @click=${UI.wrap(add_item)}>${T.add_item}</button>
                     </div>
-                    <table style="table-layout: fixed;">
-                        <colgroup>
-                            <col class="check"/>
-                            <col style="width: 200px;"/>
-                            <col style="width: 200px;"/>
-                            <col style="width: 150px;"/>
-                            <col style="width: 200px;"/>
-                            <col style="width: 60px;"/>
-                        </colgroup>
+                    ${details ? html`
+                        <table style="table-layout: fixed;">
+                            <colgroup>
+                                <col class="check"/>
+                                <col style="width: 200px;"/>
+                                <col style="width: 200px;"/>
+                                <col style="width: 150px;"/>
+                                <col style="width: 200px;"/>
+                                <col style="width: 60px;"/>
+                            </colgroup>
 
-                        <thead>
-                            <tr>
-                                <th></th>
-                                <th>${T.channel}</th>
-                                <th>${T.days}</th>
-                                <th>${T.clock_time}</th>
-                                <th>${T.paths}</th>
-                                <th></th>
-                            </tr>
-                        </thead>
+                            <thead>
+                                <tr>
+                                    <th></th>
+                                    <th>${T.channel}</th>
+                                    <th>${T.days}</th>
+                                    <th>${T.clock_time}</th>
+                                    <th>${T.paths}</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
 
-                        <tbody>
-                            ${plan.items.map(item => {
-                                let paths = [...item.paths, ''];
+                            <tbody>
+                                ${plan.items.map(item => {
+                                    let paths = [...item.paths, ''];
 
-                                return html`
-                                    <tr ${UI.reorderItems(plan.items, item)}>
-                                        <td class="grab"><img src=${ASSETS['ui/move']} width="16" height="16" alt=${T.move} /></td>
-                                        <td><input type="text" .value=${live(item.channel)} @change=${UI.wrap(e => { item.channel = e.target.value; render(); })} /></td>
-                                        <td>
-                                            ${Util.mapRange(0, DAYS.length, idx => {
-                                                let active = !!(item.days & (1 << idx));
+                                    return html`
+                                        <tr ${UI.reorderItems(plan.items, item)}>
+                                            <td class="grab"><img src=${ASSETS['ui/move']} width="16" height="16" alt=${T.move} /></td>
+                                            <td><input type="text" .value=${live(item.channel)} @change=${UI.wrap(e => { item.channel = e.target.value; render(); })} /></td>
+                                            <td>
+                                                ${Util.mapRange(0, DAYS.length, idx => {
+                                                    let active = !!(item.days & (1 << idx));
 
-                                                return html`
-                                                    <label>
-                                                        <input type="checkbox" .checked=${active} @change=${UI.wrap(e => toggle_day(item, idx))} />
-                                                        <span>${T.day_names[DAYS[idx]]}</span>
-                                                    </label>
-                                                `;
-                                            })}
-                                        </td>
-                                        <td><input type="time" .value=${live(formatClock(item.clock))}
-                                                   @change=${UI.wrap(e => { item.clock = parseClock(e.target.value); render(); })} /></td>
-                                        <td>${paths.map((path, idx) =>
-                                            html`<input type="text" style=${idx ? 'margin-top: 3px;' : ''} .value=${live(path)}
-                                                        @input=${UI.wrap(e => edit_path(item, idx, e.target.value))} />`)}</td>
-                                        <td class="center">
-                                            <button type="button" class="small"
-                                                    @click=${UI.insist(e => delete_item(item))}><img src=${ASSETS['ui/delete']} alt=${T.delete} /></button>
-                                        </td>
-                                    </tr>
-                                `;
-                            })}
-                            ${!plan.items.length ?
-                                html`<tr><td colspan="6" style="text-align: center;">${T.no_item}</td></tr>` : ''}
-                        </tbody>
-                    </table>
+                                                    return html`
+                                                        <label>
+                                                            <input type="checkbox" .checked=${active} @change=${UI.wrap(e => toggle_day(item, idx))} />
+                                                            <span>${T.day_names[DAYS[idx]]}</span>
+                                                        </label>
+                                                    `;
+                                                })}
+                                            </td>
+                                            <td><input type="time" .value=${live(formatClock(item.clock))}
+                                                       @change=${UI.wrap(e => { item.clock = parseClock(e.target.value); render(); })} /></td>
+                                            <td>${paths.map((path, idx) =>
+                                                html`<input type="text" style=${idx ? 'margin-top: 3px;' : ''} .value=${live(path)}
+                                                            @input=${UI.wrap(e => edit_path(item, idx, e.target.value))} />`)}</td>
+                                            <td class="center">
+                                                <button type="button" class="small"
+                                                        @click=${UI.insist(e => delete_item(item))}><img src=${ASSETS['ui/delete']} alt=${T.delete} /></button>
+                                            </td>
+                                        </tr>
+                                    `;
+                                })}
+                                ${!plan.items.length ?
+                                    html`<tr><td colspan="6" style="text-align: center;">${T.no_item}</td></tr>` : ''}
+                            </tbody>
+                        </table>
 
-                    <div class="section">${T.periodic_scans}</div>
-                    <label>
-                        <input type="checkbox" ?checked=${scan} @change=${UI.wrap(e => { scan = e.target.checked; render(); })} />
-                        <span>${T.run_daily_scans}</span>
-                    </label>
-                    ${scan ? html`
                         <label>
-                            <span>${T.scan_time}</span>
-                            <td><input type="time" .value=${live(formatClock(plan.scan))}
-                                       @change=${UI.wrap(e => { plan.scan = parseClock(e.target.value); render(); })} /></td>
+                            <input type="checkbox" ?checked=${scan} @change=${UI.wrap(e => { scan = e.target.checked; render(); })} />
+                            <span>${T.run_daily_scans}</span>
                         </label>
-                        <div style="color: red; font-style: italic;">${T.scan_safety_warning}</div>
+                        ${scan ? html`
+                            <label>
+                                <span>${T.scan_time}</span>
+                                <td><input type="time" .value=${live(formatClock(plan.scan))}
+                                           @change=${UI.wrap(e => { plan.scan = parseClock(e.target.value); render(); })} /></td>
+                            </label>
+                            <div style="color: red; font-style: italic;">${T.scan_safety_warning}</div>
+                        ` : ''}
+                    ` : ''}
+                    ${!details ? html`
+                        <div style="text-align: center;">
+                            <button type="button" class="secondary" @click=${e => { details = true; render(); }}>${T.schedule_rekkord_agent}</button>
+                        </div>
                     ` : ''}
 
                     ${ptr != null ? html`
@@ -365,7 +387,7 @@ async function configurePlan(plan) {
                 Net.invalidate('plans');
                 Net.invalidate('plan');
 
-                await showKey(plan, json.key, json.secret);
+                await showLink(plan, json.key, json.secret);
                 plan.key = json.key;
 
                 render();
@@ -396,17 +418,20 @@ async function configurePlan(plan) {
             Net.invalidate('plans');
             Net.invalidate('plan');
 
-            let url = App.makeURL({ mode: 'plan', plan: json.id });
-            await App.go(url);
+            if (plan.items.length) {
+                let url = App.makeURL({ mode: 'plan', plan: json.id });
+                await App.go(url);
+            }
 
             if (ptr == null)
-                await showKey(plan, json.key, json.secret);
+                await showLink(plan, json.key, json.secret);
         }
     });
 }
 
-async function showKey(plan, key, secret) {
+async function showLink(plan, key, secret) {
     let full = `${key}/${secret}`;
+    let config = `[Link]\nURL = ${ENV.url}\nApiKey = ${full}`;
 
     try {
         await UI.dialog({
@@ -418,13 +443,23 @@ async function showKey(plan, key, secret) {
                 </div>
 
                 <div class="main">
+                    <div style="font-style: italic; text-align: center;">
+                        ${T.add_link_config_to_rekkord1}<br>
+                        ${T.add_link_config_to_rekkord2}
+                    </div>
+
+                    <label>
+                        <span>${T.link_config}</span>
+                        <textarea type="text" style="width: 40em;" wrap="off" rows="3" readonly>${config}</textarea>
+                        <button type="button" class="small" @click=${UI.wrap(e => copyClipboard(e, config))}>${T.copy}</button>
+                    </label>
                     <label>
                         <span>${T.api_key}</span>
                         <input type="text" style="width: 40em;" readonly value=${full} />
-                        <button type="button" class="small" @click=${UI.wrap(e => copyClipboard(e, full))}>${T.copy}</button>
+                        <button type="button" class="small" @click=${UI.wrap(e => copyClipboard(e, config))}>${T.copy}</button>
                     </label>
 
-                    <div style="color: red; font-style: italic; text-align: center">${T.please_copy_api_key}</div>
+                    <div style="font-style: italic; text-align: center; color: red;">${T.please_copy_api_key}</div>
                 </div>
 
                 <div class="footer">

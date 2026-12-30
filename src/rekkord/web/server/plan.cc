@@ -227,10 +227,9 @@ void HandlePlanSave(http_IO *io)
     }
 
     int64_t id = -1;
-    {
-        const char *str = request.GetQueryValue("id");
 
-        if (!str || !ParseInt(str, &id, (int)ParseFlag::End)) {
+    if (const char *str = request.GetQueryValue("id")) {
+        if (!ParseInt(str, &id, (int)ParseFlag::End)) {
             LogError("Missing or invalid plan ID");
             io->SendError(422);
             return;
