@@ -27,13 +27,13 @@ const MODES = {
     link: { run: UserMod.runLink },
     account: { run: UserMod.runAccount },
 
-    repositories: { run: RepositoryMod.runRepositories },
-    repository: { run: RepositoryMod.runRepository, path: [{ key: 'repository', type: 'integer' }]},
-
     plans: { run: PlanMod.runPlans },
-    plan: { run: PlanMod.runPlan, path: [{ key: 'plan', type: 'integer' }]}
+    plan: { run: PlanMod.runPlan, path: [{ key: 'plan', type: 'integer' }]},
+
+    repositories: { run: RepositoryMod.runRepositories },
+    repository: { run: RepositoryMod.runRepository, path: [{ key: 'repository', type: 'integer' }]}
 };
-const DEFAULT_MODE = 'repositories';
+const DEFAULT_MODE = 'plans';
 
 let languages = {};
 
@@ -278,8 +278,8 @@ function renderApp(el) {
         document.body.appendChild(root_el);
     }
 
-    let in_repositories = ['repositories', 'repository'].includes(route.mode);
     let in_plans = ['plans', 'plan'].includes(route.mode);
+    let in_repositories = ['repositories', 'repository'].includes(route.mode);
 
     render(html`
         <nav id="top">
@@ -287,10 +287,10 @@ function renderApp(el) {
             <menu>
                 <a id="logo" href="/"><img src=${ASSETS['main/logo']} alt=${'Logo ' + ENV.title} /></a>
                 ${isLogged() ? html`
-                    <li><a href=${!in_repositories && route.repository != null ? makeURL({ mode: 'repository' }) : '/repositories'}
-                           class=${in_repositories ? 'active' : ''}>${T.repositories}</a></li>
                     <li><a href=${!in_plans && route.plan != null ? makeURL({ mode: 'plan' }) : '/plans'}
                            class=${in_plans ? 'active' : ''}>${T.machines}</a></li>
+                    <li><a href=${!in_repositories && route.repository != null ? makeURL({ mode: 'repository' }) : '/repositories'}
+                           class=${in_repositories ? 'active' : ''}>${T.repositories}</a></li>
                 ` : ''}
                 <div style="flex: 1;"></div>
                 ${isLogged() ? html`
